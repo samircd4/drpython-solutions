@@ -1,0 +1,140 @@
+# Data Model
+
+Source of truth: `backend/apps/*/models.py`. This page summarizes the models and how they relate. For field-level detail, read the model file or open Django admin at `/django-admin/`.
+
+## 1. ER diagram
+
+```mermaid
+erDiagram
+    CustomUser ||--o| ClientProfile : "client_profile"
+    CustomUser ||--o| SellerProfile : "seller_profile"
+    CustomUser ||--o{ RefreshToken : "refresh_tokens"
+    ClientProfile }o--o{ ClientTag : tags
+    ClientProfile }o--o| CustomUser : "account_manager"
+
+    ServiceCategory ||--o{ Service : category
+    CustomUser ||--o{ Service : "seller_user"
+    SellerProfile ||--o{ Service : "seller_profile"
+    Service ||--o{ ServiceReview : reviews
+    CustomUser ||--o{ UserServiceFavorite : favorites
+    Service ||--o{ UserServiceFavorite : ""
+
+    ClientProfile ||--o{ Project : projects
+    CustomUser ||--o{ Project : "assigned_to"
+    Service ||--o{ Project : service
+    Project }o--o{ TechTag : tags
+    Project ||--o{ Milestone : milestones
+    Project ||--o{ ProjectFile : files
+    Project ||--o{ ActivityLog : activities
+    Project ||--o| ProjectReview : review
+
+    Project ||--o{ Proposal : proposals
+    Project ||--o{ Invoice : invoices
+    Invoice ||--o{ InvoiceItem : items
+    Invoice ||--o{ Payment : payments
+
+    CustomUser ||--o| ChatThread : "chat_thread (client)"
+    ChatThread ||--o{ ChatMessage : messages
+    CustomUser ||--o{ ChatMessage : sender
+    GuestChatSession ||--o{ GuestChatMessage : messages
+
+    CustomUser ||--o{ PortfolioItem : author
+    PortfolioItem }o--o{ TechTag : tags
+    CustomUser ||--o{ BlogPost : author
+    BlogPost }o--o{ TechTag : tags
+    BlogPost ||--o{ BlogComment : comments
+    BlogComment ||--o{ BlogComment : replies
+```
+
+`Lead` stands alone. Converting a lead creates a user, a `ClientProfile` and a `Project` (`/admin/leads/{id}/convert/`).
+
+## 2. Models by app
+
+### users
+| Model | Key fields |
+|---|---|
+| `CustomUser` (extends `AbstractUser`) | `email` (unique), `avatar`, `user_role` (`normal`, `buyer`, `seller`, `both`), `active_role` (`buyer`, `seller`), `otp_secret`, `otp_enabled`, `otp_verified` |
+| `ClientProfile` | `id` `CLT-NNN`, `user` 1:1, phone, website, industry, `company_name`, `company_size`, `status`, `account_manager` → user, `tags` ↔ `ClientTag`, `lifetime_value` (from a signal) |
+| `ClientTag` | `name`, `color` (hex) |
+| `SellerProfile` | `id` `SLR-NNN`, `user` 1:1, display_name, headline, bio, `skills` (JSON), level, rating, hourly_rate, `status` (`active`, `inactive`, `pending`, `suspended`) |
+| `RefreshToken` | user, token, user_agent, ip_address, expires_at, `is_revoked`, revoked_at. Backs the Active Sessions feature |
+
+### services
+| Model | Key fields |
+|---|---|
+| `ServiceCategory` | name, slug, `category_type` (`all`, `service`, `project`, `portfolio`, `blog`), description |
+| `Service` | `id` `SVC-NNN`, title, slug, category, seller_user, seller_profile, rating, reviews_count, cover image or URL, `gallery`, `badges`, `features`, `roadmap`, `faqs`, `tiers` (all JSON), delivery_time, views_count, `is_featured`, `is_published` |
+| `ServiceReview` | service, client_name, text, rating, budget, duration, avatar |
+| `UserServiceFavorite` | user, service, created_at |
+
+### projects
+| Model | Key fields |
+|---|---|
+| `Project` | `id` `PRJ-NNN`, client → ClientProfile, assigned_to → staff or seller user, service, title, description, `status` (`active`, `on_hold`, `cancelled`, `completed`), `stage` (`Analysis`, `Architecture`, `Dev`, `QA`, `Staging`, `Complete`), `priority` (`Low`…`Critical`), tags, `value`, `paid_amount` (from a signal), start_date, deadline, completed_at, `progress` 0–100 (driven by milestones), portfolio_image |
+| `Milestone` | project, label, done, order_index |
+| `ProjectFile` | project, name, file, size, uploaded_at. Shown as the client **Vault** |
+| `ActivityLog` | project, action_text, timestamp |
+| `ProjectReview` | project 1:1, ratings for communication, quality and timeliness (1–5), comment, accept_portfolio_image |
+
+### billing (money is stored as **integer cents**)
+| Model | Key fields |
+|---|---|
+| `Proposal` | project, title, `body_md`, `amount_cents`, `status` (`draft`, `sent`, `accepted`, `rejected`), sent_at, accepted_at |
+| `Invoice` | project, `number` `INV-NNNN` (auto), `status` (`draft`, `sent`, `paid`, `void`), currency (default `usd`), `amount_total_cents`, due_date, issued_at, paid_at, notes, provider, provider_id |
+| `InvoiceItem` | invoice, description, quantity, `unit_amount_cents`, `amount_cents` (calculated on save) |
+| `Payment` | invoice, amount_cents, currency, `status` (`pending`, `succeeded`, `failed`, `refunded`), provider (`stripe`), provider_id (Checkout session id), `raw_event` (JSON) |
+
+### chat
+| Model | Key fields |
+|---|---|
+| `ChatThread` | `client` 1:1 → user (one thread per client) |
+| `ChatMessage` | thread, sender, text, attachment, is_read |
+| `GuestChatSession` | `id` UUID, name, email, page_url, is_online |
+| `GuestChatMessage` | session, text, `from_guest` (False means an admin reply), is_read |
+
+### cms
+| Model | Key fields |
+|---|---|
+| `TechTag` | name (unique) |
+| `PortfolioItem` | `id` `PF-NNN`, title, slug, category (`web_scraping`, `ecommerce`, `api_automation`), client_name, author, description, challenge, solution, content_markdown, image or URL, `technologies` (JSON), tags, impact_metric, live_url, github_url, is_published |
+| `BlogPost` | `id` `BLG-NNN`, title, slug, content_markdown, featured_image, author, `published`, published_at, views_count, likes_count, tags |
+| `BlogComment` | post, `parent` (self, for threads), author_name, author_email, content, is_approved |
+
+### leads
+| Model | Key fields |
+|---|---|
+| `Lead` | `id` `LDR-NNNN`, client_name, client_email, title, description, estimated_budget, `status` (`New`, `Reviewed`, `Contacted`, `Quote Sent`, `Converted`, `Declined`) |
+
+## 3. ID conventions
+
+Human-readable string primary keys come from `apps/utils.generate_custom_id(Model, prefix, digits)` inside each model's `save()`.
+
+| Entity | Format | Example |
+|---|---|---|
+| Client profile | `CLT-NNN` | CLT-001 |
+| Seller profile | `SLR-NNN` | SLR-001 |
+| Service | `SVC-NNN` | SVC-001 |
+| Project | `PRJ-NNN` | PRJ-001 |
+| Portfolio item | `PF-NNN` | PF-001 |
+| Blog post | `BLG-NNN` | BLG-001 |
+| Lead | `LDR-NNNN` | LDR-0001 |
+| Invoice number | `INV-NNNN` | INV-0001 (the invoice PK is still an integer) |
+
+Proposals, invoices, milestones, files and messages use integer PKs. Guest sessions use UUIDs.
+
+## 4. Derived data and signals
+
+- `billing/signals.py`: every time an `Invoice` is saved or deleted, the code recalculates:
+  - `Project.paid_amount` = sum of that project's **paid** invoices
+  - `ClientProfile.lifetime_value` = sum of all of the client's **paid** invoices
+- `Project.progress` comes from milestone completion.
+- `InvoiceItem.amount_cents = quantity × unit_amount_cents`.
+
+## 5. Migrations
+
+```bash
+docker compose exec drpython_backend uv run manage.py makemigrations
+docker compose exec drpython_backend uv run manage.py migrate
+```
+
+> At the time of writing, the `services` app has model changes without a migration. Run `makemigrations` and commit the result.

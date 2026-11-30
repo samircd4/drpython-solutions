@@ -1,0 +1,230 @@
+from rest_framework import serializers
+from .models import Project, Milestone, ProjectFile, ActivityLog
+from apps.users.serializers import ClientProfileSerializer
+from apps.users.serializers import SellerProfileSerializer
+
+
+class MilestoneSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Milestone
+        fields = ["id", "label", "done", "order_index"]
+        read_only_fields = ["id"]
+
+
+class ProjectFileSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(required=False, allow_blank=True)
+    size = serializers.CharField(required=False, allow_blank=True)
+    file = serializers.FileField(write_only=True, required=True)
+    file_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProjectFile
+        fields = ["id", "name", "file", "file_url", "size", "uploaded_at"]
+        read_only_fields = ["id", "uploaded_at"]
+
+    def get_file_url(self, obj):
+        try:
+            if not obj.file:
+                return ""
+            request = self.context.get("request")
+            if request is not None:
+                return request.build_absolute_uri(obj.file.url)
+            return obj.file.url
+        except Exception:
+            return ""
+
+    def create(self, validated_data):
+        uploaded = validated_data.pop("file", None)
+        if uploaded is not None:
+            if not validated_data.get("name"):
+                validated_data["name"] = uploaded.name
+            if not validated_data.get("size"):
+                validated_data["size"] = str(
+                    getattr(uploaded, "size", "") or "")
+            validated_data["file"] = uploaded
+        return super().create(validated_data)
+
+
+class ActivityLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ActivityLog
+        fields = ["id", "action_text", "timestamp"]
+        read_only_fields = ["id", "timestamp"]
+
+
+class ProjectListSerializer(serializers.ModelSerializer):
+    """Compact representation for listing projects."""
+    client_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Project
+        fields = [
+            "id", "title", "client_name", "stage", "priority",
+            "progress", "deadline", "value", "created_at",
+        ]
+
+    def get_client_name(self, obj):
+        if obj.client and obj.client.user:
+            return obj.client.user.get_full_name() or obj.client.user.username
+        return obj.client.company_name if obj.client else ""
+
+
+class ProjectDetailSerializer(serializers.ModelSerializer):
+    """Full detail representation including milestones, files, activities."""
+    milestones = MilestoneSerializer(many=True, read_only=True)
+    files = ProjectFileSerializer(many=True, read_only=True)
+    activities = ActivityLogSerializer(many=True, read_only=True)
+    tags = serializers.SlugRelatedField(
+        many=True, read_only=True, slug_field="name")
+    client = ClientProfileSerializer(read_only=True)
+    client_profile = serializers.SerializerMethodField()
+    seller_profile = serializers.SerializerMethodField()
+    assigned_to_name = serializers.SerializerMethodField()
+    assigned_to_avatar = serializers.SerializerMethodField()
+    client_name = serializers.SerializerMethodField()
+    name = serializers.CharField(source="title", read_only=True)
+    service_id = serializers.PrimaryKeyRelatedField(
+        source="service",
+        queryset=__import__("apps.services.models", fromlist=[
+                            "Service"]).Service.objects.all(),
+        required=False,
+        allow_null=True
+    )
+    service_title = serializers.SerializerMethodField()
+    portfolio_image = serializers.SerializerMethodField()
+    invoices = serializers.SerializerMethodField()
+    proposals = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Project
+        fields = [
+            "id", "title", "name", "description", "client", "client_profile", "client_name", "service", "service_id", "service_title",
+            "value", "deadline", "progress", "stage", "status", "priority",
+            "tags", "milestones", "files", "activities", "created_at",
+            "portfolio_image", "completion_image_url",
+            "invoices", "proposals", "seller_profile", "assigned_to_name", "assigned_to_avatar",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+    def get_client_name(self, obj):
+        if obj.client and obj.client.user:
+            return obj.client.user.get_full_name() or obj.client.user.username
+        return obj.client.company_name if obj.client else ""
+
+    def get_client_profile(self, obj):
+        if obj.client:
+            return ClientProfileSerializer(obj.client, context=self.context).data
+        return None
+
+    def get_service_title(self, obj):
+        return obj.service.title if obj.service else None
+
+    def get_invoices(self, obj):
+        # Import here to avoid circular import at module load
+        from apps.billing.serializers import InvoiceSerializer
+        from apps.billing.models import Invoice
+        request = self.context.get('request') if self.context else None
+        qs = Invoice.objects.filter(project=obj).order_by('-created_at')
+        # view-level permissions should already restrict access; serialize whatever is present
+        return InvoiceSerializer(qs, many=True, context=self.context).data
+
+    def get_proposals(self, obj):
+        from apps.billing.serializers import ProposalSerializer
+        from apps.billing.models import Proposal
+        qs = Proposal.objects.filter(project=obj).order_by('-created_at')
+        return ProposalSerializer(qs, many=True, context=self.context).data
+
+    def get_seller_profile(self, obj):
+        try:
+            user = getattr(obj, 'assigned_to', None)
+            if user and hasattr(user, 'seller_profile') and user.seller_profile:
+                return SellerProfileSerializer(user.seller_profile, context=self.context).data
+        except Exception:
+            pass
+        return None
+
+    def get_assigned_to_name(self, obj):
+        try:
+            user = getattr(obj, 'assigned_to', None)
+            if not user:
+                return None
+            # try to use full name if available
+            name = (getattr(user, 'first_name', '') or '').strip()
+            last = (getattr(user, 'last_name', '') or '').strip()
+            if name or last:
+                return f"{name} {last}".strip()
+            return getattr(user, 'username', None) or None
+        except Exception:
+            return None
+
+    def get_assigned_to_avatar(self, obj):
+        try:
+            user = getattr(obj, 'assigned_to', None)
+            if user and getattr(user, 'avatar', None):
+                request = self.context.get('request')
+                if request is not None:
+                    return request.build_absolute_uri(user.avatar.url)
+                return user.avatar.url
+        except Exception:
+            pass
+        return None
+
+    def get_portfolio_image(self, obj):
+        request = self.context.get("request")
+        is_staff = request.user.is_staff if (request and hasattr(
+            request, "user") and request.user.is_authenticated) else False
+        status_lower = str(obj.status).lower()
+        is_completed = (status_lower == "completed")
+
+        # Show portfolio image to client ONLY when project is completed (or if staff/admin)
+        if is_staff or is_completed:
+            if obj.portfolio_image:
+                return request.build_absolute_uri(obj.portfolio_image.url) if request else obj.portfolio_image.url
+            if obj.completion_image_url:
+                return obj.completion_image_url
+        return None
+
+
+class ProjectAdminWriteSerializer(serializers.ModelSerializer):
+    """Write serializer for admin to create/update projects."""
+    tags = serializers.SlugRelatedField(
+        many=True,
+        slug_field="name",
+        queryset=__import__("apps.cms.models", fromlist=[
+                            "TechTag"]).TechTag.objects.all(),
+        required=False,
+    )
+    portfolio_image = serializers.ImageField(required=False, allow_null=True)
+    completion_image_url = serializers.CharField(
+        required=False, allow_blank=True)
+
+    class Meta:
+        model = Project
+        fields = [
+            "title", "description", "client", "service", "value",
+            "deadline", "progress", "stage", "status", "priority", "tags",
+            "portfolio_image", "completion_image_url",
+        ]
+
+    def to_representation(self, instance):
+        """Return portfolio_image as an absolute URL in the response."""
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if instance.portfolio_image:
+            url = request.build_absolute_uri(
+                instance.portfolio_image.url) if request else instance.portfolio_image.url
+            data["portfolio_image"] = url
+            data["completion_image_url"] = data.get(
+                "completion_image_url") or url
+        return data
+
+
+class ProjectReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = __import__("apps.projects.models", fromlist=[
+                           "ProjectReview"]).ProjectReview
+        fields = [
+            "id", "project", "rating_communication", "rating_quality",
+            "rating_timeliness", "comment", "accept_portfolio_image", "created_at",
+        ]
+        read_only_fields = ["id", "project", "created_at"]

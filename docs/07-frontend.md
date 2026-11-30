@@ -1,0 +1,145 @@
+# Frontend
+
+Next.js **16.2.4** App Router, React 19, Tailwind CSS v4, JavaScript (`.jsx`). The code is in `frontend/`.
+
+> ⚠️ Next.js 16 differs from older versions. Before using any Next API, read the matching guide in `frontend/node_modules/next/dist/docs/` (see `frontend/AGENTS.md`). For example, request middleware now lives in **`proxy.js`** (exporting `proxy`), not in `middleware.js`.
+
+## 1. Directory layout
+
+```
+frontend/
+├── app/                    # App Router: one folder per route
+│   ├── layout.jsx          # fonts (Space Grotesk, Geist Mono), global providers
+│   ├── globals.css         # Tailwind v4 @theme tokens (see 06-design.md)
+│   ├── page.jsx            # /
+│   ├── services/ portfolio/ blog/ pricing/ about/ contact/
+│   ├── start-project/ our-process/ tech-stack/
+│   ├── dashboard/          # client + seller dashboard
+│   │   ├── page.jsx  [tab]/page.jsx
+│   │   ├── projects/[id]/  services/new/  services/[id]/edit/
+│   └── admin/              # staff dashboard + login/register
+├── components/
+│   ├── ui/                 # shadcn/ui primitives ONLY (plus DatePicker.jsx until it's migrated)
+│   ├── admin/              # admin feature components (chat, charts, map, sidebar)
+│   ├── dashboard/          # client/seller feature components
+│   ├── ServiceMarketplace/ # marketplace cards, sidebar, OrderModal
+│   ├── services/           # ServiceForm (shared by admin and seller)
+│   └── *.jsx               # marketing sections (Hero, Portfolio, Pricing…)
+├── hooks/                  # data and navigation hooks
+├── lib/
+│   ├── api.js              # API client, auth helpers, media URLs, WebSocket URL
+│   ├── schemas.js          # form validation schemas
+│   ├── services.js         # service helpers
+│   └── utils/              # billing-utils, formatters, project-utils (+ cn() once shadcn is added)
+├── proxy.js                # /admin/* route guard
+├── next.config.mjs         # standalone output, images, env
+└── public/
+```
+
+Path alias: `@/*` → `./*` (`jsconfig.json`).
+
+## 2. Routes
+
+| Area | Routes |
+|---|---|
+| Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack` |
+| Auth | `/admin/login`, `/admin/register` |
+| Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`, `seller-projects`, `seller-services`, `seller-portfolio`, `seller-blog`), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit` |
+| Admin | `/admin`, `/admin/projects`, `/admin/projects/[id]`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]/edit`, `/admin/billing`, `/admin/clients`, `/admin/leads`, `/admin/communications`, `/admin/reviews`, `/admin/cms`, `/admin/settings` |
+
+What each route does: [05-features.md](05-features.md).
+
+## 3. Talking to the API — `lib/api.js`
+
+| Export | Purpose |
+|---|---|
+| `API_BASE_URL` | From `NEXT_PUBLIC_API_BASE_URL` (trailing slash removed) |
+| `api` | Object with ~150 named methods (`api.getMe()`, `api.getClientProjects()`, `api.markAdminInvoicePaid()`, …), one per endpoint. **This is how components call the backend** |
+| `request(url, options)` (internal, not exported) | What every `api.*` method calls. Prefixes relative URLs with `API_BASE_URL`, adds `Authorization: Bearer` (unless `skipAuth`), sets JSON headers (not for `FormData`), parses JSON, returns `null` for 204. **On an expired-token 401 it refreshes once and retries**, and concurrent refreshes share one promise. On error it throws an `Error` with `.status` and `.data` (the DRF error body) |
+| `getAuthHeaders()` | Reads `localStorage.access_token`, falling back to the `admin_session` cookie |
+| `isAuthenticated()`, logout helper | Clears `access_token`, `refresh_token`, `chat_thread_id` and the cookie |
+| `getFullMediaUrl()`, `getFullAvatarUrl()` | Turn `/media/...` paths into absolute API URLs |
+| `getWebSocketUrl(threadId)` | `http(s)` → `ws(s)` on the API host, giving `/ws/chat/{id}/` |
+
+To call a new endpoint, **add a named method to the `api` object** that calls `request()`, then use it from a hook. Don't call `fetch` from components. Backend paths have **no `/api/` prefix**: `request("/client/projects/")`, not `/api/client/projects/`.
+
+## 4. Auth on the client
+
+- Login stores `access_token` and `refresh_token` in `localStorage` and writes the access token into the `admin_session` cookie (`SameSite=Lax; Secure`).
+- `proxy.js` sends any `/admin/*` request without an `admin_session` cookie to `/admin/login?from=…`. It **does not check the token or the role** (known gap). Pages check the role after calling `/auth/me/` (`hooks/useAuthAndUser.js`).
+- Print pages open in a new tab with `?token=` because the API accepts it as a fallback.
+
+## 5. State and data hooks
+
+| Hook | Responsibility |
+|---|---|
+| `useAuthAndUser` | Current user, role, redirects |
+| `useDashboard`, `useDashboardNavigation` | Tab state and URL sync for `/dashboard/[tab]` |
+| `useProjectsData`, `useBillingData`, `useSettings` | Client data loading and mutations |
+| `useAdminDashboard` | Admin stats and activity |
+| `useAdminCommsUnread`, `useAdminLeadsUnread`, `useAdminReviewsUnread`, `useBuyerCommsUnread` | Unread badge counters |
+
+There's no global store. State lives in hooks and component state. Prefer server components for public pages that only read data, and client components (`"use client"`) for dashboards.
+
+**Target (decided):**
+- **TanStack Query** for all client-side server state ([ADR-0008](adr/0008-tanstack-query.md)). The provider is in `app/providers.jsx`, keys come from `lib/query-keys.js`, and the hooks above are migrated one at a time, keeping their return shapes. Conventions: `.claude/skills/data-fetching/SKILL.md`.
+- **Forms**: shadcn `Form` + react-hook-form + zod, with schemas in `lib/schemas/<domain>.js` ([ADR-0010](adr/0010-react-hook-form-zod.md), `.claude/skills/forms/SKILL.md`).
+- **Tests**: Vitest + React Testing Library, `npm run test` (`.claude/skills/write-tests/SKILL.md`).
+
+## 6. shadcn/ui conventions
+
+shadcn/ui is the standard for UI primitives in **all four areas**: the public site (`app/` marketing routes), the admin dashboard (`app/admin/**`), the seller dashboard and the client dashboard (`app/dashboard/**`) ([ADR-0006](adr/0006-adopt-shadcn-ui.md)). The areas share `components/ui/` and differ only by their theme wrapper class (`theme-public`, `theme-admin`, `theme-seller`, `theme-client`). Setup steps: [13-setup.md §5](13-setup.md#5-shadcnui-setup). Theme mapping: [06-design.md §4](06-design.md#4-component-library-shadcnui).
+
+**Folders**
+- `components/ui/` holds **only** shadcn-generated primitives (`button.jsx`, `dialog.jsx`, …), in lowercase kebab-case as the CLI writes them.
+- Feature components (`components/admin`, `components/dashboard`, …) **compose** primitives and never re-implement them.
+- `cn()` lives in `lib/utils/cn.js` and is re-exported from `lib/utils/index.js`. `lib/utils/` is already a folder, so the `@/lib/utils` alias resolves to that index file.
+
+**Adding a component**
+```bash
+cd frontend
+npx shadcn@latest add button dialog dropdown-menu
+# if the CLI's npm install hits peer conflicts, install deps with:
+npm install --legacy-peer-deps
+```
+
+**Customizing**
+- Edit generated files directly. They're our code now. Keep the changes small and add a comment saying what changed.
+- Add variants through the component's `cva` config, not with one-off class overrides scattered around the codebase.
+- When you pull in upstream updates (`npx shadcn@latest add <name> --overwrite`), check the diff so local changes aren't lost.
+
+**Example**
+```jsx
+"use client";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+
+export function SendInvoiceDialog({ invoice, onSend }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button>Send invoice</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Send {invoice.number}?</DialogTitle></DialogHeader>
+        <Button onClick={onSend}>Confirm</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+```
+
+## 7. Configuration — `next.config.mjs`
+
+- `output: 'standalone'`, which the Docker runner stage needs.
+- `env.NEXT_PUBLIC_API_BASE_URL` falls back to `https://api.drpythonsolutions.com` if it isn't set at build time. **A local build without the variable points at production.**
+- `images.remotePatterns`: Unsplash, `localhost:8000`, `api.drpythonsolutions.com`. Optimization is turned off in development.
+- `experimental.serverActions.allowedOrigins`: the production domains.
+- `rewrites()` for `/api/:path*` and `/docs`. The `/api` rewrite points at a prefix the backend doesn't have (known gap).
+
+## 8. Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Dev server with HMR on :3000 |
+| `npm run build` | Production build (standalone) |
+| `npm run start` | Serve the build |
+| `npm run lint` | ESLint (`eslint-config-next`) |

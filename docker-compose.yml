@@ -1,0 +1,52 @@
+services:
+  # ============================================================================
+  # Redis — Channel Layer backend for WebSocket group messaging
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: agency_redis
+    ports:
+      - "6379:6379"
+    restart: always
+
+  # ============================================================================
+  # Django REST Framework API Backend
+  # ============================================================================
+  drpython_backend:
+    build: ./backend       
+    container_name: agency_api
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount your local backend folder into /app for instant code reloads
+      - ./backend:/app
+      # Protects the container's internal linux venv from your local files
+      - /app/.venv/
+    env_file:
+      - .env
+    restart: always
+    depends_on:
+      - redis
+
+  # ============================================================================
+  # Next.js Standalone Frontend
+  # ============================================================================
+  drpython_frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+        - NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
+    container_name: agency_frontend
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+      - NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
+    restart: always
+    depends_on:
+      - drpython_backend

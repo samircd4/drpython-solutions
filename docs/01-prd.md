@@ -1,0 +1,157 @@
+# Product Requirements Document (PRD)
+
+| | |
+|---|---|
+| Product | DrPython Solutions Agency Platform |
+| Status | Live (v1), with a roadmap of gaps |
+| Owner | Product owner / agency lead |
+| Last reviewed | 2026-11-30 |
+
+## 1. Problem
+
+A small software agency (web scraping, e-commerce, API automation) runs its sales and delivery across separate tools: a marketing site, email for briefs, spreadsheets for project status, Stripe links for payment and chat apps for communication. This causes:
+
+- Leads that arrive by email are lost or answered slowly.
+- Clients can't see project progress without asking.
+- Invoicing and payment tracking are done by hand and are error-prone.
+- Nothing in the portfolio or blog proves the agency's expertise to search engines.
+
+## 2. Vision
+
+One platform where a visitor can **discover** a service, **buy** it or **brief** a custom project, then **track**, **pay for** and **discuss** it. The agency team (admins and sellers) **manages** everything from one command center.
+
+## 3. Goals and non-goals
+
+### Goals
+1. Turn visitors into paying clients through a productized service marketplace with Stripe checkout.
+2. Give clients a self-serve dashboard: project stage, milestones, files, invoices, proposals and chat.
+3. Give admins a single place for projects, billing, clients, leads, reviews, CMS and communications.
+4. Let sellers (team members or partners) list services and deliver projects under the agency brand.
+5. Publish portfolio case studies and a technical blog for SEO and credibility.
+6. Answer visitors in real time, including anonymous guests.
+
+### Non-goals (v1)
+- A multi-tenant marketplace open to any public seller sign-up with payouts (Stripe Connect).
+- Native mobile apps.
+- Full accounting (tax filing, multi-currency ledgers).
+- Built-in email marketing.
+
+## 4. Personas
+
+| Persona | Description | Primary needs |
+|---|---|---|
+| **Visitor** | Prospective client browsing the site, not logged in | Understand services and pricing, see proof (portfolio, reviews), get in touch quickly |
+| **Guest chatter** | Visitor using the live-chat widget without an account | Ask a question and get an answer without signing up |
+| **Client (buyer)** | Logged-in customer with one or more projects | See progress, download deliverables, pay invoices, accept proposals, chat |
+| **Seller** | Team member or partner who delivers work | Manage own services, projects, milestones, proposals, invoices, portfolio and blog |
+| **Admin (staff)** | Agency owner or operations | Full control of projects, billing, clients, leads, CMS, reviews and communications |
+
+A user can be both buyer and seller (`user_role = both`) and switch with the **active role** toggle.
+
+## 5. User stories
+
+### Visitor
+- As a visitor, I can browse services by category and see tiers, FAQs, a roadmap and reviews, so I can choose a package.
+- As a visitor, I can order a service tier and pay with Stripe without creating an account first.
+- As a visitor, I can submit a custom project brief through the **Start a Project** wizard or the contact form. This creates a lead.
+- As a visitor, I can read portfolio case studies and blog posts, like posts and leave comments.
+- As a visitor, I can open live chat and talk to an admin as a guest.
+
+### Client
+- As a client, I can register or log in with a password or Google, and optionally turn on TOTP 2FA.
+- As a client, I can see all my projects with stage, priority, milestones, files and activity log.
+- As a client, I can view, print and pay invoices, and accept or reject proposals.
+- As a client, I can chat with the agency in real time, with typing indicators and read receipts.
+- As a client, I can manage my profile and avatar, change my password and revoke active sessions.
+- As a client, I can review a completed project and allow its image to be used in the portfolio.
+- As a client, I can save favorite services.
+
+### Seller
+- As a seller, I can create and edit my services, portfolio items and blog posts.
+- As a seller, I can manage milestones, files, proposals and invoices on projects assigned to me.
+- As a seller, I can see my earnings and project stats.
+
+### Admin
+- As an admin, I can see dashboard stats and an activity feed across the business.
+- As an admin, I can create projects, move them through stages and add notes, files and milestones.
+- As an admin, I can create, send, mark paid or unpaid and print invoices, and manage proposals and payments.
+- As an admin, I can manage clients (tags, status, account manager) and sellers.
+- As an admin, I can triage leads (New → Reviewed → Contacted → Quote Sent → Converted or Declined) and convert a lead into a client project.
+- As an admin, I can moderate project reviews and manage CMS content (portfolio, blog, tech tags).
+- As an admin, I can answer client threads and guest chat sessions from one inbox.
+
+## 6. Scope (v1, as built)
+
+| Area | In scope |
+|---|---|
+| Public site | Home, Services and service detail, Portfolio and detail, Pricing, Blog and detail, About, Contact, Start a Project, Our Process, Tech Stack |
+| Auth | Register, login, Google sign-in, JWT, TOTP 2FA, session management, role switching |
+| Client dashboard | Projects, project detail, Billing, Communications, Vault (files), Settings, favorites |
+| Seller dashboard | Stats, projects, services, portfolio, blog, proposals and invoices |
+| Admin dashboard | Command center, Projects, Services, Billing, Clients, Leads, Communications, Reviews, CMS, Settings |
+| Payments | Stripe Checkout for invoices and marketplace orders, webhook reconciliation |
+| Real-time | Client ↔ admin chat, guest chat, presence, typing and read receipts |
+
+Feature details: [05-features.md](05-features.md). Flows: [19-user-flows.md](19-user-flows.md).
+
+## 7. Success metrics
+
+| Metric | Target | Source |
+|---|---|---|
+| Lead → converted rate | ≥ 15% | `Lead.status` |
+| Median first response to guest chat | < 5 minutes in business hours | `GuestChatMessage` timestamps |
+| Invoices paid online (vs. marked paid by hand) | ≥ 80% | `Payment.provider = stripe` |
+| Days from invoice sent to paid | < 7 days median | `Invoice.issued_at` → `paid_at` |
+| Client project reviews submitted | ≥ 50% of completed projects | `ProjectReview` |
+| Organic sessions on blog and portfolio | Growing month over month | Analytics (not yet integrated) |
+
+## 8. Gaps & roadmap
+
+These come from the code review done while writing these docs, plus `frontend/NEXT_STEPS.md` and `backend/BACKEND_PLAN.md`.
+
+### Build order (decided 2026-11-30)
+1. `git init` + first commit (`.claude/skills/git-workflow`).
+2. **Move to PostgreSQL** ([ADR-0009](adr/0009-postgresql.md), `.claude/skills/db-migrations`).
+3. Frontend foundation: shadcn init + themes, TanStack Query, react-hook-form + zod, Vitest (redesign phase 1).
+4. Fix R1 (hardcoded `clientpass`) and R2 (client-supplied price).
+5. Redesign phases 2–5.
+
+### P0 — security and correctness
+- **Guest checkout uses a hardcoded password.** `PublicPaymentSessionCreateView` creates new users with the password `"clientpass"`. Replace it with an unusable password plus a "set your password" email link. See [10-auth-security.md](10-auth-security.md#known-risks).
+- **The `/admin/*` route guard only checks that a cookie exists** (`frontend/proxy.js`). Validate the token and the staff role on the server, or call `/auth/me/`.
+- **SQLite in production.** `settings.py` hardcodes SQLite. Add `DATABASE_URL` and PostgreSQL.
+- Uncommitted model changes in the `services` app. Run `makemigrations`.
+
+### P1 — product
+- Notifications for new leads, messages and payments (email, Slack or Discord), via signals or a task queue.
+- Transactional email (invoice sent, proposal sent, password reset).
+- An analytics integration for the SEO metrics above.
+
+### P1 — UI: adopt shadcn/ui
+Standardize the UI on **shadcn/ui** (Radix primitives + Tailwind v4) for accessibility and consistency. See [ADR-0006](adr/0006-adopt-shadcn-ui.md) and [06-design.md](06-design.md#4-component-library-shadcnui).
+
+**Scope: all four UI surfaces use shadcn/ui, as a full redesign.** Screens are rebuilt, not just re-skinned, in the dark navy + teal brand. The public site is expressive and the dashboards are calm and dense.
+
+| Surface | Routes | Theme wrapper |
+|---|---|---|
+| Public site (marketing frontend) | `/`, `/services/**`, `/portfolio/**`, `/blog/**`, `/pricing`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/admin/login`, `/admin/register` | `.theme-public` (teal) |
+| Admin dashboard | `/admin`, `/admin/**` | `.theme-admin` (teal) |
+| Seller dashboard | `/dashboard/seller-*`, `/dashboard/services/new`, `/dashboard/services/[id]/edit` | `.theme-seller` (indigo for now, same as client) |
+| Client dashboard | `/dashboard/projects`, `/dashboard/projects/[id]`, `/dashboard/billing`, `/dashboard/comms`, `/dashboard/vault`, `/dashboard/settings` | `.theme-client` (indigo) |
+
+The migration has five phases:
+
+| Phase | Scope | Done when |
+|---|---|---|
+| 1. Foundation | `shadcn init`, `components.json`, map brand tokens to shadcn CSS variables, set up the four theme wrappers, add `cn()` | Button, Input and Card render with the right accent in every area, and nothing on screen changes visually |
+| 2. Admin dashboard | Sidebar, Dialog, AlertDialog, Sheet, DropdownMenu, Table, Tabs, Select, Form, Sonner, Chart in `app/admin/**` and `components/admin/**` | `AdminModal`, `ConfirmDangerModal` and the custom admin dropdowns are removed |
+| 3. Client dashboard | Sidebar, Card, Badge, Progress, Tabs, Dialog, Form, Calendar + Popover, ScrollArea (chat) in the buyer tabs | `components/ui/DatePicker.jsx` and `react-tooltip` are removed. Billing, comms, vault and settings use shadcn only |
+| 4. Seller dashboard | Table, Sheet (`SellerProjectDrawer`), Form (`components/services/ServiceForm.jsx`), Tabs, Card (`SellerEarningsCard`) in the seller tabs | Seller services, portfolio, blog and project drawer use shadcn only |
+| 5. Public site | Button, Input, Textarea, Select, Accordion (FAQs), Tabs (tiers, pricing toggle), Dialog (`OrderModal`, `ShareModal`), NavigationMenu + Sheet (`Navbar` on mobile), Card (service, portfolio and blog cards), Form (contact, start-project wizard, login, register), keeping framer-motion animations | Lighthouse accessibility ≥ 95 on `/`, `/services/[id]`, `/start-project` |
+
+Phases 3 and 4 share `components/dashboard/**`, so shared pieces (Sidebar, Topbar, Settings) are migrated once in phase 3.
+
+### P2 — platform
+- CI pipeline (lint, tests, build) and better test coverage ([16-testing.md](16-testing.md)).
+- Structured logging, error tracking and uptime monitoring ([17-operations.md](17-operations.md)).
+- Stripe Connect payouts for sellers, if the marketplace opens to outside sellers.

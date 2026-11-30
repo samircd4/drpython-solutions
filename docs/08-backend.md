@@ -1,0 +1,116 @@
+# Backend
+
+Django 6 + Django REST Framework + Channels, served by uvicorn through ASGI. The code is in `backend/`.
+
+> Always use **uv**: `uv run manage.py <cmd>` and `uv add <package>`. Never use `pip install` or bare `python manage.py runserver`.
+
+## 1. Layout
+
+```
+backend/
+├── config/
+│   ├── settings.py     # all settings, env-driven
+│   ├── urls.py         # API root, /docs, /redoc, /django-admin, app includes, /media
+│   ├── asgi.py         # HTTP + WebSocket router
+│   ├── wsgi.py
+│   └── docs_views.py   # /docs/login/ helper for Swagger
+├── apps/
+│   ├── permissions.py  # IsStaffUser, IsOwnerOrStaff, IsPublic
+│   ├── utils.py        # generate_custom_id()
+│   ├── tests.py        # cross-app tests
+│   ├── users/          # + authentication.py, seller_views.py
+│   ├── services/       # + management/commands/seed_services.py
+│   ├── projects/
+│   ├── billing/        # + signals.py, templates/ (invoice print), templatetags/
+│   ├── chat/           # + consumers.py, routing.py, middleware.py, management/commands/prune_guest_chats.py
+│   ├── cms/            # + management/commands/seed.py
+│   └── leads/
+├── media/              # uploads (avatars, services, project_files, chat_attachments, portfolio_images)
+├── staticfiles/        # collectstatic output
+├── pyproject.toml, uv.lock, .python-version (3.13)
+└── Dockerfile
+```
+
+Each app follows the usual layout: `models.py`, `serializers.py`, `views.py` (DRF generic views or ViewSets), `urls.py` and `admin.py`.
+
+## 2. Settings highlights (`config/settings.py`)
+
+| Area | Behavior |
+|---|---|
+| `DEBUG` | `DJANGO_DEBUG` env (default `True`) |
+| CORS / CSRF | DEBUG: allow all origins. Production: `CORS_ALLOWED_ORIGINS = [FRONTEND_BASE_URL]` plus the production domains, with credentials allowed |
+| HTTPS | `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS` from env (off by default) |
+| Channel layer | DEBUG: `InMemoryChannelLayer`. Otherwise `RedisPubSubChannelLayer` at `REDIS_URL` |
+| Database | SQLite `backend/db.sqlite3` (hardcoded, to be moved to env) |
+| Auth model | `users.CustomUser` |
+| DRF auth | `apps.users.authentication.CookieJWTAuthentication` |
+| DRF default permission | `IsAuthenticated`. Public views opt out with `AllowAny` or `IsPublic` |
+| DRF filters | django-filter, Search, Ordering |
+| SimpleJWT | Access 60 min, refresh 7 days, no rotation |
+| Static / media | `/static/` → `staticfiles/`, `/media/` → `media/`. Media is served by Django (`config/urls.py`) in every environment |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PAYMENT_METHOD_TYPES` (comma list, default `card`) |
+| Google | `GOOGLE_CLIENT_ID` |
+| OpenAPI | `SPECTACULAR_SETTINGS`, used by `/api/schema/`, `/docs/`, `/redoc/` |
+
+All variables: [14-configuration.md](14-configuration.md).
+
+## 3. URL namespaces
+
+| Prefix | Audience | Default permission |
+|---|---|---|
+| `/auth/…` | Everyone (login, register) and the logged-in user | Mixed |
+| `/public/…`, `/payments/create-session/` | Anonymous visitors | `AllowAny` |
+| `/client/…` | Logged-in buyer, limited to their own records | `IsAuthenticated` + ownership |
+| `/seller/…` | Seller, limited to their own services and assigned projects | Authenticated seller |
+| `/admin/…` | Staff | `IsStaffUser` |
+| `/billing/stripe/webhook/` | Stripe | Signature-verified |
+| `/` | Browsable API index (session auth) | Admin session |
+
+Full list: [09-api.md](09-api.md).
+
+## 4. Permissions (`apps/permissions.py`)
+
+| Class | Rule |
+|---|---|
+| `IsStaffUser` | `user.is_authenticated and user.is_staff` |
+| `IsOwnerOrStaff` | Authenticated. Object-level: staff, or `obj.client.user == request.user` |
+| `IsPublic` | Always allowed |
+
+## 5. Business logic worth knowing
+
+- **Custom IDs**: `generate_custom_id(Model, "PRJ-", 3)` inside `save()`. See [04-data-model.md](04-data-model.md#3-id-conventions).
+- **Financial signals**: saving or deleting an invoice recalculates the project's paid amount and the client's lifetime value.
+- **Marketplace order** (`PublicPaymentSessionCreateView`): finds or creates the user and client profile, creates the project with 4 default milestones and an invoice (50% deposit when the price is $100 or more), a pending `Payment` and a Stripe session, then logs activity. See [11-payments.md](11-payments.md).
+- **Lead conversion** (`AdminLeadConvertView`): creates the client and project from a lead and sets the status to `Converted`.
+- **Session tracking**: each login stores the refresh token in `users.RefreshToken`, and revoking a session marks it `is_revoked`.
+
+### Services layer (decided, [ADR-0011](adr/0011-services-layer.md))
+New and touched code puts business rules in `apps/<app>/services.py` as plain keyword-argument functions, using `transaction.atomic` when they write more than one record and computing amounts server-side in cents. Views keep only the permission, an owner-filtered queryset, serializer validation and the service call. Admin, seller and client views share the same functions. Template: `.claude/skills/fullstack-feature/templates.md`.
+
+### Database (decided, [ADR-0009](adr/0009-postgresql.md))
+PostgreSQL 16 via `DATABASE_URL` (dj-database-url + psycopg). This replaces the hardcoded SQLite. Migration steps: `.claude/skills/db-migrations/SKILL.md`.
+
+## 6. Management commands
+
+| Command | Purpose |
+|---|---|
+| `uv run manage.py seed` | Seed CMS demo content (portfolio, blog, tags) — `apps/cms` |
+| `uv run manage.py seed_services` | Seed service categories and services — `apps/services` |
+| `uv run manage.py prune_guest_chats --days 30` | Delete guest chat sessions older than N days — `apps/chat` |
+| `uv run manage.py createsuperuser` | Create an admin |
+| `uv run manage.py makemigrations && uv run manage.py migrate` | Schema changes |
+| `uv run manage.py collectstatic --noinput` | Production static files |
+
+In Docker, prefix each command with `docker compose exec drpython_backend`.
+
+## 7. Django admin
+
+`/django-admin/` registers every app's models (`admin.py`). It's a fallback for data fixes. Day-to-day operations happen in the Next.js admin dashboard.
+
+## 8. Adding a dependency
+
+```bash
+cd backend
+uv add <package>          # updates pyproject.toml and uv.lock
+```
+Commit both files. The Docker build runs `uv sync --frozen --no-dev`, so the lockfile must be up to date.
