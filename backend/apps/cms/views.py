@@ -1,0 +1,242 @@
+from django.db.models import Q, F
+from django.utils import timezone
+from rest_framework import generics, status
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
+from rest_framework.authentication import SessionAuthentication
+from rest_framework_simplejwt.authentication import JWTAuthentication
+
+from apps.permissions import IsStaffUser
+from .models import TechTag, PortfolioItem, BlogPost, BlogComment
+from .serializers import (
+    TechTagSerializer,
+    PortfolioItemSerializer,
+    PortfolioItemWriteSerializer,
+    BlogPostSerializer,
+    BlogPostWriteSerializer,
+    BlogCommentSerializer,
+)
+
+
+# ─── Public Endpoints ─────────────────────────────────────────────────────────
+
+class PublicPortfolioListView(generics.ListAPIView):
+    """GET /public/portfolio/"""
+    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = PortfolioItemSerializer
+    # filter against is_published so drafts don't leaking onto your public frontend
+    queryset = PortfolioItem.objects.filter(is_published=True).prefetch_related("tags").all().order_by("-created_at")
+    search_fields = ["title", "description", "challenge", "solution"]
+    filterset_fields = ["tags__name", "category"]
+
+
+class PublicPortfolioDetailView(APIView):
+    """GET /public/portfolio/<slug_or_id>/"""
+    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def get(self, request, identifier):
+        item = PortfolioItem.objects.filter(
+            Q(slug=identifier) | Q(id=identifier),
+            is_published=True
+        ).prefetch_related("tags").first()
+
+        if not item:
+            return Response(
+                {"detail": "Portfolio item not found."}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = PortfolioItemSerializer(item, context={'request': request})
+        return Response(serializer.data)
+
+
+class PublicBlogListView(generics.ListAPIView):
+    """GET /public/blog/ — only published posts."""
+    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = BlogPostSerializer
+    queryset = BlogPost.objects.filter(published=True).prefetch_related("tags").order_by("-published_at")
+    search_fields = ["title", "content_markdown"]
+    filterset_fields = ["tags__name"]
+
+
+class PublicBlogDetailView(APIView):
+    """GET /public/blog/<slug_or_id>/"""
+    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def get(self, request, identifier):
+        post = BlogPost.objects.filter(
+            Q(slug=identifier) | Q(id=identifier),
+            published=True
+        ).prefetch_related("tags").select_related("author").first()
+
+        if not post:
+            return Response(
+                {"detail": "Blog post not found."}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Increment view count
+        BlogPost.objects.filter(pk=post.pk).update(views_count=F('views_count') + 1)
+        post.refresh_from_db()
+
+        serializer = BlogPostSerializer(post, context={'request': request})
+        return Response(serializer.data)
+
+
+class PublicBlogLikeView(APIView):
+    """POST /public/blog/<slug_or_id>/like/"""
+    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def post(self, request, identifier):
+        post = BlogPost.objects.filter(
+            Q(slug=identifier) | Q(id=identifier),
+            published=True
+        ).first()
+
+        if not post:
+            return Response(
+                {"detail": "Blog post not found."}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        action = request.data.get('action', 'like')
+        if action == 'unlike':
+            if post.likes_count > 0:
+                BlogPost.objects.filter(pk=post.pk).update(likes_count=F('likes_count') - 1)
+        else:
+            BlogPost.objects.filter(pk=post.pk).update(likes_count=F('likes_count') + 1)
+
+        post.refresh_from_db()
+        return Response({"likes_count": post.likes_count})
+
+
+class PublicBlogCommentListView(APIView):
+    """GET/POST /public/blog/<slug_or_id>/comments/"""
+    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def get(self, request, identifier):
+        post = BlogPost.objects.filter(
+            Q(slug=identifier) | Q(id=identifier),
+            published=True
+        ).first()
+
+        if not post:
+            return Response(
+                {"detail": "Blog post not found."}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        comments = post.comments.filter(is_approved=True, parent__isnull=True)
+        serializer = BlogCommentSerializer(comments, many=True)
+        return Response(serializer.data)
+
+    def post(self, request, identifier):
+        post = BlogPost.objects.filter(
+            Q(slug=identifier) | Q(id=identifier),
+            published=True
+        ).first()
+
+        if not post:
+            return Response(
+                {"detail": "Blog post not found."}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = BlogCommentSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(post=post)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ─── Admin CMS Endpoints ──────────────────────────────────────────────────────
+
+class AdminTechTagListCreateView(generics.ListCreateAPIView):
+    """GET/POST /admin/cms/tags/"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = TechTagSerializer
+    queryset = TechTag.objects.all().order_by("name")
+
+
+class AdminTechTagDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """GET/PATCH/DELETE /admin/cms/tags/<pk>/"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = TechTagSerializer
+    queryset = TechTag.objects.all()
+
+
+class AdminPortfolioListCreateView(generics.ListCreateAPIView):
+    """GET/POST /admin/cms/portfolio/"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    queryset = PortfolioItem.objects.prefetch_related("tags").all().order_by("-created_at")
+    search_fields = ["title", "client_name", "id"]
+    filterset_fields = ["category", "is_published"]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return PortfolioItemWriteSerializer
+        return PortfolioItemSerializer
+
+
+class AdminPortfolioDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """GET/PATCH/DELETE /admin/cms/portfolio/<id>/"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    queryset = PortfolioItem.objects.prefetch_related("tags").all()
+    lookup_field = "id"
+
+    def get_serializer_class(self):
+        if self.request.method in ("PATCH", "PUT"):
+            return PortfolioItemWriteSerializer
+        return PortfolioItemSerializer
+
+
+class AdminBlogListCreateView(generics.ListCreateAPIView):
+    """GET/POST /admin/cms/blog/"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    queryset = BlogPost.objects.prefetch_related("tags").select_related("author").all().order_by("-created_at")
+    search_fields = ["title"]
+    filterset_fields = ["published"]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return BlogPostWriteSerializer
+        return BlogPostSerializer
+
+    def perform_create(self, serializer):
+        post = serializer.save(author=self.request.user)
+        # Auto-set published_at when publishing immediately
+        if post.published and not post.published_at:
+            post.published_at = timezone.now()
+            post.save(update_fields=["published_at"])
+
+
+class AdminBlogDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """GET/PATCH/DELETE /admin/cms/blog/<id>/"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    queryset = BlogPost.objects.prefetch_related("tags").select_related("author").all()
+    lookup_field = "id"
+
+    def get_serializer_class(self):
+        if self.request.method in ("PATCH", "PUT"):
+            return BlogPostWriteSerializer
+        return BlogPostSerializer
+
+    def perform_update(self, serializer):
+        post = serializer.save()
+        # Auto-set published_at when toggling published on
+        if post.published and not post.published_at:
+            post.published_at = timezone.now()
+            post.save(update_fields=["published_at"])

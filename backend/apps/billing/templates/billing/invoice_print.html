@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ invoice.number }}</title>
+    <style>
+      body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans"; color: #0f172a; }
+      .wrap { max-width: 860px; margin: 24px auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; }
+      .top { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+      .h1 { font-size: 18px; font-weight: 800; margin: 0; }
+      .muted { color: #475569; font-size: 12px; margin: 4px 0; }
+      table { width:100%; border-collapse:collapse; margin-top:16px; }
+      th, td { border-bottom: 1px solid #e2e8f0; padding: 10px 6px; font-size: 12px; text-align:left; }
+      th { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #475569; }
+      .right { text-align:right; }
+      .total { font-weight: 800; font-size: 14px; }
+      @media print { .wrap { border: none; } }
+    </style>
+  </head>
+  <body>
+    {% load money %}
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <p class="h1">Invoice {{ invoice.number }}</p>
+          <p class="muted">Project: {{ project.title }} ({{ project.id }})</p>
+          <p class="muted">Client: {{ project.client.company_name|default:project.client.user.username|default:"—" }}</p>
+        </div>
+        <div>
+          <p class="muted">Status: {{ invoice.status }}</p>
+          <p class="muted">Issued: {{ invoice.issued_at|default:"—" }}</p>
+          <p class="muted">Due: {{ invoice.due_date|default:"—" }}</p>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Description</th>
+            <th class="right">Qty</th>
+            <th class="right">Unit</th>
+            <th class="right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in invoice.items.all %}
+            <tr>
+              <td>{{ item.description }}</td>
+              <td class="right">{{ item.quantity }}</td>
+              <td class="right">{{ item.unit_amount_cents|cents_to_money }}</td>
+              <td class="right">{{ item.amount_cents|cents_to_money }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="muted">No line items.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div style="display:flex; justify-content:flex-end; margin-top: 12px;">
+        <div style="min-width: 240px;">
+          <div style="display:flex; justify-content:space-between;">
+            <span class="muted">Total ({{ invoice.currency|upper }})</span>
+            <span class="total">{{ invoice.amount_total_cents|cents_to_money }}</span>
+          </div>
+          <p class="muted" style="margin-top:10px;">Amounts use a cents-based backend and display as money.</p>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

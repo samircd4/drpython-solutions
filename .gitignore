@@ -1,0 +1,47 @@
+# ── Secrets (never commit) ────────────────────────────────
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+CREDENTIALS.md
+*.pem
+*.key
+
+# ── Backend ───────────────────────────────────────────────
+backend/.venv/
+backend/db.sqlite3
+backend/*.sqlite3
+backend/media/
+backend/staticfiles/
+backend/data.json
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+
+# ── Frontend ──────────────────────────────────────────────
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ── Editors / OS ──────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# ── Claude Code (personal) ────────────────────────────────
+.claude/settings.local.json

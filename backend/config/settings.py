@@ -1,0 +1,314 @@
+"""
+Django settings for config project.
+Optimized for production deployments, Nginx reverse proxying, and Docker containers.
+"""
+
+import os
+from datetime import timedelta
+from pathlib import Path
+
+# ==============================================================================
+# 1. PATHS & ENVIRONMENT CONFIGURATION
+# ==============================================================================
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load environment variables conditionally if python-dotenv is present
+try:
+    from dotenv import load_dotenv  # type: ignore
+    load_dotenv(BASE_DIR.parent / ".env")
+    load_dotenv(BASE_DIR / ".env")
+except ImportError:
+    pass
+
+# ==============================================================================
+# 2. SECURITY, CORS, & CSRF CONFIGURATION (CONSOLIDATED ENVIRONMENT BLOCK)
+# ==============================================================================
+# Never hardcode a real key. Local dev (DJANGO_DEBUG=True) may fall back to an
+# obviously-fake key; any non-debug run without DJANGO_SECRET_KEY fails fast.
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if os.getenv("DJANGO_DEBUG", "True").lower() in ("true", "1", "yes"):
+        SECRET_KEY = "django-insecure-local-dev-only-not-a-secret"
+    else:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is False.")
+
+# Strictly enforce False in production environments
+DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("true", "1", "yes")
+
+# Used by serializers to build absolute media URLs when no request context is available
+BACKEND_BASE_URL = os.getenv(
+    "BACKEND_BASE_URL",
+    "http://localhost:8000" if DEBUG else "https://api.drpythonsolutions.com"
+)
+
+if DEBUG:
+    ALLOWED_HOSTS = ["*"]
+    
+    CORS_ALLOW_ALL_ORIGINS = True
+    CORS_ALLOW_CREDENTIALS = True
+
+    CSRF_TRUSTED_ORIGINS = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "https://api.drpythonsolutions.com",  # Kept here for easy proxy testing
+    ]
+else:
+    ALLOWED_HOSTS = [
+        "api.drpythonsolutions.com",
+        "drpythonsolutions.com",
+        "localhost",
+        "127.0.0.1"
+    ]
+    
+    CORS_ALLOW_ALL_ORIGINS = False
+    CORS_ALLOWED_ORIGINS = [
+        os.getenv("FRONTEND_BASE_URL", "https://drpythonsolutions.com"),
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+    CORS_ALLOW_CREDENTIALS = True
+    
+    CSRF_TRUSTED_ORIGINS = [
+        "https://api.drpythonsolutions.com",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+
+    # Production Security Headers
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "False").lower() in ("true", "1", "yes")
+    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "False").lower() in ("true", "1", "yes")
+    CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", "False").lower() in ("true", "1", "yes")
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))  # 0 for dev/docker without SSL termination
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+
+# ==============================================================================
+# 3. APPLICATION DEFINITION
+# ==============================================================================
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    
+    # Third-party packages
+    "corsheaders",
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "django_filters",
+    "drf_spectacular",
+    
+    # Custom apps
+    "apps.users.apps.UsersConfig",
+    "apps.leads.apps.LeadsConfig",
+    "apps.projects.apps.ProjectsConfig",
+    "apps.cms.apps.CmsConfig",
+    "apps.billing.apps.BillingConfig",
+    "apps.services.apps.ServicesConfig",
+    "apps.chat.apps.ChatConfig",
+    "channels",
+]
+
+ASGI_APPLICATION = "config.asgi.application"
+
+if DEBUG:
+    # Local development — no Redis required
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels.layers.InMemoryChannelLayer",
+        },
+    }
+else:
+    # Production (Docker / VPS) — Redis-backed for multi-process support
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.pubsub.RedisPubSubChannelLayer",
+            "CONFIG": {
+                "hosts": [os.environ.get("REDIS_URL", "redis://redis:6379/1")],
+            },
+        },
+    }
+
+MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",  # CORS must be placed at the top
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+# ==============================================================================
+# 4. DATABASE CONFIGURATION
+# ==============================================================================
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+
+# ==============================================================================
+# 5. AUTHENTICATION & PASSWORD VALIDATION
+# ==============================================================================
+AUTH_USER_MODEL = "users.CustomUser"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+# ==============================================================================
+# 6. INTERNATIONALIZATION & LOCALIZATION
+# ==============================================================================
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+# ==============================================================================
+# 7. STATIC AND MEDIA ASSET MANAGEMENT
+# ==============================================================================
+# Static files configuration for Nginx matching
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Ensure directories exist for asset deployment fallback handling
+STATIC_ROOT.mkdir(parents=True, exist_ok=True)
+
+# Media (uploaded assets) setup
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ==============================================================================
+# 8. DJANGO REST FRAMEWORK & SIMPLEJWT
+# ==============================================================================
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "apps.users.authentication.CookieJWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticated",
+    ),
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_FILTER_BACKENDS": (
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ),
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": False,
+    "BLACKLIST_AFTER_ROTATION": False,
+    "UPDATE_LAST_LOGIN": True,
+    "ALGORITHM": "HS256",
+    "SIGNING_KEY": SECRET_KEY,
+    "VERIFYING_KEY": None,
+    "AUDIENCE": None,
+    "ISSUER": None,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "AUTH_HEADER_NAME": "HTTP_AUTHORIZATION",
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "user_id",
+    "USER_AUTHENTICATION_RULE": "rest_framework_simplejwt.authentication.default_user_authentication_rule",
+    "AUTH_TOKEN_CLASSES": ("rest_framework_simplejwt.tokens.AccessToken",),
+    "TOKEN_TYPE_CLAIM": "token_type",
+}
+
+# ==============================================================================
+# 9. DRF SPECTACULAR (OPENAPI) SETTINGS
+# ==============================================================================
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Dr. Python Solutions API",
+    "DESCRIPTION": (
+        "Secure REST API backend for Dr. Python Solutions (Dashboard, CRM, Blog, & Portfolio).\n\n"
+        "---\n\n"
+        "## 🔐 Authentication\n\n"
+        "**[→ Click here to sign in](/docs/login/)** — enter your username & password and you will be "
+        "redirected back here with all endpoints automatically authorized.\n\n"
+        "Alternatively, call `POST /auth/token/` manually, copy the `access` value, "
+        "then click the **Authorize 🔒** button at the top-right and paste it as `Bearer <token>`."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+    # ── Server URLs ────────────────────────────────────────────────────────────
+    # Use a relative root so Swagger UI always matches the page's own protocol
+    # (http:// locally, https:// in production). Without this, drf-spectacular
+    # infers the URL from Django's request object which sees http:// behind an
+    # SSL-terminating Nginx proxy → browser blocks the mixed-content XHR silently.
+    "SERVERS": [
+        {"url": "/", "description": "Current server"},
+    ],
+    # ── Security: simple HTTP Bearer \u2014 Swagger UI shows a plain token-paste dialog.
+    # The /docs/login/ page writes the token into localStorage so Swagger UI
+    # picks it up automatically on load (persistAuthorization: true below).
+    "SECURITY": [{"BearerAuth": []}],
+    "SWAGGER_UI_SETTINGS": {
+        "persistAuthorization": True,   # reads localStorage["authorized"] on startup
+        "deepLinking": True,
+        "displayRequestDuration": True,
+        "filter": True,
+    },
+    "COMPONENTS": {
+        "securitySchemes": {
+            "BearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+            },
+        },
+    },
+}
+
+# ==============================================================================
+# 10. STRIPE GATEWAY CONFIGURATION
+# ==============================================================================
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "http://localhost:3000")
+STRIPE_PAYMENT_METHOD_TYPES = [
+    s.strip()
+    for s in os.getenv("STRIPE_PAYMENT_METHOD_TYPES", "card").split(",")
+    if s.strip()
+]
+
+# ==============================================================================
+# 11. GOOGLE OAUTH CONFIGURATION
+# ==============================================================================
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")

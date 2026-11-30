@@ -1,0 +1,57 @@
+# Configuration
+
+Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml`). The template is `.env.example`. **Never commit `.env`.** All values below are placeholders.
+
+## 1. Backend (Django)
+
+| Variable | Required | Default | Local example | Production example | Purpose |
+|---|---|---|---|---|---|
+| `DJANGO_SECRET_KEY` | **Yes (prod)** | — | `dev-only-change-me` | 50+ random chars | Cryptographic signing (sessions, JWT) |
+| `DJANGO_DEBUG` | No | `True` | `True` | `False` | Debug mode. Also picks CORS mode and the channel layer |
+| `BACKEND_BASE_URL` | No | prod API URL | `http://localhost:8000` | `https://api.drpythonsolutions.com` | Absolute media URLs |
+| `FRONTEND_BASE_URL` | Yes | `http://localhost:3000` | `http://localhost:3000` | `https://drpythonsolutions.com` | CORS allow-list, Stripe redirect URLs |
+| `REDIS_URL` | When `DEBUG=False` | `redis://redis:6379/1` | — | `redis://redis:6379/1` | Channels layer |
+| `SECURE_SSL_REDIRECT` | No | `False` | `False` | `True`* | Redirect HTTP to HTTPS |
+| `SESSION_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure session cookie |
+| `CSRF_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure CSRF cookie |
+| `SECURE_HSTS_SECONDS` | No | `0` | `0` | `31536000` | HSTS max-age |
+| `STRIPE_SECRET_KEY` | For payments | — | `sk_test_...` | `sk_live_...` | Stripe API |
+| `STRIPE_WEBHOOK_SECRET` | For payments | `""` | `whsec_...` (Stripe CLI) | `whsec_...` (Dashboard) | Webhook signature check |
+| `STRIPE_PAYMENT_METHOD_TYPES` | No | `card` | `card` | `card,link` | Comma-separated Checkout methods |
+| `GOOGLE_CLIENT_ID` | For Google login | `""` | `…apps.googleusercontent.com` | same | Verifies Google ID tokens |
+
+\* Only if the proxy forwards `X-Forwarded-Proto` and Django is set to trust it. Otherwise HTTPS redirects loop.
+
+**Planned:** `DATABASE_URL` (PostgreSQL) to replace the hardcoded SQLite, and `ALLOWED_HOSTS` from env (it's currently `["*"]`).
+
+## 2. Frontend (Next.js)
+
+| Variable | Required | Build or run time | Local | Production | Purpose |
+|---|---|---|---|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | **Yes** | **Build** (baked into the JS) | `http://localhost:8000` | `https://api.drpythonsolutions.com` | REST and WebSocket base. Falls back to production if missing |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | For Google login | Build | same as backend `GOOGLE_CLIENT_ID` | same | Google Identity Services button |
+| `NODE_ENV` | No | Run | `development` | `production` | Set by Compose (default `production`) |
+
+Changing a `NEXT_PUBLIC_*` value needs a rebuild: `docker compose up -d --build drpython_frontend`.
+
+## 3. Compose-level
+
+`docker-compose.yml` substitutes `${NEXT_PUBLIC_API_BASE_URL}` and `${NEXT_PUBLIC_GOOGLE_CLIENT_ID}` as build args. Compose reads them from the shell or from `.env` in the project directory.
+
+## 4. Hardcoded settings worth knowing
+
+| Setting | Value | Where |
+|---|---|---|
+| JWT access / refresh lifetime | 60 min / 7 days | `SIMPLE_JWT` |
+| Database | SQLite `backend/db.sqlite3` | `DATABASES` |
+| Time zone | UTC | `TIME_ZONE` |
+| Media / static roots | `backend/media`, `backend/staticfiles` | settings |
+| Allowed image hosts | Unsplash, localhost:8000, api.drpythonsolutions.com | `frontend/next.config.mjs` |
+| Server-action origins | `drpythonsolutions.com`, `*.drpythonsolutions.com` | `frontend/next.config.mjs` |
+
+## 5. Secret hygiene
+
+- Generate the secret key with `uv run python -c "import secrets; print(secrets.token_urlsafe(64))"`.
+- Use different Stripe and Google credentials for development and production.
+- Keep production secrets in the host's secret store or a root-only `.env` (`chmod 600`).
+- If a secret leaks, rotate it right away (Stripe Dashboard → roll key, generate a new Django key and invalidate sessions).

@@ -1,0 +1,106 @@
+from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .views import (
+    CustomTokenObtainPairSerializer,
+    CustomTokenRefreshView,
+    CustomTokenObtainPairView,
+    UserRegisterView,
+    UserMeView,
+    AdminClientListView,
+    AdminClientDetailView,
+    AdminSellerListView,
+    CheckUsernameView,
+    PasswordChangeView,
+    OTPGenerateView,
+    OTPVerifyView,
+    OTPDisableView,
+    ActiveSessionsListView,
+    RevokeSessionView,
+    RevokeAllSessionsView,
+    LogoutView,
+    GoogleAuthView,
+    SwitchRoleView,
+    BecomeSellerView,
+    BecomeBuyerView,
+)
+from .seller_views import (
+    SellerStatsView,
+    SellerProjectListView,
+    SellerProjectDetailView,
+    SellerMilestoneCreateView,
+    SellerMilestoneDetailView,
+    SellerProjectFileCreateView,
+    SellerProjectFileDetailView,
+    SellerProposalCreateView,
+    SellerProposalDetailView,
+    SellerProposalSendView,
+    SellerInvoiceCreateView,
+    SellerInvoiceDetailView,
+    SellerInvoiceSendView,
+    SellerInvoiceItemListCreateView,
+    SellerInvoiceItemDetailView,
+    SellerServiceListCreateView,
+    SellerServiceDetailView,
+    SellerPortfolioListCreateView,
+    SellerPortfolioDetailView,
+    SellerBlogListCreateView,
+    SellerBlogDetailView,
+)
+
+urlpatterns = [
+    # Auth
+    path("auth/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("auth/token/refresh/", CustomTokenRefreshView.as_view(), name="token_refresh"),
+    path("auth/register/", UserRegisterView.as_view(), name="user_register"),
+    path("auth/me/", UserMeView.as_view(), name="user_me"),
+    path("auth/check-username/", CheckUsernameView.as_view(), name="check_username"),
+    path("auth/change-password/", PasswordChangeView.as_view(), name="change_password"),
+    path("auth/logout/", LogoutView.as_view(), name="logout"),
+    path("auth/google/", GoogleAuthView.as_view(), name="google_auth"),
+
+    # Role Management & Profile Activation
+    path("auth/switch-role/", SwitchRoleView.as_view(), name="switch_role"),
+    path("auth/become-seller/", BecomeSellerView.as_view(), name="become_seller"),
+    path("auth/become-buyer/", BecomeBuyerView.as_view(), name="become_buyer"),
+
+    # Seller Dashboard Endpoints
+    path("seller/stats/", SellerStatsView.as_view(), name="seller_stats"),
+    path("seller/projects/", SellerProjectListView.as_view(), name="seller_projects_list"),
+    path("seller/projects/<str:id>/", SellerProjectDetailView.as_view(), name="seller_project_detail"),
+    path("seller/projects/<str:id>/milestones/", SellerMilestoneCreateView.as_view(), name="seller_milestone_create"),
+    path("seller/projects/<str:id>/milestones/<int:pk>/", SellerMilestoneDetailView.as_view(), name="seller_milestone_detail"),
+    path("seller/projects/<str:id>/files/", SellerProjectFileCreateView.as_view(), name="seller_file_create"),
+    path("seller/projects/<str:id>/files/<int:pk>/", SellerProjectFileDetailView.as_view(), name="seller_file_detail"),
+    path("seller/projects/<str:id>/proposals/", SellerProposalCreateView.as_view(), name="seller_proposal_create"),
+    path("seller/projects/<str:id>/proposals/<int:pk>/", SellerProposalDetailView.as_view(), name="seller_proposal_detail"),
+    path("seller/projects/<str:id>/proposals/<int:pk>/send/", SellerProposalSendView.as_view(), name="seller_proposal_send"),
+    path("seller/projects/<str:id>/invoices/", SellerInvoiceCreateView.as_view(), name="seller_invoice_create"),
+    path("seller/projects/<str:id>/invoices/<int:pk>/", SellerInvoiceDetailView.as_view(), name="seller_invoice_detail"),
+    path("seller/projects/<str:id>/invoices/<int:pk>/send/", SellerInvoiceSendView.as_view(), name="seller_invoice_send"),
+    path("seller/projects/<str:project_id>/invoices/<int:invoice_id>/items/", SellerInvoiceItemListCreateView.as_view(), name="seller_invoice_item_list"),
+    path("seller/projects/<str:project_id>/invoices/<int:invoice_id>/items/<int:pk>/", SellerInvoiceItemDetailView.as_view(), name="seller_invoice_item_detail"),
+    path("seller/services/", SellerServiceListCreateView.as_view(), name="seller_services_list"),
+    path("seller/services/<str:id>/", SellerServiceDetailView.as_view(), name="seller_service_detail"),
+    path("seller/portfolio/", SellerPortfolioListCreateView.as_view(), name="seller_portfolio_list"),
+    path("seller/portfolio/<str:id>/", SellerPortfolioDetailView.as_view(), name="seller_portfolio_detail"),
+    path("seller/blog/", SellerBlogListCreateView.as_view(), name="seller_blog_list"),
+    path("seller/blog/<str:id>/", SellerBlogDetailView.as_view(), name="seller_blog_detail"),
+
+    # Two-Factor Authentication
+    path("auth/otp/generate/", OTPGenerateView.as_view(), name="otp_generate"),
+    path("auth/otp/verify/", OTPVerifyView.as_view(), name="otp_verify"),
+    path("auth/otp/disable/", OTPDisableView.as_view(), name="otp_disable"),
+
+    # Active Sessions
+    path("auth/sessions/", ActiveSessionsListView.as_view(), name="active_sessions"),
+    path("auth/sessions/<int:id>/revoke/", RevokeSessionView.as_view(), name="revoke_session"),
+    path("auth/sessions/revoke-all/", RevokeAllSessionsView.as_view(), name="revoke_all_sessions"),
+
+    # Admin Clients & Sellers
+    path("admin/clients/", AdminClientListView.as_view(), name="admin_client_list"),
+    path("admin/clients/<str:id>/", AdminClientDetailView.as_view(), name="admin_client_detail"),
+    path("admin/sellers/", AdminSellerListView.as_view(), name="admin_seller_list"),
+]
+
+
