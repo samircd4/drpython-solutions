@@ -76,7 +76,7 @@ export default function Communications({ missions = [], isSellerMode = false }) 
             });
             // Ensure standard seller profiles exist for selection
             const defaultSellers = [
-                { id: 'seller-team', name: 'Dr. Python Team', subtitle: 'Platform Core Team', initials: 'DP', isOnline: true },
+                { id: 'seller-team', name: 'Dr Python Team', subtitle: 'Platform Core Team', initials: 'DP', isOnline: true },
                 { id: 'seller-lead', name: 'Lead Python Engineer', subtitle: 'Senior Backend Specialist', initials: 'PE', isOnline: true },
                 { id: 'seller-ai', name: 'AI & Data Specialist', subtitle: 'Machine Learning Lead', initials: 'AI', isOnline: true },
             ];
@@ -199,7 +199,7 @@ export default function Communications({ missions = [], isSellerMode = false }) 
         };
 
         ws.current.onerror = (err) => console.error('WebSocket error:', err);
-        ws.current.onclose = () => {};
+        ws.current.onclose = () => { };
 
         return () => {
             if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
@@ -267,11 +267,10 @@ export default function Communications({ missions = [], isSellerMode = false }) 
                     <button
                         type="button"
                         onClick={() => setActiveChannel('support')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-t-lg text-xs font-black uppercase tracking-wider transition-all relative ${
-                            activeChannel === 'support'
+                        className={`flex items-center gap-2 px-4 py-2 rounded-t-lg text-xs font-black uppercase tracking-wider transition-all relative ${activeChannel === 'support'
                                 ? 'bg-teal-950/60 text-brand-teal border-t border-x border-brand-teal/30'
                                 : 'text-slate-500 hover:text-slate-300'
-                        }`}
+                            }`}
                     >
                         <ShieldCheck size={14} className="text-brand-teal" />
                         <span>Dr. Support</span>
@@ -280,13 +279,12 @@ export default function Communications({ missions = [], isSellerMode = false }) 
                     <button
                         type="button"
                         onClick={() => setActiveChannel('direct')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-t-lg text-xs font-black uppercase tracking-wider transition-all relative ${
-                            activeChannel === 'direct'
+                        className={`flex items-center gap-2 px-4 py-2 rounded-t-lg text-xs font-black uppercase tracking-wider transition-all relative ${activeChannel === 'direct'
                                 ? isSellerMode
                                     ? 'bg-purple-950/60 text-purple-300 border-t border-x border-purple-500/30'
                                     : 'bg-teal-950/60 text-brand-teal border-t border-x border-brand-teal/30'
                                 : 'text-slate-500 hover:text-slate-300'
-                        }`}
+                            }`}
                     >
                         {isSellerMode ? (
                             <>
@@ -322,19 +320,17 @@ export default function Communications({ missions = [], isSellerMode = false }) 
                                             key={item.id}
                                             type="button"
                                             onClick={() => setSelectedProfile(item)}
-                                            className={`w-full p-3 flex items-center gap-3 text-left transition-all hover:bg-white/5 ${
-                                                isSelected
+                                            className={`w-full p-3 flex items-center gap-3 text-left transition-all hover:bg-white/5 ${isSelected
                                                     ? isSellerMode
                                                         ? 'bg-purple-500/15 border-l-2 border-l-purple-400'
                                                         : 'bg-teal-500/15 border-l-2 border-l-brand-teal'
                                                     : ''
-                                            }`}
+                                                }`}
                                         >
-                                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-black text-xs shrink-0 border ${
-                                                isSelected
+                                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-black text-xs shrink-0 border ${isSelected
                                                     ? isSellerMode ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-brand-teal/20 text-brand-teal border-brand-teal/40'
                                                     : 'bg-white/5 text-slate-300 border-white/10'
-                                            }`}>
+                                                }`}>
                                                 {item.initials}
                                             </div>
                                             <div className="min-w-0 flex-1">

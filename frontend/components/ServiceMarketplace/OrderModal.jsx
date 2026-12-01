@@ -327,7 +327,7 @@ export default function OrderModal({ isOpen, onClose, service, tier }) {
                                     </div>
                                     <h3 className="text-3xl font-black text-white mb-4 uppercase tracking-tighter">Project Initialized</h3>
                                     <p className="text-slate-400 mb-8 max-w-sm mx-auto">
-                                        Payment of <span className="text-white font-bold">${paymentAmount}</span> confirmed. A Dr. Python architect will reach out to <span className="text-white font-bold">{formData.email}</span> within 24 hours to begin the engineering phase.
+                                        Payment of <span className="text-white font-bold">${paymentAmount}</span> confirmed. A Dr Python architect will reach out to <span className="text-white font-bold">{formData.email}</span> within 24 hours to begin the engineering phase.
                                     </p>
                                     <button
                                         onClick={onClose}

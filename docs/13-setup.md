@@ -86,7 +86,7 @@ npm run dev     # http://localhost:3000
 
 ## 5. shadcn/ui setup
 
-shadcn/ui is the UI standard ([ADR-0006](adr/0006-adopt-shadcn-ui.md)) but **is not installed yet**. Phase 1 of the migration is this one-time setup.
+shadcn/ui is the UI standard ([ADR-0006](adr/0006-adopt-shadcn-ui.md)). **It is installed** (`components.json`, theme in `app/globals.css`, `.npmrc` with `legacy-peer-deps=true`). The steps below are kept as the reference for how it was set up. `components.json` was written by hand rather than through `init`.
 
 > Check the current CLI prompts at <https://ui.shadcn.com/docs/installation/next> before you run it. The steps below target Tailwind v4, React 19 and Next 16.
 
@@ -144,6 +144,8 @@ export { cn } from "./cn";
 If the CLI created `lib/utils.js`, delete it. A file and a folder with the same name confuse the resolver.
 
 **5.5 Theme.** Merge the CLI's CSS-variable block into `app/globals.css` using the brand values in [06-design.md §4.1](06-design.md#41-brand-tokens--shadcn-variables). Keep the existing `@theme` brand tokens, and remove the old hard-coded `--color-background` and `--color-foreground` lines. Add `className="dark"` to `<html>` in `app/layout.jsx`.
+
+**Lint tooling.** `eslint-config-next` needs `typescript` as a peer, and without it `npm run lint` crashes. It is installed as a devDependency pinned to `~5.9` (newer majors break `typescript-eslint`). The app code stays JavaScript.
 
 **5.6 Add the first components and check them**
 ```bash

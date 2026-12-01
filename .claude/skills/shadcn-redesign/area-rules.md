@@ -1,12 +1,16 @@
 # Area rules
 
-All areas share `components/ui/` and the dark navy brand (`--background #020617`, surfaces `#0f172a` / `#1e293b` / `#334155`, text `#e2e8f0`). They differ in accent, density and motion.
+All areas share `components/ui/`. The dashboards use the dark navy brand (`--background #020617`, surfaces `#0f172a` / `#1e293b` / `#334155`, text `#e2e8f0`). Public pages use the locked paper + teal system (below). They differ in accent, density and motion.
 
 ## Public site — `theme-public` (expressive)
+- **LOCKED: public design system v1** (docs/06-design.md "Public design system v1", ADR-0012). Every public page uses it, with no new colours or surfaces and no navy or red accents. Build pages from `components/site/`: `<PublicPage>` root, then `<Section tone="paper|muted|teal">` blocks with `SectionHeading` and `Reveal`. If a request conflicts with the lock, ask the owner before deviating.
 - **Accent:** teal `#2A9D8F`.
 - **Layout:** `max-w-7xl` container, generous section spacing (`py-20 md:py-28`), large type (hero `text-5xl md:text-7xl`).
-- **Surfaces:** glass cards (`bg-card/60 backdrop-blur-xl border-border`), `shadow-glow-teal` on hover for CTAs and feature cards.
-- **Motion:** framer-motion reveals (fade + 16–24 px, 0.4–0.6 s, stagger 0.05 s), hover scale ≤ 1.02. The hero may use particles and gradients. Everything turns off with `useReducedMotion()`.
+- **Palette:** redesigned public pages use the light `.theme-light` palette with `.theme-teal` bands for rhythm, and no navy (see 06-design §4.1). Use `text-brand-ink` for teal text, never `text-brand-teal` on light. Alternate section backgrounds: `bg-background` (paper), `bg-muted` (light grey), `.theme-teal` (deep teal). The navbar and footer are `.theme-teal`. Never put two bands of the same color next to each other.
+- **Type:** `font-display` (Bricolage Grotesque) for large h1/h2 only. Body and UI text is Inter, technical labels JetBrains Mono. Nothing smaller than 12px.
+- **Surfaces:** solid `bg-card` with a 1px `border-border`; no backdrop-blur. `shadow-glow-teal` only on the primary CTA hover. (Set by the 2026-11 home redesign; it replaces the older glass-card guidance.)
+- **Look:** must not read as a generic AI template. Avoid gradient text, glowing blobs or orbs, `Sparkles` icons, emoji, identical icon-card grids, a pill badge above every heading, centering everything, and vague copy ("unlock", "seamless", "cutting-edge"). Prefer editorial left-aligned asymmetric layouts, mono type for technical details, real artefacts (screenshots, job output, real portfolio items and reviews), and specific copy. Never invent testimonials or stats. Reference: `components/home/` (built on `components/site/`).
+- **Motion:** scroll-triggered framer-motion reveals only (fade + 16 px, 0.5 s, stagger 0.05 s), via `components/site/Reveal.jsx`. **No mouse effects**: no custom cursor, spotlight, tilt, magnetic buttons or pointer parallax. Hover = color, border or shadow change, scale ≤ 1.02. Under reduced motion, reveals are instant. Always render the same element on server and client (swapping elements breaks hydration and leaves content at `opacity: 0`).
 - **Components:** NavigationMenu + Sheet (navbar), Card, Tabs (tiers, pricing toggle), Accordion (FAQs), Carousel (gallery, testimonials), Dialog (`OrderModal`, `ShareModal`), Form (contact, start-project wizard, login, register), Badge, Avatar.
 - **SEO:** keep pages server-rendered where they are now. Mark only interactive parts `"use client"`. Keep `JsonLd`.
 

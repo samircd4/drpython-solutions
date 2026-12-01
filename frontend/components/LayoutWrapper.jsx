@@ -4,7 +4,6 @@ import { usePathname } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import Chatbot from '@/components/Chatbot';
-import Cursor from '@/components/Cursor';
 
 export default function LayoutWrapper({ children }) {
     const pathname = usePathname();
@@ -18,12 +17,11 @@ export default function LayoutWrapper({ children }) {
     }
 
     return (
-        <>
-            <Cursor />
+        <div className="theme-public">
             <Navbar />
             <main>{children}</main>
             <Footer />
             <Chatbot />
-        </>
+        </div>
     );
 }

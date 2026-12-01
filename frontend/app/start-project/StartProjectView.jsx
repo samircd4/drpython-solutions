@@ -8,13 +8,18 @@ import {
   Terminal, Lock, AlertCircle
 } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 
 export default function StartProjectView() {
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  
+
+  // Prefill from the home page "describe your task" box (?brief=...).
+  const searchParams = useSearchParams();
+  const initialBrief = (searchParams.get('brief') || '').slice(0, 2000);
+
   const [formData, setFormData] = useState({
     service: '',
     budget: '',
@@ -22,7 +27,7 @@ export default function StartProjectView() {
     name: '',
     email: '',
     company: '',
-    description: '',
+    description: initialBrief,
     techPreference: []
   });
 

@@ -169,7 +169,7 @@ function LoginForm() {
                 existingScript.addEventListener('load', initGoogle);
             }
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [checkingSession, existingUser, activeView]);
 
     const handleForgotPassword = async (e) => {
@@ -238,7 +238,7 @@ function LoginForm() {
                 >
                     <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/5 border border-border-light mb-5 relative">
                         <div className="absolute inset-0 rounded-2xl bg-brand-teal/10 blur-xl" />
-                        <Image src="/images/logo/logo.png" alt="Dr. Python" priority fill sizes="64px" className="object-contain p-2" />
+                        <Image src="/images/logo/logo.png" alt="Dr Python" priority fill sizes="64px" className="object-contain p-2" />
                     </div>
                     <div className="flex items-center justify-center gap-2 mb-2">
                         <Shield size={14} className="text-brand-teal" />
@@ -312,7 +312,7 @@ function LoginForm() {
 
                             <div className="mt-6 pt-5 border-t border-white/5 text-center">
                                 <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.2em]">
-                                    Dr. Python Solutions &mdash; Secure Portal
+                                    Dr Python Solutions &mdash; Secure Portal
                                 </p>
                             </div>
                         </motion.div>
@@ -381,7 +381,7 @@ function LoginForm() {
 
                             <div className="mt-4 pt-5 border-t border-white/5 text-center">
                                 <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.2em]">
-                                    Dr. Python Solutions &mdash; Secure Portal
+                                    Dr Python Solutions &mdash; Secure Portal
                                 </p>
                             </div>
                         </motion.div>
@@ -428,7 +428,7 @@ function LoginForm() {
 
                             <div className="mt-6 pt-5 border-t border-white/5 text-center">
                                 <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.2em]">
-                                    Dr. Python Solutions &mdash; Secure Portal
+                                    Dr Python Solutions &mdash; Secure Portal
                                 </p>
                             </div>
                         </motion.div>
@@ -609,7 +609,7 @@ function LoginForm() {
                                     </Link>
                                 </p>
                                 <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.2em]">
-                                    Dr. Python Solutions &mdash; Secure Portal
+                                    Dr Python Solutions &mdash; Secure Portal
                                 </p>
                             </div>
                         </motion.div>

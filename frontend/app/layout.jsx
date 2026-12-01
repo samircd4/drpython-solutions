@@ -1,25 +1,32 @@
 // app/layout.jsx
 
-import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
+import { Bricolage_Grotesque, Inter, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import LayoutWrapper from '@/components/LayoutWrapper';
+import Providers from './providers';
 import JsonLd from '@/components/JsonLd';
 import { organizationSchema, websiteSchema, faqSchema } from '@/lib/schemas';
 
-const geistSans = Geist({
-    variable: "--font-geist-sans",
+// Inter: UI/body face built for screens (tall x-height, clear at small sizes).
+// JetBrains Mono: technical labels; distinct 0/O and 1/l/I.
+const inter = Inter({
+    variable: "--font-inter",
     subsets: ["latin"],
+    display: "swap",
 });
 
-const geistMono = Geist_Mono({
-    variable: "--font-geist-mono",
+const jetbrainsMono = JetBrains_Mono({
+    variable: "--font-jetbrains-mono",
     subsets: ["latin"],
+    display: "swap",
 });
 
-const spaceGrotesk = Space_Grotesk({
-    variable: "--font-space-grotesk",
+// Bricolage Grotesque: display face for large headings only (h1/h2, >= 30px). Body stays Inter.
+const bricolage = Bricolage_Grotesque({
+    variable: "--font-bricolage",
     subsets: ["latin"],
+    display: "swap",
 });
 
 export const metadata = {
@@ -100,7 +107,7 @@ export default function RootLayout({ children }) {
             lang="en"
             suppressHydrationWarning={true}
             data-scroll-behavior="smooth"
-            className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} h-full antialiased dark`}
+            className={`${inter.variable} ${jetbrainsMono.variable} ${bricolage.variable} h-full antialiased dark`}
         >
             <head>
                 {/* Fixed Google Analytics to prevent build crashes */}
@@ -127,9 +134,11 @@ export default function RootLayout({ children }) {
                 {/* Render everything as a unified identity graph */}
                 <JsonLd data={schemaGraph} />
 
-                <LayoutWrapper>
-                    {children}
-                </LayoutWrapper>
+                <Providers>
+                    <LayoutWrapper>
+                        {children}
+                    </LayoutWrapper>
+                </Providers>
             </body>
         </html>
     );
