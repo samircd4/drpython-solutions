@@ -32,6 +32,7 @@ frontend/
 │   ├── services/           # ServiceForm (shared by admin and seller)
 │   ├── site/               # LOCKED public design system blocks: PublicPage, Section, SectionHeading, Reveal, Wordmark
 │   ├── home/               # home page sections (reference implementation of the public system)
+│   ├── chat/               # chat widget parts (ChatWidgetWindow, ChatMessageList, ChatComposer, ChatToggle) + MessageAttachment (shared with the dashboards)
 │   └── *.jsx               # shared shell pieces (Navbar, Footer, Chatbot, ShareModal, JsonLd, …)
 ├── hooks/                  # data and navigation hooks
 ├── lib/

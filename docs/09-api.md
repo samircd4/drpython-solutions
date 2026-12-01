@@ -378,11 +378,11 @@ All admin billing endpoints are 🛡️.
 | Method | Path                                          | Auth | Description                                             |
 | ------ | --------------------------------------------- | ---- | ------------------------------------------------------- |
 | GET    | `/client/communications/messages/`            | 👤   | My thread history                                       |
-| POST   | `/client/communications/send_message/`        | 👤   | Send (text and/or `attachment`)                         |
+| POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
 | GET    | `/admin/communications/`                      | 🛡️   | All client threads (unread count, last message, online) |
 | GET    | `/admin/communications/{id}/`                 | 🛡️   | Thread                                                  |
 | GET    | `/admin/communications/{id}/messages/`        | 🛡️   | History                                                 |
-| POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply                                             |
+| POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply (same `text`/`attachment` rules, broadcast live) |
 | DELETE | `/admin/communications/{id}/clear_messages/`  | 🛡️   | Clear history                                           |
 | DELETE | `/admin/communications/{id}/delete_thread/`   | 🛡️   | Delete thread                                           |
 | GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions                                          |

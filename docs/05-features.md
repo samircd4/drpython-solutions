@@ -83,7 +83,7 @@ Unread counters in the admin sidebar come from `hooks/useAdminCommsUnread.js`, `
 
 | Feature | Notes |
 |---|---|
-| Live chat widget | `components/Chatbot.jsx`. Anonymous guests use `ws/guest/`, logged-in clients use their thread |
+| Live chat widget | `components/Chatbot.jsx` + `components/chat/` (public design system v1: paper window, teal header). Anonymous guests use `ws/guest/`, logged-in clients use their thread. Shows the visitor's local date and time in the header, a day separator (Today / Yesterday / `Mon 30 Nov 2026`) and a time on every message (full date and time on hover). Signed-in clients can attach one file per message (images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB; images preview inline); guests get a "Sign in to send files" link. Enter sends, Shift+Enter adds a line, Esc closes |
 | Notifications dropdown | `components/NotificationDropdown.jsx` |
 | Share modal | `components/ShareModal.jsx` (shadcn `Dialog`, light palette) for services, posts and portfolio: X, LinkedIn, Facebook, WhatsApp, native share, copy link |
 | SEO | `components/JsonLd.jsx` structured data, slugs, server-rendered public pages |

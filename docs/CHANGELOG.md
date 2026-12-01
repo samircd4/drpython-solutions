@@ -4,7 +4,18 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- **Chat attachments from the public widget** for signed-in clients: one file per message (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB), picked or pasted, with an optimistic "sending" bubble and Retry on failure. Images preview inline, other files show as a download chip. `/admin/communications` and `/dashboard/comms` now render attachments too (`components/chat/MessageAttachment.jsx`). Guests see a "Sign in to send files" link.
+- Chat messages include `attachment_name` and `attachment_size`.
+- `api.sendChatMessageWithAttachment(text, file)`; `lib/chat-time.js` and `lib/chat-attachments.js` with tests.
+
 ### Changed
+- **Chat widget redesigned** on public design system v1 (`components/Chatbot.jsx` + `components/chat/`): paper window with a teal header, shadcn primitives, no glow, pulse ring or emoji. The header shows the visitor's local date and time; messages are grouped under day separators (Today / Yesterday / `Mon 30 Nov 2026`) with the time on each bubble and the full date and time on hover and for screen readers. Multi-line composer (Enter sends, Shift+Enter adds a line), Esc closes and returns focus to the toggle, reduced motion respected. WebSocket behaviour is unchanged.
+- `POST /client/communications/send_message/` and `POST /admin/communications/{id}/send_message/` moved into `apps/chat/services.py` and now **broadcast the saved message over the WebSocket**, so files sent over REST appear live.
+
+### Security
+- Chat uploads use an allow-list (type checked from the file content, not the browser), 10 MB max (was a 25 MB blocklist), a 5,000-character text cap, and a 30/hour per-user throttle on client sends (`chat_upload`).
+
 - **Every remaining public page is on public design system v1**: `/about`, `/contact`, `/pricing`, `/our-process`, `/tech-stack`, `/start-project`, `/blog`, `/blog/[id]`, `/admin/login` and `/admin/register`. Inner pages share `components/public/PageIntro` and `NextStep`; section numbers (01, 02…) are only used on the home page.
 - `/about` shows only verifiable facts (founder and profiles, contact details, live case-study and review counts). The old stats ("150+ projects", "99.9% uptime", "100% satisfaction"), 2019–2026 timeline, "100M+ requests/mo" and skill bars are removed (owner decision).
 - `/pricing` content moved verbatim into `lib/pricing.js`; `/our-process` and the home page share `lib/process.js`.
