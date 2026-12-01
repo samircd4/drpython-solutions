@@ -11,6 +11,62 @@ The visual language for the whole platform. It replaces `frontend/COLOR_GUIDE.md
 
 ---
 
+## Public design system v1 (locked)
+
+**Status: locked on 2026-12-01 ([ADR-0012](adr/0012-public-design-system-v1.md)).** Every public page (home, services, portfolio, blog, about, contact, pricing, start-project, …) uses this system. The home page (`app/HomeView.jsx`, `components/home/`) is the reference implementation. Don't change values, add surfaces or bring back rejected options without the owner's approval and a new ADR. The dashboards (admin, client, seller) are **not** covered; they keep their own area rules.
+
+### Palette
+| Role | Hex | Token / class |
+|---|---|---|
+| Page (paper) | `#FAFAF7` | `.theme-light` `bg-background` |
+| Light grey band | `#F2F2EC` | `bg-muted` |
+| Card | `#FFFFFF` | `bg-card` |
+| Text | `#0B1324` | `text-foreground` |
+| Secondary text | `#4A5568` | `text-muted-foreground` |
+| Border | `#E2E2DA` | `border-border` |
+| Teal (buttons, links, teal text on light) | `#1D6F66` | `bg-primary`, `text-brand-ink` |
+| Deep teal band, navbar, footer | `#0E4A44` | `.theme-teal` `bg-background` |
+| Card on teal | `#12574F` | `bg-card` inside `.theme-teal` |
+| Text on teal | `#F2F8F6` / muted `#BFDDD7` | `text-foreground` / `text-muted-foreground` |
+| Teal text on teal | `#9BE6DA` | `text-brand-ink` inside `.theme-teal` |
+| Buttons on teal | `#FAFAF7` with `#0B3B36` text | `bg-primary` inside `.theme-teal` |
+| Grid lines | `#E9E9E1` (paper) / white 8% (teal) | `bg-grid` via `--grid-line` |
+| Errors only | `#D60000` (paper) / `#FFB4A8` (teal) | `text-destructive` |
+
+### Building blocks (`frontend/components/site/`)
+| Component | Use |
+|---|---|
+| `PublicPage` | The page root. Applies `.theme-light`, the paper background and the side-margin grid. Every redesigned public page view starts with it. |
+| `Section tone="paper" \| "muted" \| "teal"` | Every full-width section. It gives the `max-w-7xl` container and `py-20 md:py-28` spacing. These are the only three surfaces. |
+| `SectionHeading index label title` | Section heading: mono index, teal label and a `font-display` title, left-aligned. |
+| `Reveal` | Scroll reveal (fade + 16px). It's instant under reduced motion. |
+| `Wordmark` | Two-line "Dr Python / SOLUTIONS" brand name (used by the navbar and footer). |
+
+The navbar and footer (`components/Navbar.jsx`, `components/Footer.jsx`) are `.theme-teal` on every public route.
+
+### Rules
+- **Rhythm:** don't put two bands of the same tone next to each other. Use teal for 2–3 bands per page at most, plus the closing CTA card.
+- **Grid:** `bg-grid` only shows in the side margins outside the 80rem content column (none on screens under 1280px). Never put it on cards or content boxes.
+- **Colour roles:** teal is the only brand colour. It's used for buttons, links, labels, underlines and highlights.
+- **Type:** headings `font-display` (Bricolage Grotesque), body Inter, technical details JetBrains Mono. Nothing smaller than 12px.
+- **Surfaces:** solid `bg-card` with a 1px `border-border`. No glass, blur, glow blobs or gradient text.
+- **Motion:** scroll reveals only, and no mouse effects. Details are in `.claude/skills/shadcn-redesign/area-rules.md`.
+- **Contrast:** every text pair is at least 4.5:1. Check new pairs in the browser.
+
+### Rejected (do not reintroduce)
+- **Navy `.theme-ink` bands and a navy footer.** Tried and removed on 2026-12-01: "keep only the teal and white gray".
+- **Logo red as a text accent** (`brand-red-ink`, red headline words and labels). Tried and reverted on 2026-12-01: "previous color was good". Red stays for errors only.
+- **A grid behind the content column.** It's limited to the side margins.
+- **Custom cursor and pointer-tracking effects.**
+
+### Moving a legacy public page onto the system
+1. Wrap the page view in `<PublicPage>`.
+2. Rebuild each block as a `<Section tone>` with `SectionHeading`.
+3. Replace hard-coded `text-white`, `bg-slate-*`, `.glass` and hex values with tokens.
+4. Follow the `shadcn-redesign` skill, then `ui-review`.
+
+---
+
 ## 1. Color tokens
 
 Defined in `app/globals.css` inside `@theme`, so each becomes a Tailwind utility (`bg-surface-900`, `text-text-secondary`, …).
@@ -68,8 +124,11 @@ Defined in `app/globals.css` inside `@theme`, so each becomes a Tailwind utility
 
 | Role | Font | Loaded via |
 |---|---|---|
-| Sans (UI and headings) | Space Grotesk → Inter → system | `next/font/google`, variable `--font-space-grotesk` |
-| Mono (IDs, code) | Geist Mono | `--font-geist-mono` |
+| Sans (UI and headings) | Inter → system (features `cv05`, `cv08` for a clear l / I) | `next/font/google`, variable `--font-inter` |
+| Mono (IDs, code, technical labels) | JetBrains Mono | `--font-jetbrains-mono` |
+| Display (large h1/h2 only, ≥ 30px) | Bricolage Grotesque, used via `font-display` | `--font-bricolage` |
+
+Legibility rules: no text smaller than 12px (`text-xs`) anywhere, and use `text-sm` for mono labels on the public site. Large headings need a line-height of at least 1.08 (Inter's descenders collide below that). Space Grotesk and Geist were replaced in 2026-11 because they were hard to read at small sizes.
 
 Scale (Tailwind): hero `text-5xl md:text-7xl font-bold`, page title `text-3xl md:text-4xl`, section `text-2xl`, card title `text-lg font-semibold`, body `text-base`, meta `text-sm`, labels and badges `text-xs uppercase tracking-wider`. Long-form content (blog, case studies) uses `@tailwindcss/typography` (`prose prose-invert`).
 
@@ -174,6 +233,18 @@ Reference `globals.css` shape (Tailwind v4):
      They now come from @theme inline above, so bg-background keeps working. */
 }
 ```
+
+**As implemented (differences from the reference above):**
+- `@layer base { * { @apply border-border outline-ring/50; } }` is required. Without it, a bare `border` (used by `Card`, outline `Button`, …) falls back to Tailwind v4's `currentColor` and renders as a bright white line.
+- `.theme-public` also sets `--primary-foreground: #020617`. Light text on teal (`#e2e8f0` on `#2A9D8F`) is only about 2.7:1 and fails AA, while navy on teal is about 6.5:1.
+- **`.theme-light`** (home page, set on `app/HomeView.jsx`) is a light "paper" palette: background `#FAFAF7`, cards `#FFFFFF`, text `#0B1324`, muted text `#4A5568`, borders `#E2E2DA`, primary `#1D6F66`. Brand teal `#2A9D8F` is only about 3.3:1 on white, so text and buttons use the deeper `#1D6F66` (about 6:1 with white text).
+- **`.theme-teal`** is a deep teal band: background `#0E4A44`, cards `#12574F`, muted text `#BFDDD7` (about 7:1), borders white at 16%. Buttons flip to paper (`--primary: #FAFAF7`) with dark teal text, and form errors use `#FFB4A8` (`#D60000` is unreadable on teal). It is the only dark surface on redesigned public pages; the navy `.theme-ink` band was removed. It is used for the navbar and its mobile menu, the footer, the hero terminal card, the Services and Process bands and the closing CTA card. Home rhythm: teal navbar → paper → paper → teal (Services) → muted (Work) → teal (Process) → paper (Dashboard) → muted (Reviews) → paper → teal CTA card → teal footer. Don't put two bands of the same color next to each other.
+- **`bg-grid`** (a Tailwind `@utility` in `globals.css`) draws a 32px graph-paper grid in the **side margins only**. A solid strip the width of the content column (`max-w-7xl`, 80rem; override with `--grid-column`) covers the middle in `--grid-fill`, which defaults to the surface `--background`. On `bg-muted` sections add `[--grid-fill:var(--muted)]`. Below 80rem wide the strip covers everything, so phones show no grid. Lines use `--grid-line`: `#E9E9E1` on paper and white at 8% on teal (falls back to `--border`). Don't put it on cards or other content boxes.
+- **`brand-ink`** (`text-brand-ink`, `decoration-brand-ink`, …) is the teal that is safe for *text* on the current surface: `#2A9D8F` by default, `#1D6F66` under `.theme-light`, `#9BE6DA` under `.theme-teal`. Use it instead of `text-brand-teal` in themed sections.
+- The other public pages are still dark (their legacy components hard-code white text). Move them to `.theme-light` as they are redesigned.
+- The site header (`components/Navbar.jsx`), its mobile `Sheet` and the footer use `.theme-teal` on every public page, including the still-dark legacy ones. The header is solid (no translucency).
+- `theme-public` is applied by `components/LayoutWrapper.jsx` on every non-dashboard, non-admin route.
+- The legacy `.text-primary` / `.text-secondary` / `.text-muted` utilities stay unlayered so older pages don't change. See [07-frontend §6](07-frontend.md#6-shadcnui-conventions).
 
 ### 4.2 Component inventory and replacements
 

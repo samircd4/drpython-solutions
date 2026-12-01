@@ -27,3 +27,4 @@ We record significant decisions as short Architecture Decision Records in `docs/
 | [0009](0009-postgresql.md) | PostgreSQL as the database | Accepted (first build task) |
 | [0010](0010-react-hook-form-zod.md) | react-hook-form + zod for forms | Accepted (pending) |
 | [0011](0011-services-layer.md) | Business logic in a per-app `services.py` layer | Accepted |
+| [0012](0012-public-design-system-v1.md) | Lock public design system v1 (paper + deep teal) | Accepted |
