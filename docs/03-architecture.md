@@ -17,7 +17,7 @@ flowchart LR
     API -->|verify ID token| G
 ```
 
-The browser talks to the API **directly**: `lib/api.js` prefixes every call with `NEXT_PUBLIC_API_BASE_URL`, and WebSockets connect straight to the API host. The Next.js server renders pages and runs a light route guard (`proxy.js`). It does not proxy API traffic.
+The browser talks to the API **directly**: `lib/api.js` prefixes every call with `NEXT_PUBLIC_API_BASE_URL`, and WebSockets connect straight to the API host. The Next.js server renders pages and runs the `/admin/*` route guard (`proxy.js`), which checks the session with `GET /auth/me/` over the Docker network (`API_INTERNAL_URL`). It does not proxy API traffic.
 
 ## 2. Containers (Docker Compose)
 
@@ -76,7 +76,7 @@ flowchart LR
     Hooks --> API[lib/api.js<br/>api.* methods → request() + token refresh]
     API -->|fetch| Backend[(Django API)]
     Comp -->|getWebSocketUrl| WS[(ws/chat, ws/guest)]
-    Proxy[proxy.js<br/>/admin/* cookie guard] --> Pages
+    Proxy[proxy.js<br/>/admin/* staff guard via /auth/me/] --> Pages
 ```
 
 See [07-frontend.md](07-frontend.md).

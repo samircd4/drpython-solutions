@@ -32,7 +32,7 @@ docker compose exec drpython_backend uv run manage.py check --deploy
 | Payments not marked paid | Stripe Dashboard → Webhooks → delivery attempts. API logs for signature errors | Fix `STRIPE_WEBHOOK_SECRET`, resend the event from the dashboard, or have the client use **sync-stripe** |
 | Disk full | `df -h`, `du -sh backend/media` | `docker system prune`, rotate logs, move media to object storage |
 | Frontend talking to the wrong API | Network tab request host | Fix `NEXT_PUBLIC_API_BASE_URL` and **rebuild** the frontend |
-| Spam in guest chat or comments | Admin inbox, blog comments | Delete in admin, run `prune_guest_chats`. Add throttling (security risk R6) |
+| Spam in guest chat or comments | Admin inbox, blog comments | Delete in admin, run `prune_guest_chats`. Comment posts are throttled to 10/hour per IP; guest chat over WebSocket isn't yet |
 
 Severity: **SEV1** for a site or payments outage (respond right away), **SEV2** for a major feature broken (same day), **SEV3** for a minor issue (next release). After a SEV1 or SEV2, write a short blameless postmortem: timeline, root cause, actions.
 

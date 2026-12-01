@@ -4,7 +4,15 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Security
+- **R3 fixed:** the `/admin/*` guard in `proxy.js` no longer trusts any `admin_session` cookie. It sends the token to `GET /auth/me/` (`lib/admin-guard.js`) and lets only staff through. Signed-in non-staff go to `/dashboard`; no token, a bad or expired token, or an unreachable API go to `/admin/login?from=…` (fails closed). A forged token claiming `is_staff` is rejected.
+- **R10 fixed:** `/auth/register/` and `/auth/change-password/` run `AUTH_PASSWORD_VALIDATORS`, now including `PasswordCompositionValidator` (a capital, a small letter, a number and a symbol, matching the sign-up checklist). Common passwords and passwords like the username or email are rejected too. Errors come back on `password` / `new_password`; a change-password mismatch is now reported on `confirm_password`.
+- **R6 fixed:** scoped rate limits on `/auth/token/` and `/auth/google/` (10/min, shared), `/auth/register/` (10/hour), `/auth/check-username/` (60/min), `POST /public/leads/` (10/hour) and comment posts (10/hour). `NUM_PROXIES` (`DRF_NUM_PROXIES`, default 1) makes the limits count the IP nginx saw, so a spoofed `X-Forwarded-For` can't reset them.
+
 ### Added
+- `API_INTERNAL_URL` (set in `docker-compose.yml` to `http://drpython-api:8000`) plus the `drpython-api` network alias on the API service and in production `ALLOWED_HOSTS` (Django rejects the underscored service name as a host), so the Next.js server can reach the API over the Docker network. `DRF_NUM_PROXIES` env var.
+- Tests: `backend/apps/users/tests.py` (15 tests: password rules and rate limits), `frontend/lib/admin-guard.test.js` (6 tests).
+
 - **Chat attachments from the public widget** for signed-in clients: one file per message (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB), picked or pasted, with an optimistic "sending" bubble and Retry on failure. Images preview inline, other files show as a download chip. `/admin/communications` and `/dashboard/comms` now render attachments too (`components/chat/MessageAttachment.jsx`). Guests see a "Sign in to send files" link.
 - Chat messages include `attachment_name` and `attachment_size`.
 - `api.sendChatMessageWithAttachment(text, file)`; `lib/chat-time.js` and `lib/chat-attachments.js` with tests.

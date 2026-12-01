@@ -1,24 +1,30 @@
 import { NextResponse } from 'next/server';
+import { checkAdminSession } from '@/lib/admin-guard';
 
-export function proxy(request) {
-    const { pathname } = request.nextUrl;
+// Guards /admin/*: only staff get the admin pages. The API checks the token (R3);
+// every /admin API endpoint also enforces IsStaffUser on its own.
+export async function proxy(request) {
+    const { pathname, search } = request.nextUrl;
 
-    // Allow login and register pages to pass through freely
+    // Sign-in and sign-up live under /admin but are public.
     if (pathname.startsWith('/admin/login') || pathname.startsWith('/admin/register')) {
         return NextResponse.next();
     }
 
-    // Check for the admin session cookie (mock auth)
-    // FUTURE: Replace this with a real Django JWT/session validation call
-    const adminSession = request.cookies.get('admin_session');
+    const token = request.cookies.get('admin_session')?.value;
+    const result = await checkAdminSession(token);
 
-    if (!adminSession?.value) {
-        const loginUrl = new URL('/admin/login', request.url);
-        loginUrl.searchParams.set('from', pathname);
-        return NextResponse.redirect(loginUrl);
+    if (result === 'staff') return NextResponse.next();
+
+    if (result === 'not-staff') {
+        return NextResponse.redirect(new URL('/dashboard', request.url));
     }
 
-    return NextResponse.next();
+    // Signed out or the token expired. The sign-in page refreshes the session if it can
+    // and offers "Open the admin" to come back here.
+    const loginUrl = new URL('/admin/login', request.url);
+    loginUrl.searchParams.set('from', pathname + search);
+    return NextResponse.redirect(loginUrl);
 }
 
 export const config = {

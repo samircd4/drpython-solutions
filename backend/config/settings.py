@@ -60,7 +60,11 @@ else:
         "api.drpythonsolutions.com",
         "drpythonsolutions.com",
         "localhost",
-        "127.0.0.1"
+        "127.0.0.1",
+        # Compose network alias: the Next.js server calls the API over the Docker
+        # network (API_INTERNAL_URL), e.g. the /admin guard in frontend/proxy.js.
+        # Not the service name: Django rejects host names with underscores.
+        "drpython-api",
     ]
     
     CORS_ALLOW_ALL_ORIGINS = False
@@ -185,6 +189,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "apps.users.validators.PasswordCompositionValidator"},
 ]
 
 # ==============================================================================
@@ -229,9 +234,19 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ),
     # Rates for views that opt in with ScopedRateThrottle (no global throttle).
+    # Anonymous requests are counted per client IP, signed-in ones per user.
     "DEFAULT_THROTTLE_RATES": {
         "chat_upload": "30/hour",
+        "auth_login": "10/minute",       # /auth/token/, /auth/google/
+        "auth_register": "10/hour",      # /auth/register/
+        "username_check": "60/minute",   # /auth/check-username/
+        "public_lead": "10/hour",        # POST /public/leads/
+        "blog_comment": "10/hour",       # POST /public/blog/<id>/comments/
     },
+    # Proxies in front of Django that append to X-Forwarded-For (nginx in production).
+    # DRF then takes the client IP that the last proxy saw, so a spoofed header can't
+    # dodge the throttles. Set DRF_NUM_PROXIES=0 when nothing sits in front of Django.
+    "NUM_PROXIES": int(os.getenv("DRF_NUM_PROXIES", "1")),
 }
 
 SIMPLE_JWT = {

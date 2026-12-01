@@ -83,7 +83,7 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 ## 4. Auth on the client
 
 - Login stores `access_token` and `refresh_token` in `localStorage` and writes the access token into the `admin_session` cookie (`SameSite=Lax; Secure`).
-- `proxy.js` sends any `/admin/*` request without an `admin_session` cookie to `/admin/login?from=…`. It **does not check the token or the role** (known gap). Pages check the role after calling `/auth/me/` (`hooks/useAuthAndUser.js`).
+- `proxy.js` checks every `/admin/*` request (except `/admin/login` and `/admin/register`) with `checkAdminSession` from `lib/admin-guard.js`: it sends the `admin_session` token to `GET /auth/me/` at `API_INTERNAL_URL` (falls back to `NEXT_PUBLIC_API_BASE_URL`, then `http://localhost:8000`), with a 3 s timeout. Staff → the page. Signed-in non-staff → `/dashboard`. No token, a bad or expired token, or the API not answering → `/admin/login?from=<path+query>`. An expired access token lands on sign-in, which refreshes the session and offers "Open the admin".
 - Print pages open in a new tab with `?token=` because the API accepts it as a fallback.
 
 ## 5. State and data hooks
