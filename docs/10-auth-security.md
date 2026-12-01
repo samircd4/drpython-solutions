@@ -100,7 +100,7 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 | R7 | Medium | Blog comments are auto-approved (`is_approved=True`) | `cms.BlogComment` | Moderation queue or spam filter |
 | R8 | Low | Refresh tokens aren't rotated | `SIMPLE_JWT` | `ROTATE_REFRESH_TOKENS=True` + blacklist |
 | R9 | Low | Media is served by Django without access control. Project files are reachable by anyone with the URL | `config/urls.py` | Serve private files through an authenticated view or signed URLs |
-| R10 | Medium | `/auth/register/` doesn't run `AUTH_PASSWORD_VALIDATORS`, so any password (even 1 character) is accepted. The sign-up form now asks for 8+ characters, but that's client-side only | `UserRegisterSerializer` | Call `django.contrib.auth.password_validation.validate_password` in the serializer and return its messages as field errors |
+| R10 | Medium | `/auth/register/` doesn't run `AUTH_PASSWORD_VALIDATORS`, so any password (even 1 character) is accepted. The sign-up form now requires 8+ characters with a capital, a small letter, a number and a symbol, plus a confirmation, but that's client-side only | `UserRegisterSerializer` | Call `django.contrib.auth.password_validation.validate_password` in the serializer and return its messages as field errors |
 
 ## 11. Security checklist for PRs
 

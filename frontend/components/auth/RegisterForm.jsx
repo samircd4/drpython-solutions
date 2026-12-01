@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Check, CheckCircle2, Circle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { postLoginPath, registerSchema } from '@/lib/schemas/auth';
 import { detectCountry } from '@/lib/geo';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -16,9 +17,11 @@ import { Separator } from '@/components/ui/separator';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import AuthShell from './AuthShell';
 import GoogleSignInButton from './GoogleSignInButton';
+import PasswordChecklist from './PasswordChecklist';
 
 // Visible fields only: a server error on `country` (hidden, auto-detected) goes to the form-level alert.
 const FIELDS = ['first_name', 'last_name', 'username', 'email', 'password', 'company_name'];
+// confirm_password is checked here only; the API never receives it.
 
 function TextField({ control, name, label, description, ...inputProps }) {
     return (
@@ -52,8 +55,10 @@ export default function RegisterForm() {
 
     const form = useForm({
         resolver: zodResolver(registerSchema),
-        defaultValues: { first_name: '', last_name: '', username: '', email: '', password: '', company_name: '', country: '' },
+        defaultValues: { first_name: '', last_name: '', username: '', email: '', password: '', confirm_password: '', company_name: '', country: '' },
     });
+    const [password, confirmPassword] = useWatch({ control: form.control, name: ['password', 'confirm_password'] });
+    const passwordsMatch = Boolean(confirmPassword) && password === confirmPassword;
 
     // Country is not a visible field: it's auto-detected from the visitor's IP (lib/geo.js)
     // and sent with the sign-up. Empty if detection fails (the field is optional server-side).
@@ -85,7 +90,8 @@ export default function RegisterForm() {
         setError('');
         setSubmitting(true);
         try {
-            await api.register(values);
+            const { confirm_password, ...payload } = values;
+            await api.register(payload);
             setDone(true);
             setTimeout(() => router.push('/dashboard'), 1500);
         } catch (err) {
@@ -188,7 +194,7 @@ export default function RegisterForm() {
                     <FormField
                         control={control}
                         name="password"
-                        render={({ field }) => (
+                        render={({ field, fieldState }) => (
                             <FormItem>
                                 <FormLabel>Password</FormLabel>
                                 <div className="relative">
@@ -212,8 +218,40 @@ export default function RegisterForm() {
                                         {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
                                     </Button>
                                 </div>
-                                <FormDescription>At least 8 characters.</FormDescription>
                                 <FormMessage />
+                                <PasswordChecklist value={field.value} showErrors={Boolean(fieldState.error)} />
+                            </FormItem>
+                        )}
+                    />
+
+                    <FormField
+                        control={control}
+                        name="confirm_password"
+                        render={({ field, fieldState }) => (
+                            <FormItem>
+                                <FormLabel>Confirm password</FormLabel>
+                                <FormControl>
+                                    <Input
+                                        type={showPassword ? 'text' : 'password'}
+                                        autoComplete="new-password"
+                                        className="h-11"
+                                        {...field}
+                                    />
+                                </FormControl>
+                                <FormMessage />
+                                {!fieldState.error ? (
+                                    <p
+                                        className={cn('flex items-center gap-2 text-sm', passwordsMatch ? 'text-brand-ink' : 'text-muted-foreground')}
+                                        aria-live="polite"
+                                    >
+                                        {passwordsMatch ? (
+                                            <Check className="size-4 shrink-0" aria-hidden="true" />
+                                        ) : (
+                                            <Circle className="size-4 shrink-0" aria-hidden="true" />
+                                        )}
+                                        {passwordsMatch ? 'Passwords match' : 'Passwords must match'}
+                                    </p>
+                                ) : null}
                             </FormItem>
                         )}
                     />
