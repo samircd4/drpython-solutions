@@ -104,8 +104,8 @@ function useMobileBar(cardRef, endRef, ready) {
     return cardAbove && !atEnd;
 }
 
-export default function ServiceDetailView({ idOrSlug }) {
-    const { data: service, isPending, isError, error } = usePublicService(idOrSlug);
+export default function ServiceDetailView({ idOrSlug, initialService }) {
+    const { data: service, isPending, isError, error } = usePublicService(idOrSlug, initialService);
     const { data: publicReviews, isSuccess: reviewsLoaded } = usePublicReviews(
         { service_id: service?.id, limit: 100 },
         { enabled: Boolean(service?.id) },
