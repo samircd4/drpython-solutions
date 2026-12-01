@@ -26,7 +26,7 @@ def docs_login(request):
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>API Login — Dr. Python Solutions</title>
+  <title>API Login — Dr Python Solutions</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -189,7 +189,7 @@ def docs_login(request):
     <div class="logo">
       <div class="logo-icon">🐍</div>
       <div class="logo-text">
-        <strong>Dr. Python Solutions</strong>
+        <strong>Dr Python Solutions</strong>
         <span>API Documentation</span>
       </div>
     </div>
