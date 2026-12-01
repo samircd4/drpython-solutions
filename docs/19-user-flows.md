@@ -10,8 +10,10 @@ sequenceDiagram
     participant S as Stripe
     V->>FE: /services → /services/SVC-001
     FE->>API: GET /public/services/SVC-001/
-    V->>FE: choose tier → Order now (OrderModal)
-    FE->>API: POST /payments/create-session/ {name,email,requirements,deadline,service_title,tier_title,price}
+    V->>FE: choose tier → Continue (OrderDialog: brief → review and pay)
+    FE->>API: POST /public/services/SVC-001/order/ {tier,client_name,client_email,notes} (lead, best effort)
+    FE->>API: POST /payments/create-session/ {service,tier,name,email,requirements,deadline}
+    API->>API: price from Service.tiers (cents), never from the client
     API->>API: user + ClientProfile, Project PRJ-xxx (Analysis) + 4 milestones
     API->>API: Invoice (50% deposit if ≥ $100) + Payment(pending)
     API->>S: create Checkout session

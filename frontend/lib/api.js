@@ -1258,6 +1258,36 @@ export const api = {
         return request(url, { skipAuth: true });
     },
 
+    // ─── Public service marketplace ───────────────────────────────────────────
+
+    /** Published services. Optional `category`, `search`, `featured`. */
+    async getPublicServices(params = {}) {
+        const qs = new URLSearchParams();
+        if (params.category && params.category !== "All") qs.set("category", params.category);
+        if (params.search) qs.set("search", params.search);
+        if (params.featured) qs.set("featured", "true");
+        const url = qs.toString() ? `/public/services/?${qs.toString()}` : "/public/services/";
+        return request(url, { skipAuth: true });
+    },
+
+    /** One published service by id or slug. */
+    async getPublicService(idOrSlug) {
+        return request(`/public/services/${encodeURIComponent(idOrSlug)}/`, { skipAuth: true });
+    },
+
+    /** Toggle a favorite for the signed-in user (anonymous callers keep it local only). */
+    async toggleServiceFavorite(serviceId) {
+        return request(`/public/services/${encodeURIComponent(serviceId)}/favorite/`, {
+            method: "POST",
+            skipAuth: !isAuthenticated(),
+        });
+    },
+
+    /** Signed-in user's favorite service ids: `{ favorites: [...] }`. */
+    async getFavoriteServices() {
+        return request("/client/services/favorites/");
+    },
+
     // ─── Admin Reviews ────────────────────────────────────────────────────────
 
     async getAdminReviews() {

@@ -1,7 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* <html> always has .dark (the dashboards are dark-only). The light public pages (.theme-light,
+   including portaled dialogs/sheets that carry the class) must not get shadcn's dark: styles,
+   e.g. dark:bg-input/30 on inputs and select triggers. */
+@custom-variant dark (&:is(.dark *):not(:is(.theme-light, .theme-light *)));
 
 /* ─── shadcn/ui semantic variables (dark-only app: same values on :root and .dark) ─── */
 :root,

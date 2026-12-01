@@ -8,11 +8,12 @@ import { queryKeys } from '@/lib/query-keys';
 export const HOME_REVIEW_FILTERS = { limit: 100 };
 
 /** Public client reviews (project + service reviews). Returns a plain array. */
-export function usePublicReviews(filters = {}) {
+export function usePublicReviews(filters = {}, { enabled = true } = {}) {
     return useQuery({
         queryKey: queryKeys.public.reviews(filters),
         queryFn: () => api.getPublicReviews(filters),
         select: (data) => (Array.isArray(data) ? data : data?.results ?? []),
+        enabled,
     });
 }
 
