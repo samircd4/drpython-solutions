@@ -551,181 +551,55 @@ class StripeWebhookView(APIView):
 
 
 class PublicPaymentSessionCreateView(APIView):
+    """POST /payments/create-session/ — marketplace order + Stripe Checkout.
+
+    Body: service (id or slug), tier (basic|standard|premium), name, email,
+    requirements, deadline (YYYY-MM-DD). The amount comes from the service's
+    tier on the server; any price sent by the client is ignored (R2).
+    """
     permission_classes = [AllowAny]
     authentication_classes = [SessionAuthentication, SafeJWTAuthentication]
 
     @transaction.atomic
     def post(self, request):
-        from django.contrib.auth import get_user_model
-        from django.db import transaction
         from datetime import datetime
         from apps.users.models import ClientProfile
-        from apps.projects.models import Milestone, ActivityLog
         from rest_framework_simplejwt.tokens import RefreshToken
+        from . import services as billing_services
 
-        User = get_user_model()
         data = request.data
-        name = data.get("name")
-        email = data.get("email")
-        requirements = data.get("requirements")
-        deadline_str = data.get("deadline")
-        service_title = data.get("service_title", "Marketplace Service")
-        tier_title = data.get("tier_title", "Standard")
-        
-        try:
-            price = float(data.get("price", 0))
-        except (ValueError, TypeError):
-            price = 0.0
+        service = billing_services.get_published_service(data.get("service"))
+        tier = billing_services.resolve_tier_price(service, data.get("tier"))
 
         deadline = None
-        if deadline_str:
+        if data.get("deadline"):
             try:
-                deadline = datetime.strptime(deadline_str, "%Y-%m-%d").date()
-            except Exception:
-                pass
+                deadline = datetime.strptime(str(data["deadline"]), "%Y-%m-%d").date()
+            except ValueError:
+                deadline = None
 
-        user = None
         user_created = False
-
         if request.user.is_authenticated:
             user = request.user
             client_profile, _ = ClientProfile.objects.get_or_create(user=user)
         else:
-            if not email or not name:
-                return Response({"detail": "Name and email are required for guest checkout."}, status=status.HTTP_400_BAD_REQUEST)
-            
-            user = User.objects.filter(email=email).first()
-            if not user:
-                username = email.split("@")[0]
-                suffix = 1
-                base_username = username
-                while User.objects.filter(username=username).exists():
-                    username = f"{base_username}{suffix}"
-                    suffix += 1
-                
-                user = User.objects.create_user(
-                    username=username,
-                    email=email,
-                    password="clientpass",
-                    first_name=name.split(" ")[0] if " " in name else name,
-                    last_name=name.split(" ", 1)[1] if " " in name else ""
-                )
-                user_created = True
-            
-            client_profile, _ = ClientProfile.objects.get_or_create(
-                user=user,
-                defaults={"company_name": f"{name}'s Personal Account"}
-            )
+            user, client_profile = billing_services.create_guest_client(data.get("name"), data.get("email"))
+            user_created = True
 
-        project = Project.objects.create(
-            client=client_profile,
-            title=f"{service_title} ({tier_title})",
-            description=requirements or "",
-            value=price,
+        session = billing_services.create_marketplace_checkout(
+            user=user,
+            client_profile=client_profile,
+            service=service,
+            tier=tier,
+            requirements=str(data.get("requirements") or ""),
             deadline=deadline,
-            stage="Analysis",
-            priority="Medium"
-        )
-
-        Milestone.objects.create(project=project, label="Project Initiation", order_index=1)
-        Milestone.objects.create(project=project, label="Requirement Analysis", order_index=2)
-        Milestone.objects.create(project=project, label="Milestone Dev Phase", order_index=3)
-        Milestone.objects.create(project=project, label="QA & Delivery", order_index=4)
-
-        is_large_project = price >= 100.0
-        deposit_percentage = 50
-        payment_amount = (price * (deposit_percentage / 100.0)) if is_large_project else price
-        payment_amount_cents = int(round(payment_amount * 100))
-
-        invoice = Invoice.objects.create(
-            project=project,
-            status=Invoice.Status.DRAFT,
-            currency="usd",
-            amount_total_cents=0
-        )
-        
-        description = f"Security Deposit ({deposit_percentage}%) for {service_title} ({tier_title})" if is_large_project else f"Full Payment for {service_title} ({tier_title})"
-        InvoiceItem.objects.create(
-            invoice=invoice,
-            description=description,
-            quantity=1,
-            unit_amount_cents=payment_amount_cents
-        )
-
-        invoice.ensure_number()
-        invoice.save()
-
-        secret_key = getattr(settings, "STRIPE_SECRET_KEY", "") or ""
-        if not secret_key:
-            return Response({"detail": "STRIPE_SECRET_KEY is not configured on the backend."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        if stripe is None:
-            return Response({"detail": "Stripe library is not installed on the backend."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        stripe.api_key = secret_key
-
-        frontend_base_url = (getattr(settings, "FRONTEND_BASE_URL", "") or "").rstrip("/")
-        if not frontend_base_url:
-            origin = (request.META.get("HTTP_ORIGIN") or "").rstrip("/")
-            referer = (request.META.get("HTTP_REFERER") or "").rstrip("/")
-            frontend_base_url = origin or (referer.split("/services")[0] if "/services" in referer else referer) or "http://localhost:3000"
-
-        success_url = f"{frontend_base_url}/dashboard/billing?checkout=success&invoice={invoice.id}&sessionId={{CHECKOUT_SESSION_ID}}"
-        cancel_url = f"{frontend_base_url}/dashboard/billing?checkout=cancel&invoice={invoice.id}"
-
-        payment_method_types = getattr(settings, "STRIPE_PAYMENT_METHOD_TYPES", None) or ["card"]
-
-        try:
-            session = stripe.checkout.Session.create(
-                mode="payment",
-                payment_method_types=payment_method_types,
-                success_url=success_url,
-                cancel_url=cancel_url,
-                client_reference_id=str(invoice.id),
-                metadata={
-                    "invoice_id": str(invoice.id),
-                    "project_id": str(project.id),
-                    "user_id": str(user.id),
-                },
-                line_items=[
-                    {
-                        "quantity": 1,
-                        "price_data": {
-                            "currency": "usd",
-                            "unit_amount": payment_amount_cents,
-                            "product_data": {
-                                "name": f"{service_title} - {tier_title} Tier",
-                                "description": description,
-                            },
-                        },
-                      }
-                  ],
-              )
-        except Exception as err:
-            return Response({"detail": str(err)}, status=status.HTTP_400_BAD_REQUEST)
-
-        Payment.objects.create(
-            invoice=invoice,
-            amount_cents=payment_amount_cents,
-            currency="usd",
-            status=Payment.Status.PENDING,
-            provider="stripe",
-            provider_id=session.id,
-            raw_event={"kind": "checkout_session_created"},
-        )
-
-        invoice.provider = "stripe"
-        invoice.provider_id = session.id
-        invoice.save(update_fields=["provider", "provider_id", "updated_at"])
-
-        ActivityLog.objects.create(
-            project=project,
-            action_text=f"Marketplace checkout session initiated for {service_title} ({tier_title})."
+            base_url=billing_services.frontend_base_url(request),
         )
 
         response_data = {"url": session.url}
-
         if user_created:
+            # Sign the new guest in so the Stripe return page (/dashboard/billing) works.
+            # The account has no usable password until they set one.
             refresh = RefreshToken.for_user(user)
             refresh["username"] = user.username
             refresh["email"] = user.email

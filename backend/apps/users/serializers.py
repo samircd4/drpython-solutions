@@ -108,6 +108,7 @@ class UserMeSerializer(serializers.ModelSerializer):
     is_both = serializers.BooleanField(read_only=True)
     client_profile = serializers.SerializerMethodField()
     seller_profile = serializers.SerializerMethodField()
+    has_usable_password = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -115,9 +116,13 @@ class UserMeSerializer(serializers.ModelSerializer):
             "id", "username", "email", "first_name", "last_name", 
             "user_role", "active_role", "is_buyer", "is_seller", "is_both",
             "is_staff", "is_active", "date_joined", "avatar", 
-            "otp_enabled", "chat_thread_id", "client_profile", "seller_profile"
+            "otp_enabled", "chat_thread_id", "client_profile", "seller_profile",
+            "has_usable_password",
         ]
         read_only_fields = fields
+
+    def get_has_usable_password(self, obj):
+        return obj.has_usable_password()
 
     def get_avatar(self, obj):
         if obj.avatar:
@@ -316,7 +321,8 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
 
 class PasswordChangeSerializer(serializers.Serializer):
-    old_password = serializers.CharField(required=True, write_only=True)
+    # Optional only for accounts without a usable password (guest checkout); the view enforces it.
+    old_password = serializers.CharField(required=False, allow_blank=True, write_only=True)
     new_password = serializers.CharField(required=True, write_only=True, min_length=8)
     confirm_password = serializers.CharField(required=True, write_only=True)
 

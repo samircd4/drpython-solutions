@@ -129,10 +129,10 @@ class PublicServiceOrderView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        from apps.billing.services import resolve_tier_price
+
         client_name = request.data.get("client_name") or request.data.get("name")
         client_email = request.data.get("client_email") or request.data.get("email")
-        tier_name = request.data.get("tier_name", "Basic").capitalize()
-        tier_price = request.data.get("price", "")
         custom_notes = request.data.get("notes", "")
 
         if not client_name or not client_email:
@@ -141,10 +141,14 @@ class PublicServiceOrderView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        title = f"Service Order: {service.title} ({tier_name} Tier)"
+        # Tier title and price come from the service, never from the request (R2).
+        tier = resolve_tier_price(service, request.data.get("tier"))
+        tier_price = f"${tier.amount_cents / 100:,.2f}"
+
+        title = f"Service Order: {service.title} ({tier.title})"
         description = (
             f"Service: {service.title} [{service.id}]\n"
-            f"Selected Tier: {tier_name} ({tier_price})\n\n"
+            f"Selected Tier: {tier.title} ({tier_price})\n\n"
             f"Client Notes:\n{custom_notes}"
         )
 
