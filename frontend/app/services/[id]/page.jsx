@@ -30,11 +30,11 @@ export default function ServiceDetailPage() {
     const [copiedToast, setCopiedToast] = useState(false);
     const [visibleReviewsCount, setVisibleReviewsCount] = useState(3);
     const [serviceReviews, setServiceReviews] = useState([]);
-    
+
     const handleShare = () => {
         setIsShareOpen(true);
     };
-    
+
     useEffect(() => {
         let isMounted = true;
         async function loadServiceDetail() {
@@ -191,7 +191,7 @@ export default function ServiceDetailPage() {
                                         <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'text-brand-red fill-brand-red' : ''}`} />
                                         <span>{isFavorite ? 'Saved' : 'Save'}</span>
                                     </button>
-                                    <button 
+                                    <button
                                         onClick={handleShare}
                                         className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px] font-bold text-slate-300 hover:text-white hover:border-brand-teal/30 transition-all"
                                     >
@@ -248,13 +248,13 @@ export default function ServiceDetailPage() {
                                                 />
                                             </motion.div>
                                         </AnimatePresence>
-                                        
+
                                         {/* Gradient Overlay */}
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
 
                                         {/* Navigation Arrows */}
                                         <div className="absolute inset-0 flex items-center justify-between p-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button 
+                                            <button
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setActiveImage((prev) => (prev === 0 ? gallery.length - 1 : prev - 1));
@@ -263,7 +263,7 @@ export default function ServiceDetailPage() {
                                             >
                                                 <ChevronLeft size={20} />
                                             </button>
-                                            <button 
+                                            <button
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setActiveImage((prev) => (prev === gallery.length - 1 ? 0 : prev + 1));
@@ -278,13 +278,13 @@ export default function ServiceDetailPage() {
                                         <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-4">
                                             <div className="flex gap-1">
                                                 {gallery.map((_, i) => (
-                                                    <div 
-                                                        key={i} 
+                                                    <div
+                                                        key={i}
                                                         className={`h-1 rounded-full transition-all duration-300 ${activeImage === i ? 'w-6 bg-brand-teal' : 'w-2 bg-white/20'}`}
                                                     />
                                                 ))}
                                             </div>
-                                            
+
                                             {/* Image Counter Badge */}
                                             <div className="px-3 py-1.5 rounded-full glass border border-white/10 text-[10px] font-black text-white uppercase tracking-widest flex items-center gap-2">
                                                 <div className="w-1.5 h-1.5 rounded-full bg-brand-teal animate-pulse" />
@@ -382,7 +382,7 @@ export default function ServiceDetailPage() {
                                     <div className="hidden md:block p-4 bg-black/20 border-t border-white/5 text-center">
                                         <div className="flex items-center justify-center gap-2 text-[9px] font-black text-slate-500 uppercase tracking-widest">
                                             <ShieldCheck size={12} className="text-brand-teal" />
-                                            <span>Secured by Dr. Python</span>
+                                            <span>Secured by Dr Python</span>
                                         </div>
                                     </div>
                                 </div>
@@ -537,17 +537,17 @@ export default function ServiceDetailPage() {
                                         {/* Review Filter Dropdown (Moved Down) */}
                                         <div className="flex justify-end mb-6">
                                             <div className="relative">
-                                                <button 
+                                                <button
                                                     onClick={() => setIsFilterOpen(!isFilterOpen)}
                                                     className="flex items-center gap-2 px-4 py-2 rounded-xl glass border border-white/10 text-[10px] font-black uppercase text-white tracking-widest hover:border-brand-teal transition-all"
                                                 >
                                                     {reviewFilter === 'all' ? 'All Reviews' : `${reviewFilter} Stars`}
                                                     <ChevronDown size={12} className={`text-brand-teal transition-transform ${isFilterOpen ? 'rotate-180' : ''}`} />
                                                 </button>
-                                                
+
                                                 <AnimatePresence>
                                                     {isFilterOpen && (
-                                                        <motion.div 
+                                                        <motion.div
                                                             initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                                             animate={{ opacity: 1, y: 0, scale: 1 }}
                                                             exit={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -588,7 +588,7 @@ export default function ServiceDetailPage() {
                                                                         {/* Bigger User Avatar */}
                                                                         <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-gradient-to-br from-brand-teal/20 via-brand-blue/20 to-slate-900 flex items-center justify-center text-white text-xl md:text-2xl font-black border-2 border-brand-teal/40 shadow-xl shadow-brand-teal/10 overflow-hidden relative flex-shrink-0">
                                                                             {review.image || review.client_avatar ? (
-                                                                                <Image src={review.image || review.client_avatar} alt={review.name} fill className="object-cover" priority/>
+                                                                                <Image src={review.image || review.client_avatar} alt={review.name} fill className="object-cover" priority />
                                                                             ) : (
                                                                                 <span>{(review.name || 'C').charAt(0)}</span>
                                                                             )}
@@ -685,7 +685,7 @@ export default function ServiceDetailPage() {
                                                                 <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
                                                                     <span className="text-sm font-black text-white">{clientName}</span>
                                                                     <div className="flex items-center gap-1.5">
-                                                                        {[1,2,3,4,5].map(s => (
+                                                                        {[1, 2, 3, 4, 5].map(s => (
                                                                             <Star key={s} size={11} className={s <= Math.round(parseFloat(avg)) ? 'fill-brand-teal text-brand-teal' : 'text-white/15'} />
                                                                         ))}
                                                                         <span className="text-xs font-black text-brand-teal">{avg}</span>
@@ -700,7 +700,7 @@ export default function ServiceDetailPage() {
                                                                         <div key={label} className="text-center py-1 px-1.5 rounded-lg bg-white/[0.03] border border-white/5">
                                                                             <div className="text-[8px] font-black uppercase tracking-widest text-text-muted mb-1">{label}</div>
                                                                             <div className="flex justify-center gap-0.5">
-                                                                                {[1,2,3,4,5].map(s => (
+                                                                                {[1, 2, 3, 4, 5].map(s => (
                                                                                     <Star key={s} size={8} className={s <= val ? 'fill-brand-teal text-brand-teal' : 'text-white/10'} />
                                                                                 ))}
                                                                             </div>
@@ -739,8 +739,8 @@ export default function ServiceDetailPage() {
                                                     className="w-full p-4 md:p-6 flex items-center justify-between text-left hover:bg-white/[0.02] transition-colors"
                                                 >
                                                     <span className="text-sm md:text-lg font-bold text-white pr-8">{faq.q}</span>
-                                                    <ChevronDown 
-                                                        className={`text-brand-teal transition-transform duration-300 ${openFaq === i ? 'rotate-180' : ''}`} 
+                                                    <ChevronDown
+                                                        className={`text-brand-teal transition-transform duration-300 ${openFaq === i ? 'rotate-180' : ''}`}
                                                         size={20}
                                                     />
                                                 </button>
@@ -789,7 +789,7 @@ export default function ServiceDetailPage() {
             {/* Sticky Mobile Action Bar */}
             <AnimatePresence>
                 {showStickyBar && (
-                    <motion.div 
+                    <motion.div
                         initial={{ y: 100 }}
                         animate={{ y: 0 }}
                         exit={{ y: 100 }}
@@ -799,7 +799,7 @@ export default function ServiceDetailPage() {
                             <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">{activeTier} Pack</span>
                             <span className="text-xl font-black text-brand-teal leading-none">${tier.price}</span>
                         </div>
-                        <button 
+                        <button
                             onClick={() => setIsModalOpen(true)}
                             className="flex-grow py-3 bg-brand-red text-white rounded-xl font-black uppercase tracking-widest text-[10px] shadow-glow-red active:scale-95 transition-all flex items-center justify-center gap-2"
                         >

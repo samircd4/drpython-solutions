@@ -32,7 +32,7 @@ class Migration(migrations.Migration):
                 ('title', models.CharField(max_length=255)),
                 ('slug', models.SlugField(blank=True, help_text='Leave blank to auto-generate from title', max_length=255, unique=True)),
                 ('category_name', models.CharField(default='Development', max_length=100)),
-                ('seller_name', models.CharField(default='Dr. Python', max_length=100)),
+                ('seller_name', models.CharField(default='Dr Python', max_length=100)),
                 ('seller_level', models.CharField(default='Top Rated', max_length=100)),
                 ('rating', models.FloatField(default=5.0)),
                 ('reviews_count', models.IntegerField(default=0)),

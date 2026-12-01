@@ -1,300 +1,221 @@
-// Navbar.jsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-    Menu, X, ChevronRight, Zap, Settings, LogOut, User, Store, LayoutDashboard
-} from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, LayoutDashboard, LogOut, Menu, Settings, Store } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useMe } from '@/hooks/useMe';
 import { api, getFullAvatarUrl } from '@/lib/api';
+import { queryKeys } from '@/lib/query-keys';
+import { cn } from '@/lib/utils';
 import UserAvatarDropdown from './UserAvatarDropdown';
+import Wordmark from '@/components/site/Wordmark';
 
 const navLinks = [
     { name: 'Services', href: '/services' },
     { name: 'Portfolio', href: '/portfolio' },
     { name: 'Journal', href: '/blog' },
     { name: 'About', href: '/about' },
-    { name: 'Contact', href: '/contact' }
+    { name: 'Contact', href: '/contact' },
 ];
 
+function isActive(pathname, href) {
+    return pathname === href || pathname?.startsWith(`${href}/`);
+}
+
+function displayName(user) {
+    if (!user) return '';
+    return user.first_name && user.last_name ? `${user.first_name} ${user.last_name}` : user.username;
+}
+
+function initials(user) {
+    if (!user) return '';
+    return user.first_name && user.last_name
+        ? `${user.first_name[0]}${user.last_name[0]}`.toUpperCase()
+        : (user.username || '').slice(0, 2).toUpperCase();
+}
+
+function Brand() {
+    return (
+        <Link
+            href="/"
+            prefetch={false}
+            className="flex min-h-11 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            <span className="relative size-9">
+                <Image src="/images/logo/logo.png" alt="" fill sizes="36px" priority className="object-contain" />
+            </span>
+            <Wordmark />
+        </Link>
+    );
+}
+
 export default function Navbar() {
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const [scrolled, setScrolled] = useState(false);
-    const [mounted, setMounted] = useState(false);
-    const [currentUser, setCurrentUser] = useState(null);
     const pathname = usePathname();
     const router = useRouter();
-
-    useEffect(() => {
-        setMounted(true);
-        const handleScroll = () => {
-            setScrolled(window.scrollY > 10);
-        };
-        window.addEventListener('scroll', handleScroll);
-
-        const fetchUser = async () => {
-            const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-            if (token) {
-                try {
-                    const user = await api.getMe();
-                    setCurrentUser(user);
-                } catch (err) {
-                    console.error("Failed to fetch user in Navbar:", err);
-                }
-            }
-        };
-        fetchUser();
-
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
-
-    useEffect(() => {
-        if (isMenuOpen) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = 'unset';
-        }
-        return () => { document.body.style.overflow = 'unset'; };
-    }, [isMenuOpen]);
+    const queryClient = useQueryClient();
+    const { data: currentUser } = useMe();
+    const [menuOpen, setMenuOpen] = useState(false);
 
     const handleLogout = async () => {
         await api.logout();
-        setCurrentUser(null);
-        setIsMenuOpen(false);
+        queryClient.setQueryData(queryKeys.me, null);
+        queryClient.clear();
+        setMenuOpen(false);
         router.push('/');
     };
 
-    const userInitials = currentUser
-        ? (currentUser.first_name && currentUser.last_name
-            ? `${currentUser.first_name[0]}${currentUser.last_name[0]}`.toUpperCase()
-            : currentUser.username.slice(0, 2).toUpperCase())
-        : '';
+    const dashboardHref = currentUser?.is_staff ? '/admin' : '/dashboard';
+    const settingsHref = currentUser?.is_staff ? '/admin' : '/dashboard/settings';
 
-    const userDisplayName = currentUser
-        ? (currentUser.first_name && currentUser.last_name
-            ? `${currentUser.first_name} ${currentUser.last_name}`
-            : currentUser.username)
-        : '';
-
-    if (!mounted) return (
-        <nav className="fixed top-0 left-0 w-full z-[100] py-0 lg:py-2">
-            <div className="w-full lg:container mx-auto px-0 lg:px-4">
-                <div className="glass border-white/10 rounded-none lg:rounded-2xl px-4 py-3 flex items-center justify-between bg-white/5 h-14" />
-            </div>
-        </nav>
-    );
-
+    // Solid teal bar (.theme-teal), same palette as the footer and the home page bands.
     return (
-        <nav className={`fixed top-0 left-0 w-full z-[100] transition-all duration-500 ${scrolled ? 'py-0 lg:py-1' : 'py-0 lg:py-2'}`}>
-            <div className="w-full lg:container mx-auto px-0 lg:px-4">
-                <div className={`glass border-white/10 rounded-none lg:rounded-2xl px-4 md:px-5 py-3 flex items-center justify-between transition-all duration-500 ${scrolled ? 'shadow-2xl bg-slate-950/90 backdrop-blur-md border-white/20' : 'bg-white/5'}`}>
+        <header className="theme-teal fixed inset-x-0 top-0 z-[100] border-b border-border bg-background text-foreground">
+            <nav aria-label="Main" className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+                <Brand />
 
-                    {/* Logo */}
-                    <Link href="/" prefetch={false} className="flex items-center gap-2 group relative z-10">
-                        <div className="relative w-10 h-10 group-hover:scale-105 transition-transform duration-500">
-                            <Image
-                                src="/images/logo/logo.png"
-                                alt="Logo"
-                                fill
-                                sizes="40px"
-                                priority
-                                className="object-contain drop-shadow-lg"
-                            />
-                        </div>
-                        <div className="flex flex-col justify-center">
-                            <span className="text-[16px] font-black text-white tracking-tight leading-none">Dr. Python</span>
-                            <span className="text-[10px] font-bold text-brand-teal uppercase tracking-[0.2em] leading-none mt-2">Solutions</span>
-                        </div>
-                    </Link>
-
-                    {/* Desktop Navigation */}
-                    <div className="hidden md:flex items-center gap-3">
-                        <div className="flex items-center gap-1 px-1.5 py-1 rounded-full glass border-white/5 bg-slate-900/50">
-                            {navLinks.map((link) => (
-                                <Link 
-                                    key={link.name} 
-                                    href={link.href} 
+                {/* Desktop */}
+                <ul className="hidden items-center gap-1 lg:flex">
+                    {navLinks.map((link) => {
+                        const active = isActive(pathname, link.href);
+                        return (
+                            <li key={link.href}>
+                                <Link
+                                    href={link.href}
                                     prefetch={false}
-                                    className={`text-[10px] font-bold uppercase tracking-wider transition-colors hover:text-white relative px-3 py-1.5 z-10 ${pathname === link.href ? 'text-white' : 'text-slate-400'}`}
-                                >
-                                    {pathname === link.href && (
-                                        <motion.div 
-                                            layoutId="activeNavBg" 
-                                            className="absolute inset-0 bg-white/10 rounded-full -z-10" 
-                                            transition={{ type: "spring", stiffness: 380, damping: 30 }} 
-                                        />
+                                    aria-current={active ? 'page' : undefined}
+                                    className={cn(
+                                        'relative inline-flex min-h-11 items-center rounded-md px-3 text-[15px] font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        active ? 'text-foreground' : 'text-muted-foreground',
                                     )}
+                                >
                                     {link.name}
+                                    {active ? (
+                                        <span aria-hidden="true" className="absolute inset-x-3 bottom-1.5 h-0.5 rounded-full bg-primary" />
+                                    ) : null}
                                 </Link>
-                            ))}
-                        </div>
-                        {currentUser ? (
-                            <UserAvatarDropdown
-                                currentUser={currentUser}
-                                userDisplayName={userDisplayName}
-                                userInitials={userInitials}
-                                handleLogout={handleLogout}
-                                router={router}
-                            />
-                        ) : (
-                            <div className="flex items-center gap-2 ml-1 relative">
-                                <Link 
-                                    href="/start-project" 
-                                    prefetch={false}
-                                    className="px-4 py-1.5 bg-brand-teal text-white rounded-full font-black text-[10px] uppercase tracking-widest transition-all shadow-glow-teal hover:bg-brand-teal/90 hover:scale-105 active:scale-95"
-                                >
-                                    Start Project
-                                </Link>
-                                <Link 
-                                    href="/admin/login" 
-                                    prefetch={false}
-                                    className="px-4 py-1.5 bg-white/5 hover:bg-white/10 text-white rounded-full font-black text-[10px] uppercase tracking-widest transition-all border border-white/10 hover:scale-105 active:scale-95"
-                                >
-                                    Sign In
-                                </Link>
-                            </div>
-                        )}
-                    </div>
+                            </li>
+                        );
+                    })}
+                </ul>
 
-                    {/* Mobile Menu Toggle */}
-                    <button
-                        className="md:hidden w-7 h-7 flex items-center justify-center glass rounded-md border-white/10 text-white"
-                        onClick={() => setIsMenuOpen(true)}
-                    >
-                        <Menu size={16} />
-                    </button>
+                <div className="hidden items-center gap-2 lg:flex">
+                    {currentUser ? (
+                        <UserAvatarDropdown
+                            currentUser={currentUser}
+                            userDisplayName={displayName(currentUser)}
+                            userInitials={initials(currentUser)}
+                            handleLogout={handleLogout}
+                            router={router}
+                        />
+                    ) : (
+                        <>
+                            <Button asChild variant="ghost" className="h-10">
+                                <Link href="/admin/login" prefetch={false}>Sign in</Link>
+                            </Button>
+                            <Button asChild className="h-10 px-4">
+                                <Link href="/start-project" prefetch={false}>
+                                    Start a project
+                                    <ArrowRight aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        </>
+                    )}
                 </div>
-            </div>
 
-            {/* Mobile Navigation Overlay */}
-            <AnimatePresence>
-                {isMenuOpen && (
-                    <motion.div
-                        key="mobile-menu"
-                        initial={{ opacity: 0, scale: 1.05 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 1.05 }}
-                        transition={{ duration: 0.2, ease: "circOut" }}
-                        className="fixed inset-0 z-[1000] bg-background md:hidden flex flex-col"
-                    >
-                        {/* Overlay Header */}
-                        <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 bg-slate-950/50">
-                            <div className="flex items-center gap-2">
-                                <div className="relative w-10 h-10">
-                                    <Image
-                                        src="/images/logo/logo.png"
-                                        alt="Dr. Python Solutions"
-                                        fill
-                                        sizes="48px"
-                                        className="object-contain"
-                                        priority
-                                    />
-                                </div>
-                                <span className="text-white font-black text-xs uppercase tracking-widest">Menu</span>
-                            </div>
-                            <button
-                                onClick={() => setIsMenuOpen(false)}
-                                className="w-10 h-10 flex items-center justify-center glass rounded-lg border-white/10 text-white bg-white/5 hover:text-brand-red transition-all duration-300"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
+                {/* Mobile */}
+                <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+                    <SheetTrigger asChild>
+                        <Button variant="outline" size="icon" className="size-11 lg:hidden" aria-label="Open menu">
+                            <Menu className="size-5" />
+                        </Button>
+                    </SheetTrigger>
+                    {/* Portalled outside the header, so it needs its own theme class. */}
+                    <SheetContent side="right" className="theme-teal flex w-full flex-col gap-0 bg-background text-foreground sm:max-w-sm">
+                        <SheetHeader className="border-b border-border">
+                            <SheetTitle className="text-left">Menu</SheetTitle>
+                            <SheetDescription className="sr-only">Site navigation</SheetDescription>
+                        </SheetHeader>
 
-                        {/* Menu Items */}
-                        <div className="flex-1 overflow-y-auto px-6 py-8 flex flex-col gap-2">
-                            {navLinks.map((link, i) => (
-                                <motion.div key={link.name} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-                                    <Link 
-                                        href={link.href} 
-                                        prefetch={false} 
-                                        onClick={() => setIsMenuOpen(false)} 
-                                        className="flex items-center justify-between p-4 glass rounded-lg border-white/5 text-white active:bg-white/10"
+                        <ul className="flex flex-col p-2">
+                            {navLinks.map((link) => (
+                                <li key={link.href}>
+                                    <Link
+                                        href={link.href}
+                                        prefetch={false}
+                                        onClick={() => setMenuOpen(false)}
+                                        aria-current={isActive(pathname, link.href) ? 'page' : undefined}
+                                        className="flex min-h-12 items-center rounded-md px-3 text-lg font-medium text-foreground hover:bg-muted aria-[current=page]:text-brand-ink"
                                     >
-                                        <span className="text-sm font-black uppercase tracking-widest">{link.name}</span>
-                                        <ChevronRight size={14} className="text-slate-500" />
+                                        {link.name}
                                     </Link>
-                                </motion.div>
+                                </li>
                             ))}
+                        </ul>
 
+                        <Separator />
+
+                        <div className="mt-auto flex flex-col gap-2 p-4">
                             {currentUser ? (
-                                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="mt-4 flex flex-col gap-3">
-                                    {/* Mobile User Profile Section */}
-                                    <div className="flex items-center gap-4 p-4 glass rounded-lg border-white/5 text-left">
-                                        <div className="w-10 h-10 rounded-full bg-brand-teal flex items-center justify-center font-black text-white text-sm border border-white/20">
+                                <>
+                                    <div className="mb-2 flex items-center gap-3">
+                                        <span className="grid size-10 place-items-center overflow-hidden rounded-full bg-accent text-sm font-semibold text-brand-ink">
                                             {currentUser.avatar ? (
-                                                <img src={getFullAvatarUrl(currentUser.avatar)} alt="User Avatar" width={40} height={40} className="rounded-full object-cover" />
+                                                // eslint-disable-next-line @next/next/no-img-element -- avatar host is dynamic
+                                                <img src={getFullAvatarUrl(currentUser.avatar)} alt="" width={40} height={40} className="size-10 object-cover" />
                                             ) : (
-                                                userInitials
+                                                initials(currentUser)
                                             )}
-                                        </div>
-                                        <div className="flex flex-col">
-                                            <span className="text-sm font-black text-white leading-none">{userDisplayName}</span>
-                                            <span className="text-[8px] font-bold text-slate-500 uppercase tracking-widest mt-1.5">{currentUser.is_staff ? 'ADMIN' : 'BUYER'}</span>
+                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold">{displayName(currentUser)}</p>
+                                            <p className="text-sm text-muted-foreground">{currentUser.is_staff ? 'Admin' : 'Client'}</p>
                                         </div>
                                     </div>
-
-                                    {/* Mobile Links */}
-                                    <Link 
-                                        href="/services" 
-                                        prefetch={false} 
-                                        onClick={() => setIsMenuOpen(false)} 
-                                        className="w-full flex items-center gap-3 p-4 glass border-white/5 text-white rounded-lg font-black uppercase tracking-widest text-[10px] active:bg-white/10"
-                                    >
-                                        <Store size={14} className="text-brand-teal" /> Marketplace
-                                    </Link>
-                                    <Link 
-                                        href={currentUser.is_staff ? "/admin" : "/dashboard/settings"} 
-                                        prefetch={false} 
-                                        onClick={() => setIsMenuOpen(false)} 
-                                        className="w-full flex items-center gap-3 p-4 glass border-white/5 text-white rounded-lg font-black uppercase tracking-widest text-[10px] active:bg-white/10"
-                                    >
-                                        <Settings size={14} className="text-brand-teal" /> Settings
-                                    </Link>
-                                    <Link 
-                                        href={currentUser.is_staff ? "/admin" : "/dashboard"} 
-                                        prefetch={false} 
-                                        onClick={() => setIsMenuOpen(false)} 
-                                        className="w-full flex items-center gap-3 p-4 glass border-white/10 text-white rounded-lg font-black uppercase tracking-widest text-[10px] active:bg-white/10"
-                                    >
-                                        <LayoutDashboard size={14} className="text-brand-teal" /> {currentUser.is_staff ? 'Admin Dashboard' : 'Buyer Dashboard'}
-                                    </Link>
-                                    <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-4 bg-brand-red/10 border border-brand-red/25 hover:bg-brand-red/20 text-brand-red rounded-lg font-black uppercase tracking-widest text-[10px] cursor-pointer mt-2">
-                                        <LogOut size={14} /> Sign out
-                                    </button>
-                                </motion.div>
+                                    <Button asChild variant="outline" className="h-11 justify-start">
+                                        <Link href="/services" prefetch={false} onClick={() => setMenuOpen(false)}>
+                                            <Store aria-hidden="true" /> Marketplace
+                                        </Link>
+                                    </Button>
+                                    <Button asChild variant="outline" className="h-11 justify-start">
+                                        <Link href={settingsHref} prefetch={false} onClick={() => setMenuOpen(false)}>
+                                            <Settings aria-hidden="true" /> Settings
+                                        </Link>
+                                    </Button>
+                                    <Button asChild className="h-11 justify-start">
+                                        <Link href={dashboardHref} prefetch={false} onClick={() => setMenuOpen(false)}>
+                                            <LayoutDashboard aria-hidden="true" />
+                                            {currentUser.is_staff ? 'Admin dashboard' : 'Dashboard'}
+                                        </Link>
+                                    </Button>
+                                    <Button variant="ghost" className="h-11 justify-start text-destructive hover:text-destructive" onClick={handleLogout}>
+                                        <LogOut aria-hidden="true" /> Sign out
+                                    </Button>
+                                </>
                             ) : (
-                                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="mt-4 flex flex-col gap-2">
-                                    <Link 
-                                        href="/start-project" 
-                                        prefetch={false} 
-                                        onClick={() => setIsMenuOpen(false)} 
-                                        className="w-full flex items-center justify-center gap-2 py-4 bg-brand-teal text-white rounded-lg font-black uppercase tracking-widest text-[10px] shadow-glow-teal"
-                                    >
-                                        Start Your Project <Zap size={14} />
-                                    </Link>
-                                    <Link 
-                                        href="/admin/login" 
-                                        prefetch={false} 
-                                        onClick={() => setIsMenuOpen(false)} 
-                                        className="w-full flex items-center justify-center gap-2 py-4 glass border-white/10 text-white rounded-lg font-black uppercase tracking-widest text-[10px] active:bg-white/10"
-                                    >
-                                        <User size={14} className="text-brand-teal" /> Sign In
-                                    </Link>
-                                </motion.div>
+                                <>
+                                    <Button asChild className="h-12 text-base">
+                                        <Link href="/start-project" prefetch={false} onClick={() => setMenuOpen(false)}>
+                                            Start a project
+                                            <ArrowRight aria-hidden="true" />
+                                        </Link>
+                                    </Button>
+                                    <Button asChild variant="outline" className="h-12 text-base">
+                                        <Link href="/admin/login" prefetch={false} onClick={() => setMenuOpen(false)}>
+                                            Sign in
+                                        </Link>
+                                    </Button>
+                                </>
                             )}
                         </div>
-
-                        {/* Overlay Footer */}
-                        <div className="p-8 text-center bg-slate-950/50">
-                            <p className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-600 mb-1">Dr. Python Solutions</p>
-                            <p className="text-[7px] font-bold text-slate-700 uppercase tracking-widest">Engineering for the future</p>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </nav>
+                    </SheetContent>
+                </Sheet>
+            </nav>
+        </header>
     );
 }

@@ -618,13 +618,14 @@ export default function Chatbot() {
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.7 }}
                         transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                        className="fixed bottom-20 right-4 sm:bottom-8 sm:right-8 z-[100]"
+                        className="fixed bottom-4 right-4 sm:bottom-8 sm:right-8 z-[100]"
                     >
                         <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.88 }}
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.92 }}
                             onClick={() => setIsOpen(true)}
-                            className="chatbot-toggle relative w-14 h-14 sm:w-16 sm:h-16 bg-brand-teal text-white rounded-2xl flex items-center justify-center shadow-2xl shadow-brand-teal/40 border border-white/10"
+                            aria-label="Open chat"
+                            className="chatbot-toggle relative w-12 h-12 sm:w-16 sm:h-16 bg-brand-teal text-white rounded-2xl flex items-center justify-center shadow-2xl shadow-brand-teal/40 border border-white/10"
                         >
                             {/* Glow */}
                             <div className="absolute inset-0 bg-brand-teal rounded-2xl blur-xl opacity-25" />

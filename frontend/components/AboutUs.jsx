@@ -14,8 +14,8 @@ import ScrollReveal from './ScrollReveal';
 
 const stats = [
     { value: '150+', label: 'Projects Delivered', color: 'text-brand-teal' },
-    { value: '5+',   label: 'Years Engineering',  color: 'text-brand-red'  },
-    { value: '99.9%', label: 'Uptime Guarantee',  color: 'text-white'      },
+    { value: '5+', label: 'Years Engineering', color: 'text-brand-red' },
+    { value: '99.9%', label: 'Uptime Guarantee', color: 'text-white' },
     { value: '100%', label: 'Client Satisfaction', color: 'text-emerald-400' },
 ];
 
@@ -48,20 +48,20 @@ const values = [
 
 const stack = [
     { name: 'Python / Django', icon: <Terminal size={20} />, level: 98 },
-    { name: 'Next.js / React',  icon: <Code2 size={20} />,    level: 96 },
-    { name: 'PostgreSQL',       icon: <Database size={20} />, level: 94 },
-    { name: 'Cloud & DevOps',   icon: <Globe size={20} />,    level: 91 },
-    { name: 'Web Automation',   icon: <Cpu size={20} />,      level: 97 },
+    { name: 'Next.js / React', icon: <Code2 size={20} />, level: 96 },
+    { name: 'PostgreSQL', icon: <Database size={20} />, level: 94 },
+    { name: 'Cloud & DevOps', icon: <Globe size={20} />, level: 91 },
+    { name: 'Web Automation', icon: <Cpu size={20} />, level: 97 },
     { name: 'API Architecture', icon: <BarChart3 size={20} />, level: 95 },
 ];
 
 const milestones = [
-    { year: '2019', title: 'Founded',          desc: 'Started as a solo Python freelancing operation, automating tedious data workflows for early clients.' },
-    { year: '2020', title: 'First SaaS',       desc: 'Launched the first proprietary scraping SaaS, processing millions of records per day for e-commerce brands.' },
-    { year: '2022', title: 'Commerce Engine',  desc: 'Delivered a full-stack Django + Next.js e-commerce platform serving 50k+ active users at peak.' },
+    { year: '2019', title: 'Founded', desc: 'Started as a solo Python freelancing operation, automating tedious data workflows for early clients.' },
+    { year: '2020', title: 'First SaaS', desc: 'Launched the first proprietary scraping SaaS, processing millions of records per day for e-commerce brands.' },
+    { year: '2022', title: 'Commerce Engine', desc: 'Delivered a full-stack Django + Next.js e-commerce platform serving 50k+ active users at peak.' },
     { year: '2024', title: 'Industrial Scale', desc: 'Crossed 150 shipped projects and expanded into multi-region cloud deployments and real-time analytics pipelines.' },
-    { year: '2025', title: 'AI Integration',   desc: 'Pioneered the integration of Large Language Models into high-concurrency data pipelines, enabling autonomous decision-making.' },
-    { year: '2026', title: 'Agentic Systems',  desc: 'Setting the new standard with autonomous agent frameworks and self-healing infrastructure for global enterprise operations.' },
+    { year: '2025', title: 'AI Integration', desc: 'Pioneered the integration of Large Language Models into high-concurrency data pipelines, enabling autonomous decision-making.' },
+    { year: '2026', title: 'Agentic Systems', desc: 'Setting the new standard with autonomous agent frameworks and self-healing infrastructure for global enterprise operations.' },
 ];
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ export default function AboutUs() {
 
                 <div className="container mx-auto px-4 relative z-10">
                     <div className="grid lg:grid-cols-2 gap-16 items-center">
-                        
+
                         {/* Left Content */}
                         <div className="flex flex-col items-start">
                             <motion.div
@@ -109,7 +109,7 @@ export default function AboutUs() {
                                 transition={{ delay: 0.35, duration: 0.8 }}
                                 className="max-w-xl text-slate-400 text-sm md:text-lg mb-8 leading-relaxed"
                             >
-                                Dr. Python Solutions is a boutique software engineering firm that builds
+                                Dr Python Solutions is a boutique software engineering firm that builds
                                 proprietary scraping networks, high-velocity commerce engines, and scalable
                                 API infrastructures for ambitious businesses worldwide.
                             </motion.p>

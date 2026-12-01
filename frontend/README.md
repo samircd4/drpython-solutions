@@ -1,15 +1,17 @@
-# Dr. Python Solutions
+# Dr Python Solutions
 
 **Industrial-Grade Engineering for E-commerce, APIs, and Web Automation.**
 
-Dr. Python Solutions is a high-performance web agency specializing in scalable data extraction, robust API architectures, and premium e-commerce experiences. Built with a focus on speed, reliability, and precision.
+Dr Python Solutions is a high-performance web agency specializing in scalable data extraction, robust API architectures, and premium e-commerce experiences. Built with a focus on speed, reliability, and precision.
 
 ## 🚀 Visual Previews
 
 ### Desktop Experience
+
 ![Desktop Preview](./public/images/previews/desktop-preview.png)
 
 ### Mobile Optimized
+
 <img src="./public/images/previews/mobile-preview.png" alt="Mobile Preview" width="300" />
 
 ---
@@ -41,18 +43,21 @@ Dr. Python Solutions is a high-performance web agency specializing in scalable d
 ## 🛠️ Getting Started
 
 ### Prerequisites
-- Node.js 18+ 
+
+- Node.js 18+
 - npm or yarn
 
 ### Installation
 
 1. **Clone the repository**
+
    ```bash
    git clone https://github.com/samircd4/web_agency_frontend.git
    cd web_agency_frontend
    ```
 
 2. **Install dependencies**
+
    ```bash
    npm install
    ```
@@ -67,4 +72,5 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 ---
 
 ## 📄 License
+
 This project is proprietary. All rights reserved.

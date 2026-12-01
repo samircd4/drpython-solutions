@@ -254,9 +254,9 @@ SIMPLE_JWT = {
 # 9. DRF SPECTACULAR (OPENAPI) SETTINGS
 # ==============================================================================
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Dr. Python Solutions API",
+    "TITLE": "Dr Python Solutions API",
     "DESCRIPTION": (
-        "Secure REST API backend for Dr. Python Solutions (Dashboard, CRM, Blog, & Portfolio).\n\n"
+        "Secure REST API backend for Dr Python Solutions (Dashboard, CRM, Blog, & Portfolio).\n\n"
         "---\n\n"
         "## 🔐 Authentication\n\n"
         "**[→ Click here to sign in](/docs/login/)** — enter your username & password and you will be "

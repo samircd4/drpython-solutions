@@ -12,7 +12,7 @@ The marketing site is dark, animated (framer-motion) and uses glassmorphism. Eve
 
 | Route | Purpose | Main content | API |
 |---|---|---|---|
-| `/` | Landing page | Hero with "Start a Project" and "View Our Work" calls to action, expertise grid, featured services, featured portfolio, process stepper (Analysis → Complete), dashboard showcase, testimonials, stats, inline contact form | `GET /public/services/?featured=true`, `GET /public/portfolio/`, `GET /public/reviews/`, `POST /public/leads/` |
+| `/` | Landing page (shadcn, `components/home/`, light `.theme-light` palette with dark `.theme-ink` bands) | Hero with "Start a project" / "See our work", a real rating line (average and count from `/public/reviews/`, hidden when there are none) and a sample job log; "Who it's for" (3 audiences); a "Who you'll work with" team block that stays hidden until `lib/site-config.js` `team` is filled; numbered services list with starting prices, 3 recent projects, 4-step process, client-dashboard screenshot, real client reviews (section hidden when there are none), FAQ (same questions as the `faqSchema` JSON-LD), closing CTA with a one-field "What do you do by hand today?" form (react-hook-form + zod) that opens `/start-project?brief=…` with the description prefilled. No pointer-tracking effects | `GET /public/portfolio/`, `GET /public/reviews/?limit=9` |
 | `/services` | Service marketplace | Search, category filter, sort (newest, rating, price), service cards (cover, seller, rating, delivery, starting price, "New" badge). URL params: `?category=`, `?search=`, `?featured=true` | `GET /public/services/`, `GET /public/services/categories/` |
 | `/services/[id]` | Service detail and order | Cover header, favorite and share, sticky order bar, gallery with lightbox, markdown description, features, roadmap, Basic/Standard/Premium tiers, FAQ accordion, reviews (rating filter, load more), **Order modal**. The modal creates the project and invoice and redirects to Stripe | `GET /public/services/{id-or-slug}/`, `POST /public/services/{id}/favorite/`, `POST /payments/create-session/` |
 | `/portfolio` | Case studies | Category tabs (Web Scraping, E-Commerce, API & Automation), cards with tech pills and impact metric | `GET /public/portfolio/` |
@@ -87,5 +87,5 @@ Unread counters in the admin sidebar come from `hooks/useAdminCommsUnread.js`, `
 | Notifications dropdown | `components/NotificationDropdown.jsx` |
 | Share modal | `components/ShareModal.jsx` for services, posts and portfolio |
 | SEO | `components/JsonLd.jsx` structured data, slugs, server-rendered public pages |
-| Custom cursor and scroll reveal | `components/Cursor.jsx`, `components/ScrollReveal.jsx` |
+| Scroll reveal | `components/ScrollReveal.jsx` (legacy pages), `components/site/Reveal.jsx` (home; instant under reduced motion). The custom cursor was removed: no mouse-following effects on the public site |
 | Swagger and ReDoc | `/docs/` and `/redoc/` on the API host |

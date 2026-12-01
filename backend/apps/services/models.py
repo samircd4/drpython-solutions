@@ -54,7 +54,7 @@ class Service(models.Model):
         related_name="services"
     )
     category_name = models.CharField(max_length=100, default="Development")
-    seller_name = models.CharField(max_length=100, default="Dr. Python")
+    seller_name = models.CharField(max_length=100, default="Dr Python")
     seller_user = models.ForeignKey(
         "users.CustomUser",
         on_delete=models.SET_NULL,

@@ -86,10 +86,10 @@ function RegisterForm() {
                 company_name: companyName,
                 country: country
             });
-            
+
             setSuccess(true);
             setLoading(false);
-            
+
             // Wait 2 seconds for a beautiful success checkmark animation, then redirect
             setTimeout(() => {
                 router.push('/dashboard');
@@ -132,7 +132,7 @@ function RegisterForm() {
                 >
                     <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white/5 border border-border-light mb-4 relative">
                         <div className="absolute inset-0 rounded-2xl bg-brand-teal/10 blur-xl" />
-                        <Image priority src="/images/logo/logo.png" alt="Dr. Python" fill sizes="64px" className="object-contain p-2" />
+                        <Image priority src="/images/logo/logo.png" alt="Dr Python" fill sizes="64px" className="object-contain p-2" />
                     </div>
                     <div className="flex items-center justify-center gap-2 mb-2">
                         <Shield size={14} className="text-brand-teal" />
@@ -187,7 +187,7 @@ function RegisterForm() {
                                         <h3 className="text-[11px] font-black uppercase tracking-[0.25em] text-brand-teal border-b border-white/5 pb-2">
                                             Account Identity
                                         </h3>
-                                        
+
                                         {/* Username */}
                                         <div className="space-y-1.5">
                                             <label className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted flex items-center gap-1.5 ml-1">
@@ -251,7 +251,7 @@ function RegisterForm() {
                                         <h3 className="text-[11px] font-black uppercase tracking-[0.25em] text-brand-teal border-b border-white/5 pb-2">
                                             Client Intelligence
                                         </h3>
-                                        
+
                                         {/* First / Last Name Grid */}
                                         <div className="grid grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
@@ -386,7 +386,7 @@ function RegisterForm() {
                                     </Link>
                                 </p>
                                 <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.2em]">
-                                    Dr. Python Solutions &mdash; Secure Portal
+                                    Dr Python Solutions &mdash; Secure Portal
                                 </p>
                             </div>
                         </motion.div>
