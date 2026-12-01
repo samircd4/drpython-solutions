@@ -102,9 +102,9 @@ class BlogPostSerializer(serializers.ModelSerializer):
     def get_author_avatar_url(self, obj):
         if obj.author and obj.author.avatar:
             return obj.author.avatar.url
-        name = obj.author.get_full_name() if obj.author else "Dr. Python"
+        name = obj.author.get_full_name() if obj.author else "Dr Python"
         if not name:
-            name = obj.author.username if obj.author else "Dr. Python"
+            name = obj.author.username if obj.author else "Dr Python"
         return f"https://ui-avatars.com/api/?name={name}&background=0d9488&color=fff&bold=true"
 
     def get_read_time_minutes(self, obj):

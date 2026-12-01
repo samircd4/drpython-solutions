@@ -1,23 +1,24 @@
 # API Reference
 
-| | |
-|---|---|
-| Base URL (local) | `http://localhost:8000` |
-| Base URL (production) | `https://api.drpythonsolutions.com` |
-| Prefix | **None.** Resources sit at the root (`/auth/…`, `/public/…`). The old README's `/api/…` paths are wrong |
-| Format | JSON. Uploads are `multipart/form-data` |
-| Interactive docs | Swagger `/docs/`, ReDoc `/redoc/`, OpenAPI schema `/api/schema/` |
+|                       |                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| Base URL (local)      | `http://localhost:8000`                                                                                 |
+| Base URL (production) | `https://api.drpythonsolutions.com`                                                                     |
+| Prefix                | **None.** Resources sit at the root (`/auth/…`, `/public/…`). The old README's `/api/…` paths are wrong |
+| Format                | JSON. Uploads are `multipart/form-data`                                                                 |
+| Interactive docs      | Swagger `/docs/`, ReDoc `/redoc/`, OpenAPI schema `/api/schema/`                                        |
 
 The interactive docs come from the code and are the authority for request and response schemas. This page is the map, plus examples for the most-used calls.
 
 ## Authentication
 
 Send the access token in any one of these ways (checked in this order by `CookieJWTAuthentication`):
+
 1. `Authorization: Bearer <access>` (preferred)
 2. `admin_session` cookie
 3. `?token=<access>` query parameter (used for print pages opened in a new tab)
 
-The access token lasts 60 minutes and the refresh token 7 days. The default permission is **authenticated**. Endpoints marked *Public* opt out.
+The access token lasts 60 minutes and the refresh token 7 days. The default permission is **authenticated**. Endpoints marked _Public_ opt out.
 
 **Legend.** Auth: 🌐 public · 🔑 any logged-in user · 👤 client (own data) · 🧑‍💻 seller (own data) · 🛡️ staff
 
@@ -25,93 +26,143 @@ The access token lasts 60 minutes and the refresh token 7 days. The default perm
 
 ## 1. Auth & account — `apps/users`
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/auth/register/` | 🌐 | Create an account and get tokens |
-| POST | `/auth/token/` | 🌐 | Log in (`username`, `password`, optional `otp`) |
-| POST | `/auth/token/refresh/` | 🌐 | `{refresh}` → `{access}`. Fails for revoked sessions |
-| POST | `/auth/logout/` | 🔑 | Revoke the refresh token (`refresh` in the body or cookie) |
-| POST | `/auth/google/` | 🌐 | `{credential: <Google ID token>}` → tokens |
-| GET / PATCH | `/auth/me/` | 🔑 | Current user. PATCH updates the profile (multipart for `avatar`) |
-| GET | `/auth/check-username/?username=x` | 🌐 | `{available, message?}` |
-| POST | `/auth/change-password/` | 🔑 | Change password |
-| POST | `/auth/switch-role/` | 🔑 | `{active_role: "buyer" \| "seller"}` |
-| POST | `/auth/become-seller/` | 🔑 | Create a seller profile and grant the seller role |
-| POST | `/auth/become-buyer/` | 🔑 | Grant the buyer role |
-| POST | `/auth/otp/generate/` | 🔑 | Create a TOTP secret and return a QR code |
-| POST | `/auth/otp/verify/` | 🔑 | `{otp}`. Turns on 2FA |
-| POST | `/auth/otp/disable/` | 🔑 | Turn off 2FA |
-| GET | `/auth/sessions/` | 🔑 | List active sessions (refresh tokens) |
-| POST | `/auth/sessions/{id}/revoke/` | 🔑 | Revoke one session |
-| POST | `/auth/sessions/revoke-all/` | 🔑 | Revoke every session except the current one |
+| Method      | Path                               | Auth | Description                                                      |
+| ----------- | ---------------------------------- | ---- | ---------------------------------------------------------------- |
+| POST        | `/auth/register/`                  | 🌐   | Create an account and get tokens                                 |
+| POST        | `/auth/token/`                     | 🌐   | Log in (`username`, `password`, optional `otp`)                  |
+| POST        | `/auth/token/refresh/`             | 🌐   | `{refresh}` → `{access}`. Fails for revoked sessions             |
+| POST        | `/auth/logout/`                    | 🔑   | Revoke the refresh token (`refresh` in the body or cookie)       |
+| POST        | `/auth/google/`                    | 🌐   | `{credential: <Google ID token>}` → tokens                       |
+| GET / PATCH | `/auth/me/`                        | 🔑   | Current user. PATCH updates the profile (multipart for `avatar`) |
+| GET         | `/auth/check-username/?username=x` | 🌐   | `{available, message?}`                                          |
+| POST        | `/auth/change-password/`           | 🔑   | Change password                                                  |
+| POST        | `/auth/switch-role/`               | 🔑   | `{active_role: "buyer" \| "seller"}`                             |
+| POST        | `/auth/become-seller/`             | 🔑   | Create a seller profile and grant the seller role                |
+| POST        | `/auth/become-buyer/`              | 🔑   | Grant the buyer role                                             |
+| POST        | `/auth/otp/generate/`              | 🔑   | Create a TOTP secret and return a QR code                        |
+| POST        | `/auth/otp/verify/`                | 🔑   | `{otp}`. Turns on 2FA                                            |
+| POST        | `/auth/otp/disable/`               | 🔑   | Turn off 2FA                                                     |
+| GET         | `/auth/sessions/`                  | 🔑   | List active sessions (refresh tokens)                            |
+| POST        | `/auth/sessions/{id}/revoke/`      | 🔑   | Revoke one session                                               |
+| POST        | `/auth/sessions/revoke-all/`       | 🔑   | Revoke every session except the current one                      |
 
 ### Example — login
+
 ```http
 POST /auth/token/
 Content-Type: application/json
 
 { "username": "johnsmith", "password": "SecurePass123", "otp": "123456" }
 ```
+
 `200 OK`
+
 ```json
 {
   "access": "eyJ...",
   "refresh": "eyJ...",
   "user": {
-    "id": 42, "username": "johnsmith", "email": "john@example.com",
-    "first_name": "John", "last_name": "Smith", "is_staff": false,
+    "id": 42,
+    "username": "johnsmith",
+    "email": "john@example.com",
+    "first_name": "John",
+    "last_name": "Smith",
+    "is_staff": false,
     "avatar": "https://api.drpythonsolutions.com/media/avatars/john.jpg",
-    "otp_enabled": true, "user_role": "buyer", "active_role": "buyer",
+    "otp_enabled": true,
+    "user_role": "buyer",
+    "active_role": "buyer",
     "chat_thread_id": 7
   }
 }
 ```
+
 Errors: `401 {"detail": "2FA required", "requires_otp": true}` · `400 {"otp": ["Invalid OTP"]}` · `401 {"detail": "No active account found with the given credentials"}`
 
 ### Example — register
+
 ```json
 POST /auth/register/
 { "username": "johnsmith", "email": "john@example.com", "password": "SecurePass123",
   "first_name": "John", "last_name": "Smith" }
 ```
+
 `201 Created` returns `{access, refresh, user}`. `400` returns field errors, for example `{"email": ["user with this email address already exists."]}`.
 
 ---
 
 ## 2. Services — `apps/services`
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/public/services/` | 🌐 | List. Query: `category`, `search`, `featured=true`, ordering |
-| GET | `/public/services/categories/` (alias `/public/categories/`) | 🌐 | Categories. Query: `type` |
-| GET | `/public/services/{id-or-slug}/` | 🌐 | Detail (tiers, FAQs, roadmap, reviews) |
-| POST | `/public/services/{id-or-slug}/order/` | 🌐 | Order intent for a service |
-| POST | `/public/services/{id-or-slug}/favorite/` | 🔑 | Toggle favorite |
-| GET | `/public/reviews/` | 🌐 | Service reviews (testimonials) |
-| GET | `/client/services/favorites/` | 🔑 | My favorite services |
-| GET POST | `/admin/services/` | 🛡️ | ViewSet: list and create |
-| GET PUT PATCH DELETE | `/admin/services/{id}/` | 🛡️ | ViewSet: detail |
-| POST | `/admin/services/upload-image/` | 🛡️ | Upload an image and get its URL |
+| Method               | Path                                                         | Auth | Description                                                  |
+| -------------------- | ------------------------------------------------------------ | ---- | ------------------------------------------------------------ |
+| GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, ordering |
+| GET                  | `/public/services/categories/` (alias `/public/categories/`) | 🌐   | Categories. Query: `type`                                    |
+| GET                  | `/public/services/{id-or-slug}/`                             | 🌐   | Detail (tiers, FAQs, roadmap, reviews)                       |
+| POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent for a service                                   |
+| POST                 | `/public/services/{id-or-slug}/favorite/`                    | 🔑   | Toggle favorite                                              |
+| GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials)                               |
+| GET                  | `/client/services/favorites/`                                | 🔑   | My favorite services                                         |
+| GET POST             | `/admin/services/`                                           | 🛡️   | ViewSet: list and create                                     |
+| GET PUT PATCH DELETE | `/admin/services/{id}/`                                      | 🛡️   | ViewSet: detail                                              |
+| POST                 | `/admin/services/upload-image/`                              | 🛡️   | Upload an image and get its URL                              |
 
 ### Example — service list item
+
 ```json
 {
-  "id": "SVC-001", "title": "Industrial Web Scraping", "slug": "industrial-web-scraping",
+  "id": "SVC-001",
+  "title": "Industrial Web Scraping",
+  "slug": "industrial-web-scraping",
   "category": "Development",
-  "seller": { "name": "Dr. Python", "avatar": null, "level": "Top Rated Seller", "rating": 4.9, "reviews": 28 },
-  "rating": 4.9, "reviews_count": 28, "price": 299,
-  "image": "https://api.drpythonsolutions.com/media/services/scraping.jpg",
-  "gallery": ["https://…/img1.jpg"], "badges": ["Premium"], "isNew": false,
-  "delivery": "Up to 5 days", "views": 1420,
-  "features": ["Proxy rotation", "Full source code"],
-  "roadmap": [{ "step": 1, "title": "Discovery", "desc": "We analyze the target site…" }],
-  "faqs": [{ "q": "Can you scrape JavaScript sites?", "a": "Yes, with Playwright." }],
-  "tiers": {
-    "basic":    { "name": "Basic",    "price": 299,  "delivery": 3,  "revisions": 1, "features": ["Single target site"] },
-    "standard": { "name": "Standard", "price": 699,  "delivery": 5,  "revisions": 2, "features": ["Up to 5 sites"] },
-    "premium":  { "name": "Premium",  "price": 1499, "delivery": 10, "revisions": 5, "features": ["Unlimited sites"] }
+  "seller": {
+    "name": "Dr Python",
+    "avatar": null,
+    "level": "Top Rated Seller",
+    "rating": 4.9,
+    "reviews": 28
   },
-  "is_featured": true, "is_published": true, "created_at": "2026-05-01T09:00:00Z"
+  "rating": 4.9,
+  "reviews_count": 28,
+  "price": 299,
+  "image": "https://api.drpythonsolutions.com/media/services/scraping.jpg",
+  "gallery": ["https://…/img1.jpg"],
+  "badges": ["Premium"],
+  "isNew": false,
+  "delivery": "Up to 5 days",
+  "views": 1420,
+  "features": ["Proxy rotation", "Full source code"],
+  "roadmap": [
+    { "step": 1, "title": "Discovery", "desc": "We analyze the target site…" }
+  ],
+  "faqs": [
+    { "q": "Can you scrape JavaScript sites?", "a": "Yes, with Playwright." }
+  ],
+  "tiers": {
+    "basic": {
+      "name": "Basic",
+      "price": 299,
+      "delivery": 3,
+      "revisions": 1,
+      "features": ["Single target site"]
+    },
+    "standard": {
+      "name": "Standard",
+      "price": 699,
+      "delivery": 5,
+      "revisions": 2,
+      "features": ["Up to 5 sites"]
+    },
+    "premium": {
+      "name": "Premium",
+      "price": 1499,
+      "delivery": 10,
+      "revisions": 5,
+      "features": ["Unlimited sites"]
+    }
+  },
+  "is_featured": true,
+  "is_published": true,
+  "created_at": "2026-05-01T09:00:00Z"
 }
 ```
 
@@ -119,42 +170,60 @@ POST /auth/register/
 
 ## 3. Projects — `apps/projects`
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/client/projects/` | 👤 | My projects |
-| GET | `/client/projects/{id}/` | 👤 | Detail: milestones, files, activities, client, tags |
-| POST | `/client/projects/{id}/review/` | 👤 | Review a completed project |
-| GET | `/client/projects/{id}/files/{pk}/` | 👤 | File detail and download |
-| GET | `/admin/stats/` | 🛡️ | KPIs, revenue, status, acquisition, map data |
-| GET | `/admin/activity/` | 🛡️ | Activity feed |
-| GET POST | `/admin/projects/` | 🛡️ | List and create projects |
-| GET PATCH PUT DELETE | `/admin/projects/{id}/` | 🛡️ | Project detail |
-| POST | `/admin/projects/{id}/milestones/` | 🛡️ | Add a milestone |
-| PATCH DELETE | `/admin/projects/{id}/milestones/{pk}/` | 🛡️ | Update (done, label, order) or delete |
-| POST | `/admin/projects/{id}/files/` | 🛡️ | Upload a file (multipart `file`, `name`) |
-| DELETE | `/admin/projects/{id}/files/{pk}/` | 🛡️ | Delete a file |
-| POST | `/admin/projects/{id}/notes/` | 🛡️ | Add an internal note to the activity log |
-| DELETE | `/admin/projects/{id}/notes/{pk}/` | 🛡️ | Delete a note |
-| GET | `/admin/reviews/` | 🛡️ | Project reviews |
-| GET PATCH DELETE | `/admin/reviews/{review_id}/` | 🛡️ | Moderate a review |
+| Method               | Path                                    | Auth | Description                                         |
+| -------------------- | --------------------------------------- | ---- | --------------------------------------------------- |
+| GET                  | `/client/projects/`                     | 👤   | My projects                                         |
+| GET                  | `/client/projects/{id}/`                | 👤   | Detail: milestones, files, activities, client, tags |
+| POST                 | `/client/projects/{id}/review/`         | 👤   | Review a completed project                          |
+| GET                  | `/client/projects/{id}/files/{pk}/`     | 👤   | File detail and download                            |
+| GET                  | `/admin/stats/`                         | 🛡️   | KPIs, revenue, status, acquisition, map data        |
+| GET                  | `/admin/activity/`                      | 🛡️   | Activity feed                                       |
+| GET POST             | `/admin/projects/`                      | 🛡️   | List and create projects                            |
+| GET PATCH PUT DELETE | `/admin/projects/{id}/`                 | 🛡️   | Project detail                                      |
+| POST                 | `/admin/projects/{id}/milestones/`      | 🛡️   | Add a milestone                                     |
+| PATCH DELETE         | `/admin/projects/{id}/milestones/{pk}/` | 🛡️   | Update (done, label, order) or delete               |
+| POST                 | `/admin/projects/{id}/files/`           | 🛡️   | Upload a file (multipart `file`, `name`)            |
+| DELETE               | `/admin/projects/{id}/files/{pk}/`      | 🛡️   | Delete a file                                       |
+| POST                 | `/admin/projects/{id}/notes/`           | 🛡️   | Add an internal note to the activity log            |
+| DELETE               | `/admin/projects/{id}/notes/{pk}/`      | 🛡️   | Delete a note                                       |
+| GET                  | `/admin/reviews/`                       | 🛡️   | Project reviews                                     |
+| GET PATCH DELETE     | `/admin/reviews/{review_id}/`           | 🛡️   | Moderate a review                                   |
 
 ### Example — review
+
 ```json
 POST /client/projects/PRJ-001/review/
 { "rating_communication": 5, "rating_quality": 5, "rating_timeliness": 4,
   "comment": "Excellent work, delivered on time!", "accept_portfolio_image": true }
 ```
+
 `201 Created` returns the review object.
 
 ### Example — `/admin/stats/`
+
 ```json
 {
-  "active_projects": 12, "total_clients": 47, "total_leads": 89, "new_leads": 5, "mrr": 14200.0,
-  "revenue_overview":   [{ "name": "Aug", "revenue": 14200.0 }],
-  "project_status":     [{ "name": "Completed", "count": 34 }, { "name": "In Progress", "count": 12 }],
+  "active_projects": 12,
+  "total_clients": 47,
+  "total_leads": 89,
+  "new_leads": 5,
+  "mrr": 14200.0,
+  "revenue_overview": [{ "name": "Aug", "revenue": 14200.0 }],
+  "project_status": [
+    { "name": "Completed", "count": 34 },
+    { "name": "In Progress", "count": 12 }
+  ],
   "client_acquisition": [{ "name": "Aug", "clients": 8 }],
-  "map_data": [{ "id": "CLT-001", "name": "John Smith", "country": "United States",
-                 "coordinates": [-100.0, 40.0], "projectsCount": 3, "investedAmount": 7500.0 }]
+  "map_data": [
+    {
+      "id": "CLT-001",
+      "name": "John Smith",
+      "country": "United States",
+      "coordinates": [-100.0, 40.0],
+      "projectsCount": 3,
+      "investedAmount": 7500.0
+    }
+  ]
 }
 ```
 
@@ -165,62 +234,80 @@ POST /client/projects/PRJ-001/review/
 Money fields end in `_cents` and are integers.
 
 ### Client
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/client/projects/{id}/invoices/` | 👤 | Invoices for a project (drafts hidden) |
-| GET | `/client/projects/{id}/invoices/{pk}/` | 👤 | Invoice with line items |
-| GET | `/client/projects/{id}/invoices/{pk}/print/` | 👤 | Printable HTML (supports `?token=`) |
-| POST | `/client/projects/{id}/invoices/{pk}/checkout/` | 👤 | Create a Stripe Checkout session and get `{url}` |
-| POST | `/client/projects/{id}/invoices/{pk}/sync-stripe/` | 👤 | Pull the session status from Stripe (backup for the webhook) |
-| GET | `/client/projects/{id}/proposals/` | 👤 | Proposals |
-| GET | `/client/projects/{id}/proposals/{pk}/` | 👤 | Proposal detail |
-| POST | `/client/projects/{id}/proposals/{pk}/respond/` | 👤 | `{action: "accept" \| "reject"}` |
+
+| Method | Path                                               | Auth | Description                                                  |
+| ------ | -------------------------------------------------- | ---- | ------------------------------------------------------------ |
+| GET    | `/client/projects/{id}/invoices/`                  | 👤   | Invoices for a project (drafts hidden)                       |
+| GET    | `/client/projects/{id}/invoices/{pk}/`             | 👤   | Invoice with line items                                      |
+| GET    | `/client/projects/{id}/invoices/{pk}/print/`       | 👤   | Printable HTML (supports `?token=`)                          |
+| POST   | `/client/projects/{id}/invoices/{pk}/checkout/`    | 👤   | Create a Stripe Checkout session and get `{url}`             |
+| POST   | `/client/projects/{id}/invoices/{pk}/sync-stripe/` | 👤   | Pull the session status from Stripe (backup for the webhook) |
+| GET    | `/client/projects/{id}/proposals/`                 | 👤   | Proposals                                                    |
+| GET    | `/client/projects/{id}/proposals/{pk}/`            | 👤   | Proposal detail                                              |
+| POST   | `/client/projects/{id}/proposals/{pk}/respond/`    | 👤   | `{action: "accept" \| "reject"}`                             |
 
 ### Public and webhooks
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/payments/create-session/` | 🌐 | Marketplace order: `{name, email, requirements, deadline (YYYY-MM-DD), service_title, tier_title, price}` creates the project and invoice and returns the Stripe URL |
-| POST | `/billing/stripe/webhook/` | Stripe signature | `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` |
+
+| Method | Path                        | Auth             | Description                                                                                                                                                          |
+| ------ | --------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/payments/create-session/` | 🌐               | Marketplace order: `{name, email, requirements, deadline (YYYY-MM-DD), service_title, tier_title, price}` creates the project and invoice and returns the Stripe URL |
+| POST   | `/billing/stripe/webhook/`  | Stripe signature | `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`                                                 |
 
 ### Admin (per project)
-| Method | Path | Description |
-|---|---|---|
-| GET POST | `/admin/projects/{id}/proposals/` | List and create proposals |
-| GET PATCH DELETE | `/admin/proposals/{pk}/` | Proposal detail |
-| POST | `/admin/proposals/{pk}/send/` | Mark sent |
-| GET POST | `/admin/projects/{id}/invoices/` | List and create invoices |
-| GET PATCH DELETE | `/admin/projects/{id}/invoices/{pk}/` | Invoice detail |
-| POST | `/admin/projects/{id}/invoices/{pk}/send/` | Mark sent |
-| POST | `/admin/projects/{id}/invoices/{pk}/mark-paid/` | Mark paid by hand |
-| POST | `/admin/projects/{id}/invoices/{pk}/mark-unpaid/` | Undo paid |
-| GET | `/admin/projects/{id}/invoices/{pk}/print/` | Print view |
-| GET POST | `/admin/projects/{id}/invoices/{invoice_id}/items/` | Line items |
-| PATCH DELETE | `/admin/projects/{id}/invoices/{invoice_id}/items/{pk}/` | Line item |
+
+| Method           | Path                                                     | Description               |
+| ---------------- | -------------------------------------------------------- | ------------------------- |
+| GET POST         | `/admin/projects/{id}/proposals/`                        | List and create proposals |
+| GET PATCH DELETE | `/admin/proposals/{pk}/`                                 | Proposal detail           |
+| POST             | `/admin/proposals/{pk}/send/`                            | Mark sent                 |
+| GET POST         | `/admin/projects/{id}/invoices/`                         | List and create invoices  |
+| GET PATCH DELETE | `/admin/projects/{id}/invoices/{pk}/`                    | Invoice detail            |
+| POST             | `/admin/projects/{id}/invoices/{pk}/send/`               | Mark sent                 |
+| POST             | `/admin/projects/{id}/invoices/{pk}/mark-paid/`          | Mark paid by hand         |
+| POST             | `/admin/projects/{id}/invoices/{pk}/mark-unpaid/`        | Undo paid                 |
+| GET              | `/admin/projects/{id}/invoices/{pk}/print/`              | Print view                |
+| GET POST         | `/admin/projects/{id}/invoices/{invoice_id}/items/`      | Line items                |
+| PATCH DELETE     | `/admin/projects/{id}/invoices/{invoice_id}/items/{pk}/` | Line item                 |
 
 ### Admin (global)
-| Method | Path | Description |
-|---|---|---|
-| GET | `/admin/invoices/` | All invoices (filter by status) |
-| GET PATCH DELETE | `/admin/invoices/{pk}/` | Detail |
-| POST | `/admin/invoices/{pk}/mark-paid/` | Mark paid |
-| POST | `/admin/invoices/{pk}/mark-unpaid/` | Undo paid |
-| POST | `/admin/invoices/{pk}/send/` | Mark sent |
-| GET POST | `/admin/invoices/{invoice_id}/items/` | Line items |
-| PATCH DELETE | `/admin/invoices/{invoice_id}/items/{pk}/` | Line item |
-| GET | `/admin/proposals/` | All proposals |
-| GET | `/admin/payments/` | All payments |
-| GET | `/admin/billing/stats/` | Revenue, MRR, pending |
+
+| Method           | Path                                       | Description                     |
+| ---------------- | ------------------------------------------ | ------------------------------- |
+| GET              | `/admin/invoices/`                         | All invoices (filter by status) |
+| GET PATCH DELETE | `/admin/invoices/{pk}/`                    | Detail                          |
+| POST             | `/admin/invoices/{pk}/mark-paid/`          | Mark paid                       |
+| POST             | `/admin/invoices/{pk}/mark-unpaid/`        | Undo paid                       |
+| POST             | `/admin/invoices/{pk}/send/`               | Mark sent                       |
+| GET POST         | `/admin/invoices/{invoice_id}/items/`      | Line items                      |
+| PATCH DELETE     | `/admin/invoices/{invoice_id}/items/{pk}/` | Line item                       |
+| GET              | `/admin/proposals/`                        | All proposals                   |
+| GET              | `/admin/payments/`                         | All payments                    |
+| GET              | `/admin/billing/stats/`                    | Revenue, MRR, pending           |
 
 All admin billing endpoints are 🛡️.
 
 ### Example — invoice
+
 ```json
 {
-  "id": 12, "number": "INV-0012", "status": "sent", "currency": "usd",
-  "amount_total_cents": 125000, "due_date": "2026-12-15",
-  "issued_at": "2026-11-30T10:00:00Z", "paid_at": null, "notes": "",
-  "items": [{ "id": 1, "description": "Scraper development", "quantity": 1,
-              "unit_amount_cents": 125000, "amount_cents": 125000 }]
+  "id": 12,
+  "number": "INV-0012",
+  "status": "sent",
+  "currency": "usd",
+  "amount_total_cents": 125000,
+  "due_date": "2026-12-15",
+  "issued_at": "2026-11-30T10:00:00Z",
+  "paid_at": null,
+  "notes": "",
+  "items": [
+    {
+      "id": 1,
+      "description": "Scraper development",
+      "quantity": 1,
+      "unit_amount_cents": 125000,
+      "amount_cents": 125000
+    }
+  ]
 }
 ```
 
@@ -228,98 +315,99 @@ All admin billing endpoints are 🛡️.
 
 ## 5. Seller — `apps/users/seller_views.py` (🧑‍💻)
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/seller/stats/` | Earnings and project counts |
-| GET | `/seller/projects/` | Projects assigned to me |
-| GET PATCH | `/seller/projects/{id}/` | Project detail |
-| POST · PATCH DELETE | `/seller/projects/{id}/milestones/` · `/{pk}/` | Milestones |
-| POST · DELETE | `/seller/projects/{id}/files/` · `/{pk}/` | Files |
-| POST · GET PATCH DELETE | `/seller/projects/{id}/proposals/` · `/{pk}/` | Proposals |
-| POST | `/seller/projects/{id}/proposals/{pk}/send/` | Send a proposal |
-| POST · GET PATCH DELETE | `/seller/projects/{id}/invoices/` · `/{pk}/` | Invoices |
-| POST | `/seller/projects/{id}/invoices/{pk}/send/` | Send an invoice |
-| GET POST · PATCH DELETE | `/seller/projects/{project_id}/invoices/{invoice_id}/items/` · `/{pk}/` | Line items |
-| GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/` | My services |
-| GET POST · GET PATCH DELETE | `/seller/portfolio/` · `/{id}/` | My portfolio |
-| GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/` | My blog posts |
+| Method                      | Path                                                                    | Description                 |
+| --------------------------- | ----------------------------------------------------------------------- | --------------------------- |
+| GET                         | `/seller/stats/`                                                        | Earnings and project counts |
+| GET                         | `/seller/projects/`                                                     | Projects assigned to me     |
+| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail              |
+| POST · PATCH DELETE         | `/seller/projects/{id}/milestones/` · `/{pk}/`                          | Milestones                  |
+| POST · DELETE               | `/seller/projects/{id}/files/` · `/{pk}/`                               | Files                       |
+| POST · GET PATCH DELETE     | `/seller/projects/{id}/proposals/` · `/{pk}/`                           | Proposals                   |
+| POST                        | `/seller/projects/{id}/proposals/{pk}/send/`                            | Send a proposal             |
+| POST · GET PATCH DELETE     | `/seller/projects/{id}/invoices/` · `/{pk}/`                            | Invoices                    |
+| POST                        | `/seller/projects/{id}/invoices/{pk}/send/`                             | Send an invoice             |
+| GET POST · PATCH DELETE     | `/seller/projects/{project_id}/invoices/{invoice_id}/items/` · `/{pk}/` | Line items                  |
+| GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/`                                          | My services                 |
+| GET POST · GET PATCH DELETE | `/seller/portfolio/` · `/{id}/`                                         | My portfolio                |
+| GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/`                                              | My blog posts               |
 
 ---
 
 ## 6. Clients and sellers (admin) — 🛡️
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/admin/clients/` | Client list (search, status) |
-| GET PATCH DELETE | `/admin/clients/{id}/` | Client profile (CLT-NNN) |
-| GET | `/admin/sellers/` | Seller list |
+| Method           | Path                   | Description                  |
+| ---------------- | ---------------------- | ---------------------------- |
+| GET              | `/admin/clients/`      | Client list (search, status) |
+| GET PATCH DELETE | `/admin/clients/{id}/` | Client profile (CLT-NNN)     |
+| GET              | `/admin/sellers/`      | Seller list                  |
 
 ---
 
 ## 7. CMS — `apps/cms`
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/public/portfolio/` | 🌐 | Published portfolio |
-| GET | `/public/portfolio/{id-or-slug}/` | 🌐 | Case study |
-| GET | `/public/blog/` | 🌐 | Published posts |
-| GET | `/public/blog/{id-or-slug}/` | 🌐 | Post (increments views) |
-| POST | `/public/blog/{id-or-slug}/like/` | 🌐 | Like |
-| GET POST | `/public/blog/{id-or-slug}/comments/` | 🌐 | Comments. POST `{author_name, author_email?, content, parent?}` |
-| GET POST · GET PATCH DELETE | `/admin/cms/tags/` · `/{pk}/` | 🛡️ | Tech tags |
-| GET POST · GET PATCH DELETE | `/admin/cms/portfolio/` · `/{id}/` | 🛡️ | Portfolio |
-| GET POST · GET PATCH DELETE | `/admin/cms/blog/` · `/{id}/` | 🛡️ | Blog |
-| POST | `/admin/cms/upload-image/` | 🛡️ | Image upload |
+| Method                      | Path                                  | Auth | Description                                                     |
+| --------------------------- | ------------------------------------- | ---- | --------------------------------------------------------------- |
+| GET                         | `/public/portfolio/`                  | 🌐   | Published portfolio                                             |
+| GET                         | `/public/portfolio/{id-or-slug}/`     | 🌐   | Case study                                                      |
+| GET                         | `/public/blog/`                       | 🌐   | Published posts                                                 |
+| GET                         | `/public/blog/{id-or-slug}/`          | 🌐   | Post (increments views)                                         |
+| POST                        | `/public/blog/{id-or-slug}/like/`     | 🌐   | Like                                                            |
+| GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}` |
+| GET POST · GET PATCH DELETE | `/admin/cms/tags/` · `/{pk}/`         | 🛡️   | Tech tags                                                       |
+| GET POST · GET PATCH DELETE | `/admin/cms/portfolio/` · `/{id}/`    | 🛡️   | Portfolio                                                       |
+| GET POST · GET PATCH DELETE | `/admin/cms/blog/` · `/{id}/`         | 🛡️   | Blog                                                            |
+| POST                        | `/admin/cms/upload-image/`            | 🛡️   | Image upload                                                    |
 
 ---
 
 ## 8. Leads — `apps/leads`
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/public/leads/` | 🌐 | `{client_name, client_email, title, description, estimated_budget}` |
-| GET | `/admin/leads/` | 🛡️ | List (filter by status) |
-| GET PATCH DELETE | `/admin/leads/{id}/` | 🛡️ | Detail and status update |
-| POST | `/admin/leads/{id}/convert/` | 🛡️ | Convert into a client and project |
+| Method           | Path                         | Auth | Description                                                         |
+| ---------------- | ---------------------------- | ---- | ------------------------------------------------------------------- |
+| POST             | `/public/leads/`             | 🌐   | `{client_name, client_email, title, description, estimated_budget}` |
+| GET              | `/admin/leads/`              | 🛡️   | List (filter by status)                                             |
+| GET PATCH DELETE | `/admin/leads/{id}/`         | 🛡️   | Detail and status update                                            |
+| POST             | `/admin/leads/{id}/convert/` | 🛡️   | Convert into a client and project                                   |
 
 ---
 
 ## 9. Chat — `apps/chat`
 
 ### REST
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/client/communications/messages/` | 👤 | My thread history |
-| POST | `/client/communications/send_message/` | 👤 | Send (text and/or `attachment`) |
-| GET | `/admin/communications/` | 🛡️ | All client threads (unread count, last message, online) |
-| GET | `/admin/communications/{id}/` | 🛡️ | Thread |
-| GET | `/admin/communications/{id}/messages/` | 🛡️ | History |
-| POST | `/admin/communications/{id}/send_message/` | 🛡️ | Admin reply |
-| DELETE | `/admin/communications/{id}/clear_messages/` | 🛡️ | Clear history |
-| DELETE | `/admin/communications/{id}/delete_thread/` | 🛡️ | Delete thread |
-| GET | `/admin/guest-communications/` | 🛡️ | Guest sessions |
-| GET | `/admin/guest-communications/{id}/` | 🛡️ | Session with messages |
-| POST | `/admin/guest-communications/{id}/reply/` | 🛡️ | Reply to a guest |
-| POST | `/admin/guest-communications/{id}/mark_read/` | 🛡️ | Mark read |
+
+| Method | Path                                          | Auth | Description                                             |
+| ------ | --------------------------------------------- | ---- | ------------------------------------------------------- |
+| GET    | `/client/communications/messages/`            | 👤   | My thread history                                       |
+| POST   | `/client/communications/send_message/`        | 👤   | Send (text and/or `attachment`)                         |
+| GET    | `/admin/communications/`                      | 🛡️   | All client threads (unread count, last message, online) |
+| GET    | `/admin/communications/{id}/`                 | 🛡️   | Thread                                                  |
+| GET    | `/admin/communications/{id}/messages/`        | 🛡️   | History                                                 |
+| POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply                                             |
+| DELETE | `/admin/communications/{id}/clear_messages/`  | 🛡️   | Clear history                                           |
+| DELETE | `/admin/communications/{id}/delete_thread/`   | 🛡️   | Delete thread                                           |
+| GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions                                          |
+| GET    | `/admin/guest-communications/{id}/`           | 🛡️   | Session with messages                                   |
+| POST   | `/admin/guest-communications/{id}/reply/`     | 🛡️   | Reply to a guest                                        |
+| POST   | `/admin/guest-communications/{id}/mark_read/` | 🛡️   | Mark read                                               |
 
 ### WebSocket
 
-| URL | Auth | Purpose |
-|---|---|---|
-| `ws(s)://{api}/ws/chat/{thread_id}/?token=<access>` | JWT (client owner or staff) | Client ↔ admin thread |
-| `ws(s)://{api}/ws/guest/?session_id=<uuid>` | None (UUID) | Visitor chat widget. Rejected with code `4001` if `session_id` is missing |
-| `ws(s)://{api}/ws/guest-watch/?token=<access>` | JWT, staff | Admin live feed of all guest sessions |
+| URL                                                 | Auth                        | Purpose                                                                   |
+| --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------- |
+| `ws(s)://{api}/ws/chat/{thread_id}/?token=<access>` | JWT (client owner or staff) | Client ↔ admin thread                                                     |
+| `ws(s)://{api}/ws/guest/?session_id=<uuid>`         | None (UUID)                 | Visitor chat widget. Rejected with code `4001` if `session_id` is missing |
+| `ws(s)://{api}/ws/guest-watch/?token=<access>`      | JWT, staff                  | Admin live feed of all guest sessions                                     |
 
 **Client → server messages**
 
-| Payload | Socket | Effect |
-|---|---|---|
-| `{"message": "Hello"}` | chat, guest | Saves and broadcasts a message |
-| `{"type": "typing", "is_typing": true}` | chat, guest | Typing indicator |
-| `{"type": "read_receipt"}` | chat, guest | Marks messages read |
-| `{"type": "presence", …}` | chat | Presence update |
-| `{"type": "identify", "name": "…", "email": "…", "page": "/services"}` | guest | Attaches visitor details to the session |
-| `{"type": "typing" \| "read_receipt", "session_id": "…"}` | guest-watch | Admin typing or read in a guest session |
+| Payload                                                                | Socket      | Effect                                  |
+| ---------------------------------------------------------------------- | ----------- | --------------------------------------- |
+| `{"message": "Hello"}`                                                 | chat, guest | Saves and broadcasts a message          |
+| `{"type": "typing", "is_typing": true}`                                | chat, guest | Typing indicator                        |
+| `{"type": "read_receipt"}`                                             | chat, guest | Marks messages read                     |
+| `{"type": "presence", …}`                                              | chat        | Presence update                         |
+| `{"type": "identify", "name": "…", "email": "…", "page": "/services"}` | guest       | Attaches visitor details to the session |
+| `{"type": "typing" \| "read_receipt", "session_id": "…"}`              | guest-watch | Admin typing or read in a guest session |
 
 **Server → client events**: `history` (guest connect), message objects, `{type: "presence", status: "online" | "offline"}`, `{type: "typing", …}`, `{type: "read_receipt", …}`. The guest-watch socket also receives `client_message`, `client_typing`, `client_presence` and `client_read_receipt`.
 
@@ -329,14 +417,14 @@ See [12-realtime-chat.md](12-realtime-chat.md).
 
 ## 10. Utility endpoints
 
-| Path | Description |
-|---|---|
-| `/` | Browsable API index grouped by app (needs an admin session login) |
-| `/api/schema/` | OpenAPI 3 schema |
-| `/docs/`, `/docs/login/` | Swagger UI and the helper login for it |
-| `/redoc/` | ReDoc |
-| `/django-admin/` | Django admin |
-| `/media/{path}` | Uploaded files |
+| Path                     | Description                                                       |
+| ------------------------ | ----------------------------------------------------------------- |
+| `/`                      | Browsable API index grouped by app (needs an admin session login) |
+| `/api/schema/`           | OpenAPI 3 schema                                                  |
+| `/docs/`, `/docs/login/` | Swagger UI and the helper login for it                            |
+| `/redoc/`                | ReDoc                                                             |
+| `/django-admin/`         | Django admin                                                      |
+| `/media/{path}`          | Uploaded files                                                    |
 
 ## Errors
 

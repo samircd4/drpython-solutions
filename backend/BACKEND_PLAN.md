@@ -1,12 +1,13 @@
 # Django REST Framework (DRF) Backend Plan
 
-This document details the architectural plan, database schema, API design, and security model for the **Dr. Python Solutions** backend system. The backend will expose a secure REST API for both the customer-facing site (`/dashboard`, `/portfolio`, `/blog`, `/start-project`) and the administrator command center (`/admin`).
+This document details the architectural plan, database schema, API design, and security model for the **Dr Python Solutions** backend system. The backend will expose a secure REST API for both the customer-facing site (`/dashboard`, `/portfolio`, `/blog`, `/start-project`) and the administrator command center (`/admin`).
 
 ---
 
 ## 1. System Architecture Overview
 
 The system uses a decoupled architecture:
+
 - **Frontend**: Next.js App Router (Client-side fetches using React Query + SSR rendering where applicable).
 - **Backend**: Django REST Framework (DRF) serving JSON payloads.
 - **Database**: PostgreSQL (Production) / SQLite (Local Development).
@@ -33,14 +34,14 @@ erDiagram
     PROJECT ||--|{ MILESTONE : "contains"
     PROJECT ||--o{ PROJECT_FILE : "attaches"
     PROJECT ||--o{ ACTIVITY_LOG : "records"
-    
+
     LEAD ||--o| PROJECT : "converts_to"
-    
+
     USER ||--o{ JOURNAL_POST : "authors"
     JOURNAL_POST }o--o{ TECH_TAG : "tagged_with"
     PORTFOLIO_ITEM }o--o{ TECH_TAG : "tagged_with"
     PROJECT }o--o{ TECH_TAG : "built_with"
-    
+
     USER {
         int id PK
         string username
@@ -50,7 +51,7 @@ erDiagram
         boolean is_staff
         boolean is_active
     }
-    
+
     CLIENT_PROFILE {
         int id PK
         int user_id FK
@@ -151,12 +152,14 @@ We will organize the code into four clean apps to maintain modularity:
 ## 4. API Endpoints Plan
 
 ### Authentication Endpoints (`/api/auth/`)
+
 - `POST /api/auth/token/` - Obtain JWT Token Pair (Access & Refresh tokens).
 - `POST /api/auth/token/refresh/` - Refresh Access Token.
 - `GET /api/auth/me/` - Retrieve authenticated user info and permissions.
 
 ### Admin-Only Endpoints (`/api/admin/`)
-*All require `is_staff=True` permission validation.*
+
+_All require `is_staff=True` permission validation._
 
 - **Dashboard Statistics**:
   - `GET /api/admin/stats/` - Aggregated stats (MRR, active projects, leads count, clients).
@@ -180,14 +183,16 @@ We will organize the code into four clean apps to maintain modularity:
   - `GET/PATCH /api/admin/clients/<id>/` - View client statistics and details.
 
 ### Client-Facing Endpoints (`/api/client/`)
-*Filtered by user relationship. Clients can only see their own projects.*
+
+_Filtered by user relationship. Clients can only see their own projects._
 
 - `GET /api/client/projects/` - List active projects for current user.
 - `GET /api/client/projects/<id>/` - Detailed project stage, milestones, and shared files.
 - `GET /api/client/projects/<id>/files/<file_id>/` - Download authorized deliverable link.
 
 ### Public Endpoints (`/api/public/`)
-*Open endpoints for general website traffic.*
+
+_Open endpoints for general website traffic._
 
 - `POST /api/public/leads/` - Submit a new "Mission Briefing" form.
 - `GET /api/public/portfolio/` - Retrieve published case studies.
