@@ -65,7 +65,7 @@ export default function GoogleSignInButton({ onCredential, loading = false, text
     if (!clientId) return null;
 
     return (
-        <div className="flex min-h-11 justify-center">
+        <div className="flex min-h-11 max-w-full justify-center overflow-hidden">
             {loading ? (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
