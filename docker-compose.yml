@@ -10,6 +10,26 @@ services:
     restart: always
 
   # ============================================================================
+  # PostgreSQL 16 — main database (ADR-0009)
+  # ============================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: agency_db
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-drpython}
+      - POSTGRES_USER=${POSTGRES_USER:-drpython}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No published port: only the API reaches it, over the Compose network.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: always
+
+  # ============================================================================
   # Django REST Framework API Backend
   # ============================================================================
   drpython_backend:
@@ -24,9 +44,15 @@ services:
       - /app/.venv/
     env_file:
       - .env
+    environment:
+      # Built from POSTGRES_* so the password lives in one place (.env).
+      - DATABASE_URL=postgres://${POSTGRES_USER:-drpython}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-drpython}
     restart: always
     depends_on:
-      - redis
+      redis:
+        condition: service_started
+      db:
+        condition: service_healthy
     networks:
       default:
         # Hyphenated name for server-to-server calls: Django rejects host names with
@@ -58,3 +84,6 @@ services:
     restart: always
     depends_on:
       - drpython_backend
+
+volumes:
+  pgdata:

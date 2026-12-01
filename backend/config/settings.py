@@ -7,6 +7,8 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
+
 # ==============================================================================
 # 1. PATHS & ENVIRONMENT CONFIGURATION
 # ==============================================================================
@@ -172,11 +174,16 @@ WSGI_APPLICATION = "config.wsgi.application"
 # ==============================================================================
 # 4. DATABASE CONFIGURATION
 # ==============================================================================
+# PostgreSQL via DATABASE_URL (ADR-0009). docker-compose.yml builds it from POSTGRES_*.
+# Without it (e.g. `uv run manage.py …` on the host) Django falls back to backend/db.sqlite3.
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
+    "default": dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        # 0 = close after each request. The API runs under ASGI (uvicorn), where Django
+        # advises against persistent connections.
+        conn_max_age=int(os.getenv("DB_CONN_MAX_AGE", "0")),
+        conn_health_checks=True,
+    )
 }
 
 # ==============================================================================

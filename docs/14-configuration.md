@@ -10,6 +10,10 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `DJANGO_DEBUG` | No | `True` | `True` | `False` | Debug mode. Also picks CORS mode and the channel layer |
 | `BACKEND_BASE_URL` | No | prod API URL | `http://localhost:8000` | `https://api.drpythonsolutions.com` | Absolute media URLs |
 | `FRONTEND_BASE_URL` | Yes | `http://localhost:3000` | `http://localhost:3000` | `https://drpythonsolutions.com` | CORS allow-list, Stripe redirect URLs |
+| `POSTGRES_PASSWORD` | **Yes** (Compose) | — | any value | 32+ random chars | Password of the `db` container's user. Compose refuses to start without it. Only read when the `pgdata` volume is first created |
+| `POSTGRES_USER` / `POSTGRES_DB` | No | `drpython` / `drpython` | — | — | Database user and name for the `db` container |
+| `DATABASE_URL` | No | SQLite `backend/db.sqlite3` | set by Compose | set by Compose: `postgres://<user>:<password>@db:5432/<db>` | Django database. Don't put it in `.env`: the API container's `environment:` builds it from `POSTGRES_*` and overrides `.env` |
+| `DB_CONN_MAX_AGE` | No | `0` | `0` | `0` | Seconds to keep DB connections open. Keep 0 under ASGI |
 | `REDIS_URL` | When `DEBUG=False` | `redis://redis:6379/1` | — | `redis://redis:6379/1` | Channels layer |
 | `SECURE_SSL_REDIRECT` | No | `False` | `False` | `True`* | Redirect HTTP to HTTPS |
 | `SESSION_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure session cookie |
@@ -23,7 +27,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 
 \* Only if the proxy forwards `X-Forwarded-Proto` and Django is set to trust it. Otherwise HTTPS redirects loop.
 
-**Planned:** `DATABASE_URL` (PostgreSQL) to replace the hardcoded SQLite, and `ALLOWED_HOSTS` from env (it's currently `["*"]`).
+**Planned:** `ALLOWED_HOSTS` from env (it's currently `["*"]` with `DEBUG`).
 
 ## 2. Frontend (Next.js)
 
@@ -45,7 +49,7 @@ Changing a `NEXT_PUBLIC_*` value needs a rebuild: `docker compose up -d --build 
 | Setting | Value | Where |
 |---|---|---|
 | JWT access / refresh lifetime | 60 min / 7 days | `SIMPLE_JWT` |
-| Database | SQLite `backend/db.sqlite3` | `DATABASES` |
+| Database | `DATABASE_URL` (PostgreSQL in Docker), SQLite fallback | `DATABASES` |
 | Time zone | UTC | `TIME_ZONE` |
 | Media / static roots | `backend/media`, `backend/staticfiles` | settings |
 | Allowed image hosts | Unsplash, localhost:8000, api.drpythonsolutions.com | `frontend/next.config.mjs` |

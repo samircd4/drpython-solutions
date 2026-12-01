@@ -9,7 +9,7 @@ flowchart LR
     FE[Next.js frontend<br/>drpythonsolutions.com] -->|REST + JWT| API
     C -.->|WebSocket wss://| API
     V -.->|Guest WebSocket| API
-    API[Django ASGI API<br/>api.drpythonsolutions.com] --> DB[(SQLite → PostgreSQL)]
+    API[Django ASGI API<br/>api.drpythonsolutions.com] --> DB[(PostgreSQL 16)]
     API --> R[(Redis<br/>channel layer)]
     API --> M[/media files/]
     API <-->|Checkout + webhooks| S[Stripe]
@@ -27,9 +27,11 @@ flowchart TB
       FEc[agency_frontend<br/>node:20-alpine<br/>next standalone :3000]
       APIc[agency_api<br/>python:3.13-slim<br/>uvicorn config.asgi :8000]
       Rc[agency_redis<br/>redis:7-alpine :6379]
+      DBc[agency_db<br/>postgres:16-alpine<br/>no published port]
     end
     FEc --> APIc --> Rc
-    APIc --- vol[(./backend mounted at /app<br/>db.sqlite3, media/)]
+    APIc --> DBc --- pg[(named volume pgdata)]
+    APIc --- vol[(./backend mounted at /app<br/>media/)]
 ```
 
 | Container | Image / build | Port | Notes |
@@ -37,6 +39,7 @@ flowchart TB
 | `agency_frontend` | `frontend/Dockerfile` (multi-stage: deps → build → runner, `output: 'standalone'`) | 3000 | `NEXT_PUBLIC_*` passed as build args |
 | `agency_api` | `backend/Dockerfile` (uv sync, then `migrate` + `uvicorn --reload`) | 8000 | Source code mounted for hot reload. `/app/.venv` is an anonymous volume |
 | `agency_redis` | `redis:7-alpine` | 6379 | Used only when `DJANGO_DEBUG=False` |
+| `agency_db` | `postgres:16-alpine` | none (Compose network only) | Data in the named volume `pgdata`. Healthcheck `pg_isready`; the API waits for it. Compose builds the API's `DATABASE_URL` from `POSTGRES_*` |
 
 ## 3. Backend components
 
@@ -144,4 +147,4 @@ Invoice or marketplace order → Stripe Checkout session → redirect to Stripe 
 | Frontend | `npm run dev` :3000 | standalone build :3000 | https://drpythonsolutions.com |
 | API | `uv run manage.py runserver` :8000 | uvicorn :8000 | https://api.drpythonsolutions.com |
 | Channel layer | InMemory (`DEBUG=True`) | InMemory or Redis, depending on `DJANGO_DEBUG` | Redis |
-| Database | SQLite | SQLite (mounted) | SQLite today → PostgreSQL target |
+| Database | SQLite fallback (no `DATABASE_URL`) | PostgreSQL 16 (`agency_db`) | PostgreSQL 16 (`agency_db`) |

@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **PostgreSQL 16 is the database** ([ADR-0009](adr/0009-postgresql.md)). New `db` service in `docker-compose.yml` (`postgres:16-alpine`, named volume `pgdata`, no published port, `pg_isready` healthcheck; the API waits for it). `DATABASES` comes from `DATABASE_URL` via `dj-database-url`, which Compose builds from `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB`. Host runs without `DATABASE_URL` still fall back to `backend/db.sqlite3`. `DB_CONN_MAX_AGE` defaults to 0 (ASGI). Dependencies: `psycopg[binary]` 3, `dj-database-url`.
+- Local data moved with `dumpdata` / `loaddata` (212 objects, counts match for every model). Production needs the one-time cutover in [15-deployment.md §7](15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql).
+- Backups and restore now use `pg_dump` / `psql` ([17-operations.md](17-operations.md#4-backups--restore)). Releases use `docker compose up -d --build -V` so new Python packages replace the old `/app/.venv` volume.
+
+### Fixed
+- Turning on 2FA would have failed on PostgreSQL: `CustomUser.otp_secret` was 16 characters but pyotp makes 32-character secrets (SQLite never enforced the limit). Widened to 64 (`users.0004_widen_otp_secret`), with a regression test.
+
+### Security
+- The API image no longer bakes in user data: `backend/.dockerignore` now excludes `*.sqlite3`, `data.json`, `media/`, `staticfiles/` and `.env` (before, `COPY . .` put the SQLite database and uploads into the image). Compose mounts `./backend` at `/app`, so the running container is unchanged.
+- The `db` container publishes no port; only the API reaches it over the Compose network.
+- `backend/apps/users/tests.py` generates its test passwords at runtime instead of writing username/password pairs inline. GitGuardian flagged one (`Zephyrine` / `Zephyrine1!`, a fake value for the "too similar to the username" test) on PR #7. Example password values in `.env.example` and docs/13 are now empty or placeholders.
+
+### Added
+- `.env` needs `POSTGRES_PASSWORD`; Compose refuses to start without it. Optional `POSTGRES_USER`, `POSTGRES_DB` (default `drpython`) and `DB_CONN_MAX_AGE`.
+
 ### Security
 - **R3 fixed:** the `/admin/*` guard in `proxy.js` no longer trusts any `admin_session` cookie. It sends the token to `GET /auth/me/` (`lib/admin-guard.js`) and lets only staff through. Signed-in non-staff go to `/dashboard`; no token, a bad or expired token, or an unreachable API go to `/admin/login?from=…` (fails closed). A forged token claiming `is_staff` is rejected.
 - **R10 fixed:** `/auth/register/` and `/auth/change-password/` run `AUTH_PASSWORD_VALIDATORS`, now including `PasswordCompositionValidator` (a capital, a small letter, a number and a symbol, matching the sign-up checklist). Common passwords and passwords like the username or email are rejected too. Errors come back on `password` / `new_password`; a change-password mismatch is now reported on `confirm_password`.

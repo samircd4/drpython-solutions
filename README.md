@@ -12,7 +12,7 @@ A full-stack software agency platform. Visitors browse a service marketplace, or
 | UI components | shadcn/ui across the public site and the admin, seller and client dashboards (rollout in progress, see [ADR-0006](docs/adr/0006-adopt-shadcn-ui.md)) |
 | Real-time | Channels + Redis (production) / in-memory (development) |
 | Payments | Stripe Checkout + webhooks |
-| Database | SQLite (current) → PostgreSQL (planned) |
+| Database | PostgreSQL 16 (Docker), SQLite fallback for host-only runs |
 | API docs | drf-spectacular: Swagger `/docs/`, ReDoc `/redoc/` |
 | Deployment | Docker Compose + Nginx + Let's Encrypt on a VPS |
 

@@ -1,6 +1,6 @@
 # ADR-0009: PostgreSQL as the database
 
-- **Status:** Accepted. Migration is the first build task
+- **Status:** Implemented (2026-12-02). Production cutover: [15-deployment.md §7](../15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql)
 - **Date:** 2026-11-30
 
 ## Context
@@ -12,6 +12,12 @@ Move to **PostgreSQL 16** (a `postgres:16-alpine` Compose service with a named v
 - Driver: `psycopg[binary]`, added with `uv add`.
 - Existing data moves over with `dumpdata` / `loaddata` (steps in `.claude/skills/db-migrations/SKILL.md`).
 - Backups use `pg_dump` (docs/17).
+
+## Notes from the move
+- The local data moved with `dumpdata`/`loaddata` (212 objects); row counts matched for every model.
+- Postgres caught a real bug SQLite had hidden: `CustomUser.otp_secret` was `max_length=16`, but `pyotp.random_base32()` makes 32 characters, so enabling 2FA would have failed. Widened to 64 (`users.0004_widen_otp_secret`).
+- `DB_CONN_MAX_AGE` defaults to 0 because the API runs under ASGI.
+- The `db` service has no published port; Compose refuses to start without `POSTGRES_PASSWORD`.
 
 ## Consequences
 - ✅ Concurrent writes, real constraints and types, room for full-text search, standard backups.

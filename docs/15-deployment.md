@@ -8,7 +8,7 @@ flowchart LR
     N -->|drpythonsolutions.com → :3000| FE[agency_frontend]
     N -->|api.drpythonsolutions.com → :8000<br/>incl. /ws/ upgrade| API[agency_api]
     API --> R[(agency_redis)]
-    API --> DB[(SQLite file → PostgreSQL)]
+    API --> DB[(agency_db<br/>PostgreSQL 16, volume pgdata)]
     API --> M[/backend/media/]
     S[Stripe] -->|webhook| N
 ```
@@ -30,6 +30,7 @@ BACKEND_BASE_URL=https://api.drpythonsolutions.com
 FRONTEND_BASE_URL=https://drpythonsolutions.com
 NEXT_PUBLIC_API_BASE_URL=https://api.drpythonsolutions.com
 REDIS_URL=redis://redis:6379/1
+POSTGRES_PASSWORD=<32+ random chars>   # compose builds DATABASE_URL from it
 SESSION_COOKIE_SECURE=True
 CSRF_COOKIE_SECURE=True
 SECURE_HSTS_SECONDS=31536000
@@ -85,7 +86,7 @@ TLS: `sudo certbot --nginx -d drpythonsolutions.com -d www.drpythonsolutions.com
 ssh <vps>
 cd /path/to/drpython-solutons
 git pull origin master
-docker compose up -d --build
+docker compose up -d --build -V   # -V renews /app/.venv so new Python packages are used
 docker compose exec drpython_backend uv run manage.py migrate
 docker compose exec drpython_backend uv run manage.py collectstatic --noinput
 sudo nginx -t && sudo systemctl reload nginx
@@ -112,7 +113,6 @@ sudo nginx -t && sudo systemctl reload nginx
 |---|---|---|
 | Remove `--reload` from the API CMD | File watching wastes CPU in production | Separate production CMD or a compose override: `uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 2` |
 | Don't bind-mount source in production | Immutable releases | Add a `docker-compose.prod.yml` override without the `./backend:/app` volume. Mount only `media/` and the DB as named volumes |
-| PostgreSQL | SQLite allows one writer at a time and is risky with several workers | Add a `postgres:16` service + `DATABASE_URL` (see the PRD roadmap) |
 | Shared cache for rate limits | Throttle counters use Django's default per-process cache, so with `--workers 2` each worker counts separately (limits double) | Add `CACHES` with `django.core.cache.backends.redis.RedisCache` on the existing Redis |
 | Don't publish Redis or ports 8000/3000 | Attack surface | Bind to `127.0.0.1:` in compose, or use the internal network only |
 | Restart policies | Already `restart: always` | — |
@@ -129,11 +129,45 @@ docker compose exec drpython_backend uv run manage.py migrate <app> <previous_mi
 ```
 Restore the DB from the latest backup if data was damaged ([17-operations.md](17-operations.md#4-backups--restore)).
 
-## 7. Stripe in production
+## 7. One-time: move production from SQLite to PostgreSQL
+
+Needed once, for the first release that contains the `db` service ([ADR-0009](adr/0009-postgresql.md)). Plan for 10–15 minutes during which the site is down or empty. Don't skip the dump: after step 4 the API runs on an empty Postgres until step 5 loads the data.
+
+```bash
+cd /path/to/drpython-solutons
+# 0. Safe copy of the SQLite file (keep it until Postgres has run for a while)
+mkdir -p ~/backups && cp -p backend/db.sqlite3 ~/backups/db-pre-postgres-$(date +%F).sqlite3
+
+# 1. Stop the website so nothing new is written after the dump
+docker compose stop drpython_frontend
+
+# 2. Dump with the CURRENT (SQLite) code, before pulling
+docker compose exec -T drpython_backend uv run manage.py dumpdata --natural-foreign --natural-primary   -e contenttypes -e auth.permission -e admin.logentry -e sessions --indent 2 -o /app/data.json
+
+# 3. New code + the database password
+git pull origin master
+echo "POSTGRES_PASSWORD=$(openssl rand -base64 32 | tr -d '/+=')" >> .env
+
+# 4. Start Postgres and the API (the API container runs `migrate` on start)
+docker compose up -d --build -V db drpython_backend
+
+# 5. Load the data
+docker compose exec -T drpython_backend uv run manage.py loaddata /app/data.json
+
+# 6. Check, then bring the website back
+docker compose exec -T drpython_backend uv run manage.py shell -c "from django.apps import apps; [print(m._meta.label, m.objects.count()) for m in apps.get_models() if m._meta.app_label in ('users','billing','chat','cms','leads','projects','services')]"
+docker compose up -d --build drpython_frontend
+```
+
+Compare the counts from step 6 with the same command run against SQLite before step 3 (or count the objects per model in `backend/data.json`). Then log in as admin and open leads, projects and billing. Keep `backend/data.json` and the SQLite copy off the server's public paths; delete `data.json` once you're happy, since it holds user data.
+
+**If something goes wrong:** `git checkout <previous-sha>` and `docker compose up -d --build -V drpython_backend drpython_frontend`. The old code reads `backend/db.sqlite3`, which steps 1–5 never change, and ignores `POSTGRES_PASSWORD`. Stop the leftover database with `docker compose stop db` if it's still running.
+
+## 8. Stripe in production
 
 Register the webhook endpoint `https://api.drpythonsolutions.com/billing/stripe/webhook/` with `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`. See [11-payments.md](11-payments.md#6-production-setup).
 
-## 8. Scheduled jobs (cron on the VPS)
+## 9. Scheduled jobs (cron on the VPS)
 
 ```cron
 # daily 03:00 — prune old guest chats
