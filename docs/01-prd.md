@@ -113,14 +113,14 @@ These come from the code review done while writing these docs, plus `frontend/NE
 1. `git init` + first commit (`.claude/skills/git-workflow`).
 2. **Move to PostgreSQL** ([ADR-0009](adr/0009-postgresql.md), `.claude/skills/db-migrations`).
 3. Frontend foundation: shadcn init + themes, TanStack Query, react-hook-form + zod, Vitest (redesign phase 1).
-4. Fix R1 (hardcoded `clientpass`) and R2 (client-supplied price).
+4. ✅ Fix R1 (hardcoded `clientpass`) and R2 (client-supplied price) — done 2026-12-01.
 5. Redesign phases 2–5.
 
 ### P0 — security and correctness
-- **Guest checkout uses a hardcoded password.** `PublicPaymentSessionCreateView` creates new users with the password `"clientpass"`. Replace it with an unusable password plus a "set your password" email link. See [10-auth-security.md](10-auth-security.md#known-risks).
+- ✅ ~~Guest checkout uses a hardcoded password~~ (fixed 2026-12-01, R1). Still to do: an emailed password-reset link (needs transactional email, P1).
+- ✅ ~~Uncommitted model changes in the `services` app~~ (migration `services.0007`).
 - **The `/admin/*` route guard only checks that a cookie exists** (`frontend/proxy.js`). Validate the token and the staff role on the server, or call `/auth/me/`.
 - **SQLite in production.** `settings.py` hardcodes SQLite. Add `DATABASE_URL` and PostgreSQL.
-- Uncommitted model changes in the `services` app. Run `makemigrations`.
 
 ### P1 — product
 - Notifications for new leads, messages and payments (email, Slack or Discord), via signals or a task queue.

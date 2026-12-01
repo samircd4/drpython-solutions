@@ -91,8 +91,8 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 
 | # | Severity | Issue | Location | Fix |
 |---|---|---|---|---|
-| R1 | **Critical** | Guest checkout creates users with the hardcoded password `"clientpass"`. Anyone who knows a customer's email-derived username can log in as them | `apps/billing/views.py` `PublicPaymentSessionCreateView` | Use `set_unusable_password()` and email a password-set link. Reset the passwords of accounts that already exist |
-| R2 | High | The marketplace order trusts `price` from the client | same view | Look up the price server-side from `Service.tiers[tier]` |
+| R1 | ✅ Fixed (2026-12-01) | Guest checkout created users with the hardcoded password `"clientpass"` | `apps/billing/services.py` `create_guest_client` | Guest accounts now get an unusable password and set one from Settings → Security (no current password needed). Migration `users.0003` locked every non-staff account that still had `clientpass`. A guest using an email that already has an account gets 409 and must sign in. **Remaining gap:** no emailed password-reset link yet, so a guest who never sets a password can only get back in with Google sign-in (see P1 transactional email) |
+| R2 | ✅ Fixed (2026-12-01) | The marketplace order trusted `price` from the client | `apps/billing/services.py` `resolve_tier_price`, also `PublicServiceOrderView` | The client sends `service` + `tier` key; the price comes from `Service.tiers[tier].price` in integer cents. Any client `price` is ignored |
 | R3 | High | Next.js `/admin/*` guard checks only that the cookie exists | `frontend/proxy.js` | Verify the JWT signature and `is_staff` (or call `/auth/me/`) |
 | R4 | Medium | Tokens are kept in `localStorage`, which is readable by XSS | `lib/api.js` | Move to httpOnly, Secure, SameSite cookies set by the API |
 | R5 | Medium | `?token=` query authentication | `CookieJWTAuthentication` | Short-lived print tokens |
