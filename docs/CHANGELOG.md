@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **`/portfolio` and `/portfolio/[id]` redesigned** on public design system v1 in `components/portfolio/`. Listing: category tabs with counts, featured first project, skeleton/error/empty states, closing paper section. Detail: server page with `generateMetadata` (title, description, canonical, OG image), facts row, "Ask for something similar" prefilling `/start-project?brief=`, sections only when data exists (overview, case study markdown, other projects).
+- The home page "Recent projects" cards and `/portfolio` share one `components/portfolio/ProjectCard.jsx`.
+- Markdown on public pages renders through one `components/content/Markdown.jsx` (services and portfolio); a leading `# Title` becomes an `h2` so the page keeps one `h1`.
+- `/services`: the closing "Need something that isn't listed?" section is on paper instead of teal, so it no longer sits against the teal footer.
 - **`/services` and `/services/[id]` redesigned** on public design system v1 (`PublicPage` + `Section`, shadcn, TanStack Query), in the new `components/marketplace/`. Listing: All / Saved tabs, search, sort/category/delivery/price filters (mobile `Sheet`), static-cover cards, skeleton/error/empty states, a closing "custom project" section on paper (the footer below is teal). Detail: gallery carousel without autoplay, sticky package card with tier tabs, only sections that have data (about, process, package comparison from real tiers, reviews, FAQ), mobile order bar, 404 state.
 - `/services/[id]` is now a server page with `generateMetadata` (title, description, canonical, OG image); `/services` has static metadata.
 - **Order modal → `OrderDialog`** (shadcn `Dialog`, react-hook-form + zod in `lib/schemas/services.js`, Calendar + Popover deadline, `useMutation`). Same endpoints and behaviour (lead, then server-priced checkout, guest tokens, 409 → sign in).
@@ -13,6 +17,8 @@ All notable changes to this project are recorded here. The format is based on [K
 - `lib/services.js` keeps only server-safe fetchers; saved services moved to `lib/saved-services.js` and sync through `api.*` (no raw `fetch`).
 
 ### Removed
+- Invented portfolio content: four placeholder projects shown when the API was empty or failing, the stock Unsplash fallback image, and on the detail page "Confidential Client", a "Jan 2026" date, made-up impact metrics, a generic "solution" paragraph and a placeholder stack.
+- `components/Portfolio.jsx`.
 - Invented content on the service pages: the "1,240+ projects / 99.8%" stats bar, "Online" badge, fixed tech-comparison matrix, fixed 85/10/5 % rating chart, default features and FAQs, and the 5.0 rating shown for services without reviews.
 - `components/ServiceMarketplace/` (`ServiceMarketplace`, `ServiceCard`, `ServiceSidebar`, `OrderModal`) and `components/Expertise.jsx`.
 
@@ -32,6 +38,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - Expected 409 responses are no longer logged as console errors by `lib/api.js`.
 
 ### Added
+- `lib/public-fetch.js` (server-side public GET, used by `lib/services.js` and the portfolio `generateMetadata`), `lib/portfolio-utils.js`, `usePublicPortfolioItem` and query key `public.portfolioItem`. Tests: `lib/portfolio-utils.test.js`, `components/content/Markdown.test.jsx` (34 frontend tests in total).
 - shadcn primitives `alert`, `calendar`, `dialog`, `input`, `popover`, `select`, `tabs` (dialog z-[200]; select/popover content z-[210]); `date-fns` and `react-day-picker` for the calendar.
 - `api.getPublicServices`, `api.getPublicService`, `api.toggleServiceFavorite`, `api.getFavoriteServices`; query keys `public.services` / `public.service`; hooks `usePublicServices`, `usePublicService`, `useSavedServices`, `useSubmitServiceOrder`, `useServiceCheckout`; `usePublicReviews` takes `{ enabled }`.
 - **Vitest + React Testing Library installed** (`vitest.config.mjs`, `vitest.setup.js`, `npm run test` via `scripts/vitest.mjs`). 23 tests: service utils, new `api.*` methods, OrderDialog (validation, no price sent, 409 sign-in), ShareModal (copy, links, focus return).
