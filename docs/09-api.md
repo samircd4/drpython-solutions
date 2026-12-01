@@ -28,14 +28,14 @@ The access token lasts 60 minutes and the refresh token 7 days. The default perm
 
 | Method      | Path                               | Auth | Description                                                      |
 | ----------- | ---------------------------------- | ---- | ---------------------------------------------------------------- |
-| POST        | `/auth/register/`                  | 🌐   | Create an account and get tokens                                 |
-| POST        | `/auth/token/`                     | 🌐   | Log in (`username`, `password`, optional `otp`)                  |
+| POST        | `/auth/register/`                  | 🌐   | Create an account and get tokens. Password must pass `AUTH_PASSWORD_VALIDATORS` (8+ chars, a capital, a small letter, a number, a symbol, not common, not like the username/email/name); errors on `password`. Throttled 10/hour (`auth_register`) |
+| POST        | `/auth/token/`                     | 🌐   | Log in (`username`, `password`, optional `otp`). Throttled 10/min (`auth_login`) |
 | POST        | `/auth/token/refresh/`             | 🌐   | `{refresh}` → `{access}`. Fails for revoked sessions             |
 | POST        | `/auth/logout/`                    | 🔑   | Revoke the refresh token (`refresh` in the body or cookie)       |
-| POST        | `/auth/google/`                    | 🌐   | `{credential: <Google ID token>}` → tokens                       |
+| POST        | `/auth/google/`                    | 🌐   | `{credential: <Google ID token>}` → tokens. Throttled 10/min (`auth_login`, shared with `/auth/token/`) |
 | GET / PATCH | `/auth/me/`                        | 🔑   | Current user (includes `has_usable_password`). PATCH updates the profile (multipart for `avatar`) |
-| GET         | `/auth/check-username/?username=x` | 🌐   | `{available, message?}`                                          |
-| POST        | `/auth/change-password/`           | 🔑   | Change password `{old_password, new_password, confirm_password}`. `old_password` is skipped when the account has no usable password (guest checkout) |
+| GET         | `/auth/check-username/?username=x` | 🌐   | `{available, message?}`. Throttled 60/min (`username_check`) |
+| POST        | `/auth/change-password/`           | 🔑   | Change password `{old_password, new_password, confirm_password}`. `old_password` is skipped when the account has no usable password (guest checkout). `new_password` must pass the same validators as sign-up; a mismatch is reported on `confirm_password` |
 | POST        | `/auth/switch-role/`               | 🔑   | `{active_role: "buyer" \| "seller"}`                             |
 | POST        | `/auth/become-seller/`             | 🔑   | Create a seller profile and grant the seller role                |
 | POST        | `/auth/become-buyer/`              | 🔑   | Grant the buyer role                                             |
@@ -352,7 +352,7 @@ All admin billing endpoints are 🛡️.
 | GET                         | `/public/blog/`                       | 🌐   | Published posts                                                 |
 | GET                         | `/public/blog/{id-or-slug}/`          | 🌐   | Post (increments views)                                         |
 | POST                        | `/public/blog/{id-or-slug}/like/`     | 🌐   | Like                                                            |
-| GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}` |
+| GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}`. POST throttled 10/hour (`blog_comment`); GET is not |
 | GET POST · GET PATCH DELETE | `/admin/cms/tags/` · `/{pk}/`         | 🛡️   | Tech tags                                                       |
 | GET POST · GET PATCH DELETE | `/admin/cms/portfolio/` · `/{id}/`    | 🛡️   | Portfolio                                                       |
 | GET POST · GET PATCH DELETE | `/admin/cms/blog/` · `/{id}/`         | 🛡️   | Blog                                                            |
@@ -364,7 +364,7 @@ All admin billing endpoints are 🛡️.
 
 | Method           | Path                         | Auth | Description                                                         |
 | ---------------- | ---------------------------- | ---- | ------------------------------------------------------------------- |
-| POST             | `/public/leads/`             | 🌐   | `{client_name, client_email, title, description, estimated_budget}` |
+| POST             | `/public/leads/`             | 🌐   | `{client_name, client_email, title, description, estimated_budget}`. Throttled 10/hour (`public_lead`) |
 | GET              | `/admin/leads/`              | 🛡️   | List (filter by status)                                             |
 | GET PATCH DELETE | `/admin/leads/{id}/`         | 🛡️   | Detail and status update                                            |
 | POST             | `/admin/leads/{id}/convert/` | 🛡️   | Convert into a client and project                                   |

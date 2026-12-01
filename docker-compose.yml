@@ -27,6 +27,12 @@ services:
     restart: always
     depends_on:
       - redis
+    networks:
+      default:
+        # Hyphenated name for server-to-server calls: Django rejects host names with
+        # underscores (RFC 1034), so http://drpython_backend:8000 would get a 400.
+        aliases:
+          - drpython-api
 
   # ============================================================================
   # Next.js Standalone Frontend
@@ -47,6 +53,8 @@ services:
       - NODE_ENV=${NODE_ENV:-production}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
+      # Server-side calls (the /admin guard, generateMetadata) reach the API over the Docker network.
+      - API_INTERNAL_URL=http://drpython-api:8000
     restart: always
     depends_on:
       - drpython_backend
