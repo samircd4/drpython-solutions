@@ -17,14 +17,31 @@ export default function PostCard({ post, featured = false }) {
             href={postHref(post)}
             className={cn(
                 'group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-card transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                featured && image && 'md:flex-row',
+                featured && 'md:flex-row',
             )}
         >
-            {image ? (
-                <div className={cn('relative aspect-16/9 bg-muted', featured && 'md:aspect-auto md:w-1/2')}>
-                    <Image src={image} alt="" fill unoptimized sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
-                </div>
-            ) : null}
+            <div className={cn('relative aspect-16/9 overflow-hidden bg-muted', featured && 'md:aspect-auto md:w-5/12')}>
+                {image ? (
+                    <Image
+                        src={image}
+                        alt=""
+                        fill
+                        unoptimized
+                        sizes="(min-width: 768px) 50vw, 100vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                    />
+                ) : (
+                    // No featured image yet: the same grid placeholder as portfolio cards, showing the topic.
+                    <span
+                        aria-hidden="true"
+                        className="absolute inset-0 grid place-items-center bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:32px_32px] p-6 text-center"
+                    >
+                        <span className="font-display text-3xl font-semibold tracking-tight text-muted-foreground md:text-4xl">
+                            {tags[0] || 'Journal'}
+                        </span>
+                    </span>
+                )}
+            </div>
             <div className={cn('flex flex-1 flex-col p-6', featured && 'md:p-10')}>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                     {tags[0] ? <span className="font-medium text-brand-ink">{tags[0]}</span> : null}

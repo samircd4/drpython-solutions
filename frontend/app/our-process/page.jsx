@@ -33,7 +33,7 @@ export default function OurProcessPage() {
             />
 
             <Section tone="muted">
-                <SectionHeading index="01" label="Steps" title="From first call to hand-over" />
+                <SectionHeading label="Steps" title="From first call to hand-over" />
                 <ol className="mt-12 divide-y divide-border border-y border-border">
                     {processSteps.map((step, i) => (
                         <Reveal as="li" key={step.title} delay={i * 0.05} className="grid gap-6 py-10 md:grid-cols-12">
@@ -63,10 +63,10 @@ export default function OurProcessPage() {
                 </ol>
             </Section>
 
-            <HomeShowcase index="02" />
+            <HomeShowcase index={null} />
 
             <Section tone="muted">
-                <SectionHeading index="03" label="Payment" title="How you pay">
+                <SectionHeading label="Payment" title="How you pay">
                     Prices are fixed per scope, and every payment goes through your dashboard.
                 </SectionHeading>
                 <ul className="mt-12 grid gap-6 md:grid-cols-3">

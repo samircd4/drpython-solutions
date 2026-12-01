@@ -250,7 +250,7 @@ export default function ProjectDetailView({ idOrSlug }) {
 
             {sections.map((s, i) => (
                 <Section key={s.id} id={s.id} tone={toneAt(i)}>
-                    <SectionHeading index={String(i + 1).padStart(2, '0')} label={s.label} title={s.title} />
+                    <SectionHeading label={s.label} title={s.title} />
                     {s.content}
                 </Section>
             ))}
