@@ -38,11 +38,13 @@ The visual language for the whole platform. It replaces `frontend/COLOR_GUIDE.md
 |---|---|
 | `PublicPage` | The page root. Applies `.theme-light`, the paper background and the side-margin grid. Every redesigned public page view starts with it. |
 | `Section tone="paper" \| "muted" \| "teal"` | Every full-width section. It gives the `max-w-7xl` container and `py-20 md:py-28` spacing. These are the only three surfaces. |
-| `SectionHeading index label title` | Section heading: mono index, teal label and a `font-display` title, left-aligned. |
+| `SectionHeading index label title` | Section heading: teal label and a `font-display` title, left-aligned. The mono `index` (01, 02…) is for the home page narrative only; inner pages leave it out. |
 | `Reveal` | Scroll reveal (fade + 16px). It's instant under reduced motion. |
 | `Wordmark` | Two-line "Dr Python / SOLUTIONS" brand name (used by the navbar and footer). |
 
 The navbar and footer (`components/Navbar.jsx`, `components/Footer.jsx`) are `.theme-teal` on every public route.
+
+Inner pages also use `components/public/`: `PageIntro` (paper intro: label, h1, lede) and `NextStep` (closing call to action on paper or muted, never teal, because the teal footer follows). Sign-in and sign-up use `components/auth/AuthShell.jsx` (paper with a teal brand panel on large screens).
 
 ### Rules
 - **Rhythm:** don't put two bands of the same tone next to each other. Use teal for 2–3 bands per page at most, plus the closing CTA card.

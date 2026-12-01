@@ -27,7 +27,7 @@ Result: the client has a project with stage **Analysis**, a paid deposit invoice
 
 ## 2. Visitor briefs a custom project (wizard → lead → project)
 
-1. `/start-project`: 4 steps (service type → budget and timeline → contact → description and tech).
+1. `/start-project`: 4 steps (kind of work → budget and timeline → name, email, company and description → review). Timeline and company go into the lead description.
 2. `POST /public/leads/` creates `LDR-NNNN` with status **New**. The visitor sees "We'll reach out within 24 hours."
 3. An admin opens `/admin/leads` (unread badge), sets **Reviewed → Contacted → Quote Sent**.
 4. The admin clicks **Convert**: `POST /admin/leads/{id}/convert/` creates the client and `PRJ-NNN`, and sets the lead to **Converted**.
