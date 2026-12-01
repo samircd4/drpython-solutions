@@ -784,6 +784,7 @@ export default function ServiceDetailPage() {
                 onClose={() => setIsModalOpen(false)}
                 service={service}
                 tier={tier}
+                tierKey={activeTier}
             />
 
             {/* Sticky Mobile Action Bar */}
