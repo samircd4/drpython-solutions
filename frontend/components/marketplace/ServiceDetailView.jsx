@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import ReactMarkdown from 'react-markdown';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Eye, Heart, Share2, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
@@ -11,6 +10,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import Markdown from '@/components/content/Markdown';
 import PublicPage from '@/components/site/PublicPage';
 import Section from '@/components/site/Section';
 import SectionHeading from '@/components/site/SectionHeading';
@@ -24,21 +24,6 @@ import ServiceReviews from './ServiceReviews';
 import { usePublicService, useSavedServices } from '@/hooks/usePublicServices';
 import { usePublicReviews } from '@/hooks/usePublicReviews';
 import { availableTiers, formatPrice, mergeServiceReviews, ratingSummary, serviceImages } from '@/lib/service-utils';
-
-const markdown = {
-    h1: (p) => <h3 className="mt-10 mb-4 text-2xl font-semibold tracking-tight text-foreground first:mt-0" {...p} />,
-    h2: (p) => <h3 className="mt-10 mb-4 text-2xl font-semibold tracking-tight text-foreground first:mt-0" {...p} />,
-    h3: (p) => <h4 className="mt-8 mb-3 text-lg font-semibold text-foreground" {...p} />,
-    p: (p) => <p className="mb-5 leading-relaxed text-muted-foreground md:text-lg" {...p} />,
-    ul: (p) => <ul className="mb-6 list-disc space-y-2 pl-5 text-muted-foreground marker:text-brand-ink md:text-lg" {...p} />,
-    ol: (p) => <ol className="mb-6 list-decimal space-y-2 pl-5 text-muted-foreground marker:font-mono marker:text-brand-ink md:text-lg" {...p} />,
-    li: (p) => <li className="pl-1 leading-relaxed" {...p} />,
-    a: (p) => <a className="font-medium text-brand-ink underline underline-offset-4" target="_blank" rel="noopener noreferrer" {...p} />,
-    strong: (p) => <strong className="font-semibold text-foreground" {...p} />,
-    code: (p) => <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm text-foreground" {...p} />,
-    hr: () => <hr className="my-8 border-border" />,
-    blockquote: (p) => <blockquote className="mb-6 border-l-2 border-primary pl-4 text-foreground" {...p} />,
-};
 
 function DetailSkeleton() {
     return (
@@ -148,9 +133,9 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
                   content: (
                       <div className="mt-12 grid gap-12 lg:grid-cols-12">
                           {body ? (
-                              <div className="max-w-prose lg:col-span-7">
-                                  <ReactMarkdown components={markdown}>{body}</ReactMarkdown>
-                              </div>
+                              <Markdown className="lg:col-span-7" pageTitle={service.title}>
+                                  {body}
+                              </Markdown>
                           ) : null}
                           {features.length ? (
                               <div className={cn(body ? 'lg:col-span-5' : 'lg:col-span-12')}>
@@ -339,7 +324,7 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
 
             {sections.map((s, i) => (
                 <Section key={s.id} id={s.id} tone={i % 2 === 0 ? 'muted' : 'paper'}>
-                    <SectionHeading index={String(i + 1).padStart(2, '0')} label={s.label} title={s.title}>
+                    <SectionHeading label={s.label} title={s.title}>
                         {s.lede}
                     </SectionHeading>
                     {s.content}

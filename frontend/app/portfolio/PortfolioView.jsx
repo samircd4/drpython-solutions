@@ -1,27 +1,32 @@
-'use client';
+import PublicPage from '@/components/site/PublicPage';
+import Section from '@/components/site/Section';
+import PageIntro from '@/components/public/PageIntro';
+import NextStep from '@/components/public/NextStep';
+import PortfolioCatalog from '@/components/portfolio/PortfolioCatalog';
 
-import React from 'react';
-import Portfolio from '@/components/Portfolio';
-import ScrollReveal from '@/components/ScrollReveal';
-
+// Public design system v1 (locked, docs/06-design.md). Rhythm: paper (intro), muted (projects),
+// paper (next step), then the teal footer.
 export default function PortfolioView() {
     return (
-        <main className="pt-32 pb-24 bg-background">
-            <div className="container mx-auto px-4 mb-20 text-center">
-                <ScrollReveal width="100%">
-                    <h1 className="text-6xl md:text-8xl font-black text-white mb-8 tracking-tighter leading-[0.9]">
-                        Case <span className="text-gradient-teal">Studies.</span>
-                    </h1>
-                </ScrollReveal>
-                <ScrollReveal width="100%" delay={0.2}>
-                    <p className="text-slate-400 text-xl max-w-2xl mx-auto leading-relaxed">
-                        Explore our recent engineering milestones and industrial-scale deployments.
-                    </p>
-                </ScrollReveal>
-            </div>
-            <ScrollReveal width="100%" delay={0.4}>
-                <Portfolio />
-            </ScrollReveal>
-        </main>
+        <PublicPage>
+            <PageIntro
+                label="Portfolio"
+                title="Work we've shipped"
+                lede="Each case study covers the problem, what we built, the stack and what changed for the client."
+            />
+
+            <Section tone="muted" containerClassName="py-12 md:py-16">
+                <h2 className="sr-only">Projects</h2>
+                <PortfolioCatalog />
+            </Section>
+
+            <NextStep
+                title="Have a similar job in mind?"
+                primary={{ href: '/start-project', label: 'Start a project' }}
+                secondary={{ href: '/services', label: 'See fixed-price services' }}
+            >
+                Describe what you do by hand today. You&apos;ll get questions or a first scope and a fixed price.
+            </NextStep>
+        </PublicPage>
     );
 }

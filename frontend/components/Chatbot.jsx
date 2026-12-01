@@ -1,9 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { MessageSquare, X, Send, Headphones, Wifi, WifiOff, Check, CheckCheck } from 'lucide-react';
-import { isAuthenticated, getWebSocketUrl, getGuestWebSocketUrl } from '@/lib/api';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useMutation } from '@tanstack/react-query';
+import { api, isAuthenticated, getWebSocketUrl, getGuestWebSocketUrl } from '@/lib/api';
+import ChatWidgetWindow, { STATUS } from '@/components/chat/ChatWidgetWindow';
+import ChatMessageList from '@/components/chat/ChatMessageList';
+import ChatComposer from '@/components/chat/ChatComposer';
+import ChatToggle from '@/components/chat/ChatToggle';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -64,22 +68,30 @@ function playNotificationSound() {
     }
 }
 
-// ─── Typing dots sub-component ───────────────────────────────────────────────
+/** Normalise an API / WebSocket message into the widget's shape. */
+function toWidgetMessage(m, fromMe) {
+    return {
+        id: m.id,
+        text: m.text,
+        fromMe,
+        timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
+        is_read: m.is_read,
+        attachment: m.attachment || null,
+        attachment_name: m.attachment_name || null,
+        attachment_size: m.attachment_size ?? null,
+    };
+}
 
-function TypingDots() {
+/** Pull a readable message out of an API error. */
+function uploadErrorMessage(err) {
+    const data = err?.data;
+    const first = (v) => (Array.isArray(v) ? v[0] : v);
     return (
-        <div className="flex justify-start">
-            <div className="bg-white/5 border border-white/8 px-4 py-3 rounded-2xl rounded-tl-none flex gap-1.5 items-center">
-                {[0, 0.2, 0.4].map((delay, i) => (
-                    <motion.div
-                        key={i}
-                        animate={{ opacity: [0.3, 1, 0.3], y: [0, -3, 0] }}
-                        transition={{ repeat: Infinity, duration: 1, delay }}
-                        className="w-1.5 h-1.5 bg-brand-teal rounded-full"
-                    />
-                ))}
-            </div>
-        </div>
+        first(data?.attachment) ||
+        first(data?.text) ||
+        first(data?.detail) ||
+        first(data?.error) ||
+        "Couldn't send. Check your connection and try again."
     );
 }
 
@@ -119,17 +131,15 @@ export default function Chatbot() {
         setUserIsAuth(authed);
 
         if (authed) {
-            import('@/lib/api').then(({ api }) => {
-                api.getMe().then(me => {
-                    if (me?.chat_thread_id) {
-                        const tId = String(me.chat_thread_id);
-                        setThreadId(tId);
-                        localStorage.setItem('chat_thread_id', tId);
-                    }
-                }).catch(() => {
-                    const stored = localStorage.getItem('chat_thread_id');
-                    if (stored) setThreadId(stored);
-                });
+            api.getMe().then(me => {
+                if (me?.chat_thread_id) {
+                    const tId = String(me.chat_thread_id);
+                    setThreadId(tId);
+                    localStorage.setItem('chat_thread_id', tId);
+                }
+            }).catch(() => {
+                const stored = localStorage.getItem('chat_thread_id');
+                if (stored) setThreadId(stored);
             });
         } else {
             guestSessionId.current = getOrCreateGuestSessionId();
@@ -140,20 +150,12 @@ export default function Chatbot() {
     // ── Load Authenticated Client Chat History ────────────────────────────────
     useEffect(() => {
         if (userIsAuth && threadId) {
-            import('@/lib/api').then(({ api }) => {
-                api.getChatMessages(threadId, false)
-                    .then(chatLog => {
-                        const history = (chatLog || []).map(m => ({
-                            id: m.id,
-                            text: m.text,
-                            fromMe: m.from_client,
-                            timestamp: new Date(m.timestamp),
-                            is_read: m.is_read
-                        }));
-                        setMessages(history);
-                    })
-                    .catch(err => console.error('[Chatbot] Failed to load history:', err));
-            });
+            api.getChatMessages(threadId, false)
+                .then(chatLog => {
+                    const history = (chatLog || []).map(m => toWidgetMessage(m, m.from_client));
+                    setMessages(history);
+                })
+                .catch(err => console.error('[Chatbot] Failed to load history:', err));
         }
     }, [userIsAuth, threadId]);
 
@@ -213,13 +215,9 @@ export default function Chatbot() {
 
             if (data.type === 'history') {
                 // Full message history received on connect
-                const history = (data.messages || []).map(m => ({
-                    id: m.id,
-                    text: m.text,
-                    fromMe: userIsAuth ? m.from_client : m.from_guest,
-                    timestamp: new Date(m.timestamp),
-                    is_read: m.is_read,
-                }));
+                const history = (data.messages || []).map(m =>
+                    toWidgetMessage(m, userIsAuth ? m.from_client : m.from_guest)
+                );
                 setMessages(history);
                 return;
             }
@@ -234,13 +232,7 @@ export default function Chatbot() {
                     ? raw.from_client === true
                     : raw.from_guest === true;
 
-                const msg = {
-                    id: raw.id || Date.now(),
-                    text: raw.text,
-                    fromMe: isFromMe,
-                    timestamp: raw.timestamp ? new Date(raw.timestamp) : new Date(),
-                    is_read: raw.is_read,
-                };
+                const msg = toWidgetMessage({ ...raw, id: raw.id || Date.now() }, isFromMe);
 
                 setMessages(prev => {
                     // Deduplicate by id
@@ -277,7 +269,7 @@ export default function Chatbot() {
             if (data.type === 'read_receipt') {
                 // Admin read our messages
                 setMessages(prev => prev.map(m =>
-                    m.fromMe ? { ...m, is_read: true } : m
+                    m.fromMe && !m.status ? { ...m, is_read: true } : m
                 ));
                 return;
             }
@@ -386,37 +378,83 @@ export default function Chatbot() {
         typingTimeoutRef.current = setTimeout(() => sendTypingStatus(false), 1500);
     };
 
+    // ── Send a message with a file (signed-in clients, REST upload) ─────────
+    // The server saves the file and broadcasts the message over the thread's
+    // WebSocket; the echo and this response share an id, so dedupe handles it.
+    const uploadMutation = useMutation({
+        mutationFn: ({ text, file }) => api.sendChatMessageWithAttachment(text, file),
+    });
+
+    const sendWithAttachment = async ({ text, file }, tempId = `tmp-${Date.now()}`) => {
+        const optimistic = {
+            id: tempId,
+            text,
+            fromMe: true,
+            timestamp: new Date(),
+            is_read: false,
+            attachment: null,
+            attachment_name: file.name,
+            attachment_size: file.size,
+            status: 'sending',
+            pending: { text, file },
+        };
+        setMessages(prev => [...prev.filter(m => m.id !== tempId), optimistic]);
+
+        try {
+            const saved = await uploadMutation.mutateAsync({ text, file });
+            const msg = toWidgetMessage(saved, true);
+            setMessages(prev => {
+                const rest = prev.filter(m => m.id !== tempId);
+                return rest.some(m => m.id === msg.id) ? rest : [...rest, msg];
+            });
+        } catch (err) {
+            setMessages(prev => prev.map(m =>
+                m.id === tempId ? { ...m, status: 'failed', error: uploadErrorMessage(err) } : m
+            ));
+        }
+    };
+
+    const retryMessage = (msg) => {
+        if (msg.pending?.file) sendWithAttachment(msg.pending, msg.id);
+    };
+
     // ── Send message ─────────────────────────────────────────────────────────
-    const handleSend = async (e) => {
-        e.preventDefault();
-        const text = input.trim();
-        if (!text || isSending) return;
+    const handleSend = async ({ text, file }) => {
+        if ((!text && !file) || isSending) return false;
 
         // Stop typing indicator
         sendTypingStatus(false);
         clearTimeout(typingTimeoutRef.current);
+
+        if (file) {
+            if (!userIsAuth) return false;
+            setInput('');
+            sendWithAttachment({ text, file });
+            return true;
+        }
 
         setIsSending(true);
         try {
             if (ws.current && ws.current.readyState === WebSocket.OPEN) {
                 ws.current.send(JSON.stringify({ message: text }));
                 setInput('');
-            } else {
-                // Socket not open — try reconnecting and queue the message
-                console.warn('[Chatbot] WebSocket not open, attempting reconnect...');
-                ws.current = null;
-                connectWebSocket();
-                // Wait briefly for connection, then retry once
-                await new Promise(resolve => setTimeout(resolve, 1500));
-                if (ws.current && ws.current.readyState === WebSocket.OPEN) {
-                    ws.current.send(JSON.stringify({ message: text }));
-                    setInput('');
-                } else {
-                    console.error('[Chatbot] Failed to send: WebSocket still not connected');
-                }
+                return true;
             }
+            // Socket not open — try reconnecting, then retry once
+            console.warn('[Chatbot] WebSocket not open, attempting reconnect...');
+            ws.current = null;
+            connectWebSocket();
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+                ws.current.send(JSON.stringify({ message: text }));
+                setInput('');
+                return true;
+            }
+            console.error('[Chatbot] Failed to send: WebSocket still not connected');
+            return false;
         } catch (err) {
             console.error('[Chatbot] Send error:', err);
+            return false;
         } finally {
             setIsSending(false);
         }
@@ -439,226 +477,112 @@ export default function Chatbot() {
         }
     }, [isOpen]);
 
-    // ── Status label ─────────────────────────────────────────────────────────
-    const statusLabel = isAdminTyping
-        ? 'Team is typing…'
-        : isAdminOnline
-            ? 'Online'
-            : isConnected
-                ? 'Connected — reply soon'
-                : 'Connecting…';
+    // ── Keyboard: Esc closes; focus moves into the window and back ──────────
+    const toggleRef = useRef(null);
+    const wasOpenRef = useRef(false);
+    useEffect(() => {
+        if (isOpen) {
+            const t = setTimeout(() => document.getElementById('chatbot-message-input')?.focus(), 50);
+            const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+            document.addEventListener('keydown', onKey);
+            wasOpenRef.current = true;
+            return () => { clearTimeout(t); document.removeEventListener('keydown', onKey); };
+        }
+        if (wasOpenRef.current) {
+            wasOpenRef.current = false;
+            // The toggle re-mounts after the close animation starts.
+            const t = setTimeout(() => toggleRef.current?.focus(), 50);
+            return () => clearTimeout(t);
+        }
+    }, [isOpen]);
 
-    const statusColor = isAdminOnline || isAdminTyping ? 'text-emerald-400' : 'text-slate-500';
-    const dotColor = isAdminOnline || isAdminTyping ? 'bg-emerald-400' : isConnected ? 'bg-amber-400' : 'bg-slate-600';
+    // ── Status ───────────────────────────────────────────────────────────────
+    const status = isAdminTyping
+        ? 'typing'
+        : isAdminOnline
+            ? 'online'
+            : isConnected
+                ? 'away'
+                : 'connecting';
+
+    const reduceMotion = useReducedMotion();
+    const panelMotion = reduceMotion
+        ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0 } }
+        : {
+            initial: { opacity: 0, y: 16 },
+            animate: { opacity: 1, y: 0 },
+            exit: { opacity: 0, y: 16 },
+            transition: { duration: 0.2, ease: 'easeOut' },
+        };
 
     return (
         <>
-            {/* ── Chat Window ── */}
             <AnimatePresence>
                 {isOpen && (
                     <motion.div
-                        ref={chatRef}
-                        initial={{ opacity: 0, y: 60, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 40, scale: 0.95 }}
-                        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                        className="fixed bottom-0 right-0 sm:right-8 z-[110] w-full sm:w-[400px] h-[600px] sm:h-[640px] flex flex-col rounded-t-[2rem] sm:rounded-[2rem] sm:mb-8 overflow-hidden"
-                        style={{
-                            background: 'linear-gradient(145deg, #0a0f1e 0%, #060d1a 100%)',
-                            boxShadow: '0 30px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.06)',
-                        }}
+                        key="chat-window"
+                        {...panelMotion}
+                        className="fixed inset-x-0 bottom-0 z-[110] sm:inset-x-auto sm:right-6 sm:bottom-6"
                     >
-                        {/* Header */}
-                        <div
-                            className="flex-shrink-0 px-5 py-4 flex items-center justify-between border-b border-white/5"
-                            style={{ background: 'rgba(255,255,255,0.02)' }}
-                        >
-                            <div className="flex items-center gap-3">
-                                {/* Avatar with pulse ring */}
-                                <div className="relative">
-                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-teal/30 to-cyan-500/10 border border-brand-teal/20 flex items-center justify-center">
-                                        <Headphones size={20} className="text-brand-teal" />
+                        <ChatWidgetWindow
+                            ref={chatRef}
+                            scrollRef={scrollRef}
+                            status={status}
+                            onClose={() => setIsOpen(false)}
+                            className="h-[min(600px,calc(100dvh-4rem))] w-full rounded-t-2xl sm:h-[min(640px,calc(100dvh-3rem))] sm:w-[400px] sm:rounded-2xl"
+                            body={(now) =>
+                                messages.length === 0 && !isAdminTyping ? (
+                                    <div className="flex h-full flex-col justify-end pb-2">
+                                        <p className="text-sm font-semibold text-foreground">
+                                            Questions before you start?
+                                        </p>
+                                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                                            Ask about your project, pricing or timeline. A real person replies, usually within a few hours.
+                                        </p>
+                                        {!userIsAuth && (
+                                            <p className="mt-3 text-xs text-muted-foreground">
+                                                Need to share a file?{' '}
+                                                <a href="/admin/login" className="font-medium text-brand-ink underline underline-offset-4">
+                                                    Sign in
+                                                </a>{' '}
+                                                to attach it.
+                                            </p>
+                                        )}
                                     </div>
-                                    {(isAdminOnline || isAdminTyping) && (
-                                        <motion.div
-                                            animate={{ scale: [1, 1.6, 1], opacity: [0.5, 0, 0.5] }}
-                                            transition={{ repeat: Infinity, duration: 2 }}
-                                            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 rounded-full"
-                                        />
-                                    )}
-                                    <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border border-[#060d1a] ${dotColor}`} />
-                                </div>
-                                <div>
-                                    <h3 className="text-white font-bold text-sm leading-tight">Dr. Support</h3>
-                                    <div className={`flex items-center gap-1 mt-0.5 ${statusColor}`}>
-                                        <motion.div
-                                            animate={isAdminTyping ? { opacity: [0.5, 1, 0.5] } : {}}
-                                            transition={{ repeat: Infinity, duration: 0.8 }}
-                                            className={`w-1.5 h-1.5 rounded-full ${dotColor}`}
-                                        />
-                                        <span className="text-[10px] font-semibold uppercase tracking-wider">{statusLabel}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                {isConnected
-                                    ? <Wifi size={14} className="text-brand-teal/60" />
-                                    : <WifiOff size={14} className="text-slate-600 animate-pulse" />
-                                }
-                                <button
-                                    onClick={() => setIsOpen(false)}
-                                    className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 hover:rotate-90 transition-all duration-300"
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Welcome banner (first time opening) */}
-                        <AnimatePresence>
-                            {messages.length === 0 && (
-                                <motion.div
-                                    initial={{ opacity: 0, height: 0 }}
-                                    animate={{ opacity: 1, height: 'auto' }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    className="flex-shrink-0 mx-4 mt-4 p-4 rounded-2xl border border-brand-teal/15 bg-brand-teal/5"
-                                >
-                                    <p className="text-xs text-brand-teal font-semibold mb-1">👋 Welcome!</p>
-                                    <p className="text-xs text-slate-400 leading-relaxed">
-                                        Ask us anything about your project, pricing, or timeline. We typically reply within minutes.
-                                    </p>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-
-                        {/* Messages */}
-                        <div
-                            ref={scrollRef}
-                            className="flex-1 overflow-y-auto px-4 py-4 space-y-3 min-h-0 scrollbar-thin"
-                        >
-                            <AnimatePresence initial={false}>
-                                {messages.map((msg) => (
-                                    <motion.div
-                                        key={msg.id}
-                                        initial={{ opacity: 0, y: 8 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ duration: 0.22 }}
-                                        className={`flex ${msg.fromMe ? 'justify-end' : 'justify-start'}`}
-                                    >
-                                        <div
-                                            className={`max-w-[82%] px-4 py-3 rounded-2xl text-sm leading-relaxed break-words ${
-                                                msg.fromMe
-                                                    ? 'bg-brand-teal text-white rounded-tr-sm shadow-lg shadow-brand-teal/15'
-                                                    : 'bg-white/5 text-slate-200 border border-white/6 rounded-tl-sm'
-                                            }`}
-                                        >
-                                            {msg.text}
-                                            <div className="flex items-center justify-end gap-1 mt-1 text-[10px]">
-                                                <span className={msg.fromMe ? 'text-white/50' : 'text-slate-500'}>
-                                                    {msg.timestamp instanceof Date
-                                                        ? msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                                        : ''}
-                                                </span>
-                                                {msg.fromMe && (
-                                                    <span className="shrink-0">
-                                                        {msg.is_read ? (
-                                                            <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
-                                                        ) : (
-                                                            <Check className="w-3.5 h-3.5 text-white/40" />
-                                                        )}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </motion.div>
-                                ))}
-                            </AnimatePresence>
-
-                            {/* Admin typing indicator */}
-                            <AnimatePresence>
-                                {isAdminTyping && <TypingDots />}
-                            </AnimatePresence>
-                        </div>
-
-                        {/* Input */}
-                        <form
-                            onSubmit={handleSend}
-                            className="flex-shrink-0 flex gap-2 p-4 border-t border-white/5"
-                            style={{ background: 'rgba(255,255,255,0.015)' }}
-                        >
-                            <input
-                                id="chatbot-message-input"
-                                type="text"
-                                value={input}
-                                onChange={handleInputChange}
-                                placeholder={isConnected ? 'Type your message…' : 'Connecting…'}
-                                disabled={!isConnected}
-                                className="flex-1 bg-white/5 border border-white/8 rounded-xl px-4 py-2.5 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-brand-teal/40 transition-all disabled:opacity-40"
-                            />
-                            <motion.button
-                                type="submit"
-                                whileHover={{ scale: 1.05 }}
-                                whileTap={{ scale: 0.93 }}
-                                disabled={!isConnected || isSending || !input.trim()}
-                                className="w-10 h-10 flex-shrink-0 bg-brand-teal text-white rounded-xl flex items-center justify-center shadow-lg shadow-brand-teal/25 disabled:opacity-30 disabled:cursor-not-allowed transition-opacity"
-                            >
-                                <Send size={16} />
-                            </motion.button>
-                        </form>
+                                ) : (
+                                    <ChatMessageList
+                                        messages={messages}
+                                        isTyping={isAdminTyping}
+                                        onRetry={retryMessage}
+                                        now={now}
+                                    />
+                                )
+                            }
+                            footer={
+                                <ChatComposer
+                                    value={input}
+                                    onChange={handleInputChange}
+                                    onSend={handleSend}
+                                    disabled={!isConnected}
+                                    sending={isSending}
+                                    canAttach={userIsAuth}
+                                />
+                            }
+                        />
                     </motion.div>
                 )}
             </AnimatePresence>
 
-            {/* ── Toggle Button ── */}
-            <AnimatePresence>
-                {!isOpen && (
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.7 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.7 }}
-                        transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                        className="fixed bottom-4 right-4 sm:bottom-8 sm:right-8 z-[100]"
-                    >
-                        <motion.button
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => setIsOpen(true)}
-                            aria-label="Open chat"
-                            className="chatbot-toggle relative w-12 h-12 sm:w-16 sm:h-16 bg-brand-teal text-white rounded-2xl flex items-center justify-center shadow-2xl shadow-brand-teal/40 border border-white/10"
-                        >
-                            {/* Glow */}
-                            <div className="absolute inset-0 bg-brand-teal rounded-2xl blur-xl opacity-25" />
-
-                            {/* Online pulse ring */}
-                            <motion.div
-                                animate={{ scale: [1, 1.8], opacity: [0.35, 0] }}
-                                transition={{ repeat: Infinity, duration: 2.2, ease: 'easeOut' }}
-                                className="absolute inset-0 bg-brand-teal rounded-2xl"
-                            />
-
-                            <MessageSquare size={24} className="relative z-10" />
-
-                            {/* Unread badge */}
-                            <AnimatePresence>
-                                {unreadCount > 0 && (
-                                    <motion.div
-                                        initial={{ scale: 0 }}
-                                        animate={{ scale: 1 }}
-                                        exit={{ scale: 0 }}
-                                        className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-[#060814] z-20"
-                                    >
-                                        {unreadCount > 9 ? '9+' : unreadCount}
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-
-                            {/* Status dot */}
-                            <div className={`absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full border-2 border-[#060814] z-20 ${dotColor}`} />
-                        </motion.button>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {!isOpen && (
+                <div className="fixed right-4 bottom-4 z-[100] sm:right-6 sm:bottom-6">
+                    <ChatToggle
+                        ref={toggleRef}
+                        onClick={() => setIsOpen(true)}
+                        unreadCount={unreadCount}
+                        dotClass={STATUS[status]?.dot}
+                    />
+                </div>
+            )}
         </>
     );
 }

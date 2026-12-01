@@ -1,6 +1,7 @@
 // app/layout.jsx
 
 import { Bricolage_Grotesque, Inter, JetBrains_Mono } from "next/font/google";
+import { AUTH_HINT_SCRIPT } from '@/lib/auth-hint';
 import Script from "next/script";
 import "./globals.css";
 import LayoutWrapper from '@/components/LayoutWrapper';
@@ -110,6 +111,9 @@ export default function RootLayout({ children }) {
             className={`${inter.variable} ${jetbrainsMono.variable} ${bricolage.variable} h-full antialiased dark`}
         >
             <head>
+                {/* Runs before first paint: marks <html data-auth="in"> when a login token is stored,
+                    so the navbar shows an avatar placeholder instead of flashing "Sign in". */}
+                <script dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
                 {/* Fixed Google Analytics to prevent build crashes */}
                 <Script
                     src="https://www.googletagmanager.com/gtag/js?id=G-BLVNBL6E4B"

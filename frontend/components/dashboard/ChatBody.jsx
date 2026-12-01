@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Check, CheckCheck } from 'lucide-react';
+import MessageAttachment from '@/components/chat/MessageAttachment';
 
 export default function ChatBody({ messages, isAdminTyping = false }) {
     const bottomRef = useRef(null);
@@ -39,9 +40,20 @@ export default function ChatBody({ messages, isAdminTyping = false }) {
                                 ? 'bg-brand-teal/10 border border-brand-teal/20 rounded-tr-sm'
                                 : 'bg-white/5 border border-white/5 rounded-tl-sm'
                         }`}>
-                            <p className="text-sm md:text-base leading-relaxed text-slate-200 whitespace-pre-wrap break-words font-medium">
-                                {msg.text}
-                            </p>
+                            {msg.attachment && (
+                                <MessageAttachment
+                                    url={msg.attachment}
+                                    name={msg.attachment_name}
+                                    size={msg.attachment_size}
+                                    tone="theirs"
+                                    className={msg.text ? 'mb-2' : undefined}
+                                />
+                            )}
+                            {msg.text && (
+                                <p className="text-sm md:text-base leading-relaxed text-slate-200 whitespace-pre-wrap break-words font-medium">
+                                    {msg.text}
+                                </p>
+                            )}
 
                             {/* Meta bar: timestamp + read receipt (only on my sent messages) */}
                             <div className={`flex items-center gap-1.5 mt-2 select-none ${isMyMessage ? 'justify-end' : 'justify-start'}`}>

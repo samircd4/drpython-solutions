@@ -1,103 +1,105 @@
-'use client';
+import { Badge } from '@/components/ui/badge';
+import PublicPage from '@/components/site/PublicPage';
+import Reveal from '@/components/site/Reveal';
+import Section from '@/components/site/Section';
+import SectionHeading from '@/components/site/SectionHeading';
+import PageIntro from '@/components/public/PageIntro';
+import NextStep from '@/components/public/NextStep';
 
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Terminal, Cpu, Database, Globe, Shield, Zap, Box, Layers, Code2 } from 'lucide-react';
-import ScrollReveal from '@/components/ScrollReveal';
+export const metadata = {
+    title: 'Tech stack',
+    description:
+        'The tools we build with: Python, Django and FastAPI on the backend, Scrapy and Playwright for scraping, Next.js and Shopify on the front, Docker for deployment.',
+    alternates: { canonical: '/tech-stack' },
+};
 
-const techStack = [
-  {
-    category: "Backend Engine",
-    icon: <Database className="text-brand-red" size={32} />,
-    title: "Python & Distributed Systems",
-    description: "High-concurrency data engines built for extreme throughput and stability.",
-    techs: ["Python", "Django", "FastAPI", "Celery", "Redis"]
-  },
-  {
-    category: "Frontend UI/UX",
-    icon: <Globe className="text-brand-teal" size={32} />,
-    title: "Next.js & Modern React",
-    description: "Ultra-fast, SEO-optimized interfaces that provide a premium user experience.",
-    techs: ["Next.js", "React", "Tailwind CSS", "Framer Motion", "TypeScript"]
-  },
-  {
-    category: "Infrastructure",
-    icon: <Cpu className="text-brand-indigo" size={32} />,
-    title: "Cloud & Automation",
-    description: "Automated, elastic infrastructure that scales with your growth.",
-    techs: ["AWS", "Docker", "Kubernetes", "Terraform", "CI/CD"]
-  },
-  {
-    category: "Security & Trust",
-    icon: <Shield className="text-brand-red" size={32} />,
-    title: "Cyber Security",
-    description: "Military-grade encryption and secure data pipelines for financial apps.",
-    techs: ["E2E Encryption", "OAuth2", "SSL/TLS", "Compliance Auditing"]
-  }
+const groups = [
+    {
+        name: 'Backend and data',
+        use: 'APIs, background jobs and the databases behind them.',
+        tools: ['Python', 'Django', 'FastAPI', 'Celery', 'Redis', 'PostgreSQL', 'OAuth2'],
+    },
+    {
+        name: 'Scraping and automation',
+        use: 'Collecting data on a schedule and replacing manual exports and copy-paste.',
+        tools: ['Scrapy', 'Playwright', 'Scheduled jobs', 'LLM APIs'],
+    },
+    {
+        name: 'Frontend and stores',
+        use: 'Dashboards, marketing sites and online stores, with payments.',
+        tools: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'Framer Motion', 'Shopify', 'Stripe'],
+    },
+    {
+        name: 'Infrastructure',
+        use: 'Packaging, deploying and running what we build.',
+        tools: ['Docker', 'AWS', 'Kubernetes', 'Terraform', 'CI/CD'],
+    },
 ];
 
+// What this website runs on (from the repo: backend/pyproject.toml, frontend/package.json, docker-compose.yml).
+const thisSite = [
+    { part: 'API', tools: 'Django, Django REST Framework, Simple JWT' },
+    { part: 'Live chat', tools: 'Django Channels, Redis' },
+    { part: 'Payments', tools: 'Stripe Checkout' },
+    { part: 'Frontend', tools: 'Next.js, React, TanStack Query, shadcn/ui' },
+    { part: 'Hosting', tools: 'Docker Compose on a VPS' },
+];
+
+// Rhythm: paper (intro), muted (stack), paper (this site), muted (next step), teal footer.
 export default function TechStackPage() {
-  return (
-    <main className="pt-32 pb-24 bg-background min-h-screen">
-      <div className="container mx-auto px-4">
-        {/* Header */}
-        <div className="text-center mb-24">
-          <ScrollReveal>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-red/10 border border-brand-red/20 text-brand-red text-[10px] font-black tracking-[0.2em] uppercase mb-6">
-              <Layers size={12} fill="currentColor" />
-              <span>Industrial Grade</span>
-            </div>
-            <h1 className="text-6xl md:text-8xl font-black text-white mb-8 tracking-tighter leading-[0.9]">
-              Our <span className="text-gradient-red">Stack.</span>
-            </h1>
-            <p className="text-slate-400 text-xl max-w-2xl mx-auto leading-relaxed">
-              We architect high-performance systems using only the most reliable, battle-tested technologies.
-            </p>
-          </ScrollReveal>
-        </div>
+    return (
+        <PublicPage>
+            <PageIntro
+                label="Tech stack"
+                title="Tools we build with"
+                lede="Mostly Python, with Next.js on the front. We pick from this list per project instead of using everything everywhere."
+            />
 
-        {/* Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
-          {techStack.map((stack, index) => (
-            <ScrollReveal key={index} delay={index * 0.1} className="h-full">
-              <div className="p-8 md:p-10 rounded-2xl glass border border-white/5 hover:border-brand-red/30 transition-all group h-full flex flex-col">
-                <div className="flex items-center gap-4 mb-8">
-                  <div className="p-4 rounded-2xl bg-white/5 group-hover:scale-110 transition-transform duration-500">
-                    {stack.icon}
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">{stack.category}</p>
-                    <h2 className="text-2xl font-black text-white">{stack.title}</h2>
-                  </div>
-                </div>
-                <p className="text-slate-400 mb-8 leading-relaxed">
-                  {stack.description}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {stack.techs.map((tech, i) => (
-                    <span key={i} className="px-4 py-2 rounded-xl bg-white/5 border border-white/5 text-xs font-bold text-white/70">
-                      {tech}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </ScrollReveal>
-          ))}
-        </div>
+            <Section tone="muted">
+                <SectionHeading label="Stack" title="By kind of work" />
+                <ul className="mt-12 grid gap-6 md:grid-cols-2">
+                    {groups.map((g, i) => (
+                        <Reveal as="li" key={g.name} delay={i * 0.05} className="rounded-2xl border border-border bg-card p-6 md:p-8">
+                            <h3 className="text-xl font-semibold tracking-tight text-foreground">{g.name}</h3>
+                            <p className="mt-2 leading-relaxed text-muted-foreground">{g.use}</p>
+                            <ul className="mt-6 flex flex-wrap gap-2">
+                                {g.tools.map((t) => (
+                                    <li key={t}>
+                                        <Badge variant="secondary" className="font-mono font-normal">
+                                            {t}
+                                        </Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Reveal>
+                    ))}
+                </ul>
+            </Section>
 
-        {/* Call to Action */}
-        <div className="mt-24 text-center">
-          <ScrollReveal>
-            <div className="p-8 md:p-12 rounded-2xl glass border border-white/10 bg-gradient-to-br from-brand-red/10 to-transparent">
-              <h2 className="text-3xl md:text-4xl font-black text-white mb-6">Need a custom technical assessment?</h2>
-              <p className="text-slate-400 mb-8 max-w-xl mx-auto">Our architects are ready to evaluate your existing stack or design a new one from the ground up.</p>
-              <a href="/contact" className="inline-flex items-center gap-3 px-10 py-5 bg-brand-red text-white rounded-2xl font-black uppercase tracking-widest text-sm shadow-2xl hover:shadow-brand-red/20 transition-all">
-                Let&apos;s Architect <Zap size={18} fill="currentColor" />
-              </a>
-            </div>
-          </ScrollReveal>
-        </div>
-      </div>
-    </main>
-  );
+            <Section>
+                <div className="grid gap-12 lg:grid-cols-12">
+                    <SectionHeading label="Example" title="What this website runs on" className="lg:col-span-5">
+                        The site you are on, including the client dashboard, live chat and checkout, is built on the same stack.
+                    </SectionHeading>
+                    <dl className="divide-y divide-border border-y border-border lg:col-span-7">
+                        {thisSite.map((row) => (
+                            <div key={row.part} className="grid gap-1 py-5 sm:grid-cols-3">
+                                <dt className="font-medium text-foreground">{row.part}</dt>
+                                <dd className="font-mono text-sm text-muted-foreground sm:col-span-2 sm:text-base">{row.tools}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </div>
+            </Section>
+
+            <NextStep
+                tone="muted"
+                title="Not sure what your project needs?"
+                primary={{ href: '/start-project', label: 'Describe your project' }}
+                secondary={{ href: '/contact', label: 'Ask a question' }}
+            >
+                Tell us what you want to automate or build. We&apos;ll suggest a stack and a fixed price.
+            </NextStep>
+        </PublicPage>
+    );
 }

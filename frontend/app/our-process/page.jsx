@@ -1,123 +1,91 @@
-'use client';
+import { Check } from 'lucide-react';
+import PublicPage from '@/components/site/PublicPage';
+import Reveal from '@/components/site/Reveal';
+import Section from '@/components/site/Section';
+import SectionHeading from '@/components/site/SectionHeading';
+import PageIntro from '@/components/public/PageIntro';
+import NextStep from '@/components/public/NextStep';
+import HomeShowcase from '@/components/home/HomeShowcase';
+import { processSteps } from '@/lib/process';
 
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Search, Cpu, Rocket, CheckCircle2, ArrowRight, MessageSquare, Code2, MonitorCheck } from 'lucide-react';
-import ScrollReveal from '@/components/ScrollReveal';
+export const metadata = {
+    title: 'How we work',
+    description:
+        'How a project runs: a scope call with a fixed price, weekly demos in milestones, launch with monitoring, and a full hand-over of code, docs and credentials.',
+    alternates: { canonical: '/our-process' },
+};
 
-const processSteps = [
-  {
-    number: "01",
-    title: "Discovery & Analysis",
-    description: "We deep dive into your business logic, data structures, and pain points to design a roadmap for success.",
-    icon: <Search className="text-brand-teal" size={32} />,
-    color: "brand-teal",
-    details: ["Requirement Gathering", "Feasibility Study", "Architecture Design"]
-  },
-  {
-    number: "02",
-    title: "Engineering & Development",
-    description: "Our engineers build the proprietary engine, focusing on modularity, scalability, and extreme performance.",
-    icon: <Code2 className="text-brand-red" size={32} />,
-    color: "brand-red",
-    details: ["Core Engine Build", "Frontend Integration", "Unit Testing"]
-  },
-  {
-    number: "03",
-    title: "Validation & QA",
-    description: "Rigorous testing across distributed environments ensures 99.9% reliability and sub-100ms latency.",
-    icon: <MonitorCheck className="text-brand-indigo" size={32} />,
-    color: "brand-indigo",
-    details: ["Load Testing", "Security Audits", "E2E Validation"]
-  },
-  {
-    number: "04",
-    title: "Scale & Support",
-    description: "Deployment to production with real-time monitoring and elastic scaling support for your growth.",
-    icon: <Rocket className="text-brand-teal" size={32} />,
-    color: "brand-teal",
-    details: ["Cloud Deployment", "24/7 Monitoring", "Continuous Optimization"]
-  }
+// Payment facts mirror backend/apps/billing/services.py (deposit rule) and the client dashboard.
+const payment = [
+    { title: 'Fixed price first', body: 'You approve the scope and the price before any work starts.' },
+    { title: 'Deposit, then the rest', body: 'Orders of $100 or more start with a 50% deposit. Smaller orders are paid in full upfront.' },
+    { title: 'Card payments through Stripe', body: 'Invoices appear in your dashboard and are paid by card on Stripe Checkout.' },
 ];
 
+// Rhythm: paper (intro), muted (steps), paper (dashboard), muted (payment), paper (next step), teal footer.
 export default function OurProcessPage() {
-  return (
-    <main className="pt-32 pb-24 bg-background min-h-screen">
-      <div className="container mx-auto px-4">
-        {/* Header */}
-        <div className="text-center mb-24">
-          <ScrollReveal>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-teal/10 border border-brand-teal/20 text-brand-teal text-[10px] font-black tracking-[0.2em] uppercase mb-6">
-              <CheckCircle2 size={12} />
-              <span>Proven Methodology</span>
-            </div>
-            <h1 className="text-6xl md:text-8xl font-black text-white mb-8 tracking-tighter leading-[0.9]">
-              Our <span className="text-gradient-teal">Process.</span>
-            </h1>
-            <p className="text-slate-400 text-xl max-w-2xl mx-auto leading-relaxed">
-              From raw data to industrial-scale solutions. We follow a strict engineering workflow to ensure excellence.
-            </p>
-          </ScrollReveal>
-        </div>
+    return (
+        <PublicPage>
+            <PageIntro
+                label="How we work"
+                title="How a project runs"
+                lede="Four steps, the same every time. You always know what happens next and what it costs."
+            />
 
-        {/* Vertical Process Timeline */}
-        <div className="max-w-4xl mx-auto relative">
-          {/* Vertical Line */}
-          <div className="absolute left-1/2 top-0 bottom-0 w-px bg-white/5 -translate-x-1/2 hidden md:block" />
+            <Section tone="muted">
+                <SectionHeading label="Steps" title="From first call to hand-over" />
+                <ol className="mt-12 divide-y divide-border border-y border-border">
+                    {processSteps.map((step, i) => (
+                        <Reveal as="li" key={step.title} delay={i * 0.05} className="grid gap-6 py-10 md:grid-cols-12">
+                            <span className="font-mono text-4xl font-medium text-brand-ink/40 md:col-span-2" aria-hidden="true">
+                                {String(i + 1).padStart(2, '0')}
+                            </span>
+                            <div className="md:col-span-6">
+                                <h3 className="text-2xl font-semibold tracking-tight text-foreground">
+                                    <span className="sr-only">Step {i + 1}: </span>
+                                    {step.title}
+                                </h3>
+                                <p className="mt-3 max-w-prose text-lg leading-relaxed text-muted-foreground">{step.body}</p>
+                            </div>
+                            <div className="md:col-span-4">
+                                <p className="text-sm font-medium text-brand-ink">You get</p>
+                                <ul className="mt-3 space-y-2">
+                                    {step.youGet.map((item) => (
+                                        <li key={item} className="flex gap-2 text-foreground">
+                                            <Check className="mt-1 size-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                                            {item}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </Reveal>
+                    ))}
+                </ol>
+            </Section>
 
-          {processSteps.map((step, index) => (
-            <div key={index} className="relative mb-24 last:mb-0">
-              <ScrollReveal>
-                <div className={`flex flex-col ${index % 2 === 0 ? 'md:flex-row' : 'md:flex-row-reverse'} items-center gap-12`}>
-                  {/* Content */}
-                  <div className={`w-full md:w-1/2 ${index % 2 === 0 ? 'md:text-right' : 'md:text-left'}`}>
-                    <div className={`inline-flex items-center justify-center w-12 h-12 rounded-full glass border border-white/10 text-white font-black text-xl mb-6`}>
-                      {step.number}
-                    </div>
-                    <h2 className="text-3xl font-black text-white mb-4 uppercase tracking-tighter">{step.title}</h2>
-                    <p className="text-slate-400 leading-relaxed mb-6">
-                      {step.description}
-                    </p>
-                    <div className={`flex flex-wrap gap-2 ${index % 2 === 0 ? 'justify-end' : 'justify-start'}`}>
-                      {step.details.map((detail, i) => (
-                        <span key={i} className="text-[10px] font-bold text-slate-500 uppercase tracking-widest border border-white/5 px-3 py-1 rounded-lg">
-                          {detail}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+            <HomeShowcase index={null} />
 
-                  {/* Icon Node */}
-                  <div className="relative z-10">
-                    <div className={`w-24 h-24 rounded-3xl glass border border-white/10 flex items-center justify-center bg-surface-900 shadow-2xl transition-transform group hover:scale-110 duration-500`}>
-                      <div className={`absolute inset-0 bg-${step.color}/10 rounded-3xl blur-2xl opacity-0 group-hover:opacity-100 transition-opacity`} />
-                      {step.icon}
-                    </div>
-                  </div>
+            <Section tone="muted">
+                <SectionHeading label="Payment" title="How you pay">
+                    Prices are fixed per scope, and every payment goes through your dashboard.
+                </SectionHeading>
+                <ul className="mt-12 grid gap-6 md:grid-cols-3">
+                    {payment.map((p, i) => (
+                        <Reveal as="li" key={p.title} delay={i * 0.05} className="rounded-2xl border border-border bg-card p-6">
+                            <h3 className="text-lg font-semibold tracking-tight">{p.title}</h3>
+                            <p className="mt-2 leading-relaxed text-muted-foreground">{p.body}</p>
+                        </Reveal>
+                    ))}
+                </ul>
+            </Section>
 
-                  {/* Spacer for reverse layout */}
-                  <div className="hidden md:block w-1/2" />
-                </div>
-              </ScrollReveal>
-            </div>
-          ))}
-        </div>
-
-        {/* Call to Action */}
-        <div className="mt-32 text-center">
-          <ScrollReveal>
-            <h2 className="text-4xl md:text-5xl font-black text-white mb-8">Ready to start the discovery?</h2>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
-              <a href="/contact" className="px-10 py-5 bg-brand-teal text-white rounded-2xl font-black uppercase tracking-widest text-sm shadow-glow-teal hover:-translate-y-1 transition-all">
-                Book a Session
-              </a>
-              <a href="/services" className="px-10 py-5 glass text-white rounded-2xl font-black uppercase tracking-widest text-sm hover:bg-white/10 transition-all flex items-center gap-2">
-                Browse Services <ArrowRight size={18} />
-              </a>
-            </div>
-          </ScrollReveal>
-        </div>
-      </div>
-    </main>
-  );
+            <NextStep
+                title="Ready for a scope call?"
+                primary={{ href: '/start-project', label: 'Start a project' }}
+                secondary={{ href: '/services', label: 'Browse fixed-price services' }}
+            >
+                Tell us what you need. You&apos;ll get questions or a first scope and a fixed price.
+            </NextStep>
+        </PublicPage>
+    );
 }

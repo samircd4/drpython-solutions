@@ -4,7 +4,29 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- **Chat attachments from the public widget** for signed-in clients: one file per message (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB), picked or pasted, with an optimistic "sending" bubble and Retry on failure. Images preview inline, other files show as a download chip. `/admin/communications` and `/dashboard/comms` now render attachments too (`components/chat/MessageAttachment.jsx`). Guests see a "Sign in to send files" link.
+- Chat messages include `attachment_name` and `attachment_size`.
+- `api.sendChatMessageWithAttachment(text, file)`; `lib/chat-time.js` and `lib/chat-attachments.js` with tests.
+
 ### Changed
+- **Chat widget redesigned** on public design system v1 (`components/Chatbot.jsx` + `components/chat/`): paper window with a teal header, shadcn primitives, no glow, pulse ring or emoji. The header shows the visitor's local date and time; messages are grouped under day separators (Today / Yesterday / `Mon 30 Nov 2026`) with the time on each bubble and the full date and time on hover and for screen readers. Multi-line composer (Enter sends, Shift+Enter adds a line), Esc closes and returns focus to the toggle, reduced motion respected. WebSocket behaviour is unchanged.
+- `POST /client/communications/send_message/` and `POST /admin/communications/{id}/send_message/` moved into `apps/chat/services.py` and now **broadcast the saved message over the WebSocket**, so files sent over REST appear live.
+
+### Security
+- Chat uploads use an allow-list (type checked from the file content, not the browser), 10 MB max (was a 25 MB blocklist), a 5,000-character text cap, and a 30/hour per-user throttle on client sends (`chat_upload`).
+
+- **Every remaining public page is on public design system v1**: `/about`, `/contact`, `/pricing`, `/our-process`, `/tech-stack`, `/start-project`, `/blog`, `/blog/[id]`, `/admin/login` and `/admin/register`. Inner pages share `components/public/PageIntro` and `NextStep`; section numbers (01, 02…) are only used on the home page.
+- `/about` shows only verifiable facts (founder and profiles, contact details, live case-study and review counts). The old stats ("150+ projects", "99.9% uptime", "100% satisfaction"), 2019–2026 timeline, "100M+ requests/mo" and skill bars are removed (owner decision).
+- `/pricing` content moved verbatim into `lib/pricing.js`; `/our-process` and the home page share `lib/process.js`.
+- Forms on `/contact`, `/start-project`, blog comments, sign-in and sign-up use shadcn `Form` + react-hook-form + zod (`lib/schemas/leads.js`, `project.js`, `blog.js`, `auth.js`) with DRF field errors shown on the fields.
+- Blog and service detail pages fetch the item once on the server (`generateMetadata` + page via React `cache()`) and hand it to the client as `initialData`, so each visit counts one view. Blog and BlogPosting JSON-LD are now server-rendered.
+- Shared `Markdown`: copyable code blocks with a language label, and a leading `# Title` that repeats the page title is dropped.
+- Journal cards without a featured image show the grid placeholder used by portfolio cards.
+- **`/portfolio` and `/portfolio/[id]` redesigned** on public design system v1 in `components/portfolio/`. Listing: category tabs with counts, featured first project, skeleton/error/empty states, closing paper section. Detail: server page with `generateMetadata` (title, description, canonical, OG image), facts row, "Ask for something similar" prefilling `/start-project?brief=`, sections only when data exists (overview, case study markdown, other projects).
+- The home page "Recent projects" cards and `/portfolio` share one `components/portfolio/ProjectCard.jsx`.
+- Markdown on public pages renders through one `components/content/Markdown.jsx` (services and portfolio); a leading `# Title` becomes an `h2` so the page keeps one `h1`.
+- `/services`: the closing "Need something that isn't listed?" section is on paper instead of teal, so it no longer sits against the teal footer.
 - **`/services` and `/services/[id]` redesigned** on public design system v1 (`PublicPage` + `Section`, shadcn, TanStack Query), in the new `components/marketplace/`. Listing: All / Saved tabs, search, sort/category/delivery/price filters (mobile `Sheet`), static-cover cards, skeleton/error/empty states, a closing "custom project" section on paper (the footer below is teal). Detail: gallery carousel without autoplay, sticky package card with tier tabs, only sections that have data (about, process, package comparison from real tiers, reviews, FAQ), mobile order bar, 404 state.
 - `/services/[id]` is now a server page with `generateMetadata` (title, description, canonical, OG image); `/services` has static metadata.
 - **Order modal → `OrderDialog`** (shadcn `Dialog`, react-hook-form + zod in `lib/schemas/services.js`, Calendar + Popover deadline, `useMutation`). Same endpoints and behaviour (lead, then server-priced checkout, guest tokens, 409 → sign in).
@@ -13,14 +35,28 @@ All notable changes to this project are recorded here. The format is based on [K
 - `lib/services.js` keeps only server-safe fetchers; saved services moved to `lib/saved-services.js` and sync through `api.*` (no raw `fetch`).
 
 ### Removed
+- `components/AboutUs.jsx`, `Contact.jsx`, `Pricing.jsx`, `ScrollReveal.jsx` and `app/blog/[id]/BlogPostDetail.jsx`.
+- Untrue copy: "scope within 1-2 hours" (contact), "reviewed within 2 hours by a certified engineer" (start-project), "99.9% reliability", "24/7 monitoring", "military-grade encryption" (process and tech stack).
+- Invented portfolio content: four placeholder projects shown when the API was empty or failing, the stock Unsplash fallback image, and on the detail page "Confidential Client", a "Jan 2026" date, made-up impact metrics, a generic "solution" paragraph and a placeholder stack.
+- `components/Portfolio.jsx`.
 - Invented content on the service pages: the "1,240+ projects / 99.8%" stats bar, "Online" badge, fixed tech-comparison matrix, fixed 85/10/5 % rating chart, default features and FAQs, and the 5.0 rating shown for services without reviews.
 - `components/ServiceMarketplace/` (`ServiceMarketplace`, `ServiceCard`, `ServiceSidebar`, `OrderModal`) and `components/Expertise.jsx`.
 
 ### Fixed
+- Refreshing while signed in no longer flashes "Sign in" in the navbar before the avatar appears: a pre-paint hint (`lib/auth-hint.js`) shows an avatar placeholder until the user loads, and falls back to "Sign in" if the stored token turns out to be invalid.
+- Sign-up password rules: at least 8 characters, one capital letter, one small letter, one number and one symbol, shown as a checklist that ticks live while typing (`PASSWORD_RULES` in `lib/schemas/auth.js`), plus a Confirm password field. Client-side only; the server has no rule yet (R10).
+- `/start-project` collected a timeline and company but never sent them; both are now added to the lead description.
+- `/about` and `/pricing` titles: their `metadata` sat in `*View.jsx` files and was ignored.
+- "Forgot password?" faked a "reset link sent" screen; it now explains how to get back in (Google, or email us), since there is no reset endpoint yet.
+- Sign-up's Google button was a fake that always failed; it is now the real Google Identity Services button shared with sign-in.
+- Sign-up checks username availability on blur (`GET /auth/check-username/`), as the docs already claimed.
+- Blog JSON-LD logo pointed at a missing `/logo/logo.png`.
 - Curated service reviews were shown twice on the detail page (`/public/reviews/?service_id=` already includes them); the two sources are now merged by id.
 - Dialogs opened from a plain button now return focus to it on close (`hooks/useReturnFocus.js`).
 
 ### Security
+- Sign-up country auto-detection works again: ipapi.co now answers browsers with a 403 bot challenge and no CORS header, so detection had silently stopped. `lib/geo.js` asks country.is (GeoJS as fallback, 3 s timeout each) from the visitor's IP and sends it with the sign-up. Country is no longer a visible field, and is sent empty if detection fails. The Google sign-up button now sits below the form, as on sign-in. The Google button text is pinned to English (`locale` + `hl=en`).
+- Found, not fixed (backend): `/auth/register/` skips `AUTH_PASSWORD_VALIDATORS` (new risk R10); public leads and comments still have no rate limiting (R6) and comments are auto-approved (R7).
 - **R1 fixed:** guest checkout no longer creates accounts with the shared password `clientpass`. New guest accounts get an unusable password and set one from Settings → Security (a "Set a password" notice shows on the dashboard). Migration `users.0003_lock_guest_default_passwords` locks every non-staff account that still had `clientpass` (this includes local accounts made by `manage.py seed`). A guest whose email already has an account now gets 409 and must sign in, instead of orders being attached to that account.
 - **R2 fixed:** `POST /payments/create-session/` and `POST /public/services/{id}/order/` take `service` + `tier` and price the order from `Service.tiers` in integer cents. Any `price`, `service_title` or `tier_title` from the client is ignored.
 - Stripe error text is no longer returned to the browser from marketplace checkout; it is logged.
@@ -32,6 +68,8 @@ All notable changes to this project are recorded here. The format is based on [K
 - Expected 409 responses are no longer logged as console errors by `lib/api.js`.
 
 ### Added
+- shadcn `radio-group`; `hooks/usePublicBlog.js`, `hooks/useCreateLead.js`; `components/auth/GoogleSignInButton.jsx`. Frontend tests now at 60 (contact, start-project, comments, sign-in, sign-up, blog utils).
+- `lib/public-fetch.js` (server-side public GET, used by `lib/services.js` and the portfolio `generateMetadata`), `lib/portfolio-utils.js`, `usePublicPortfolioItem` and query key `public.portfolioItem`. Tests: `lib/portfolio-utils.test.js`, `components/content/Markdown.test.jsx` (34 frontend tests in total).
 - shadcn primitives `alert`, `calendar`, `dialog`, `input`, `popover`, `select`, `tabs` (dialog z-[200]; select/popover content z-[210]); `date-fns` and `react-day-picker` for the calendar.
 - `api.getPublicServices`, `api.getPublicService`, `api.toggleServiceFavorite`, `api.getFavoriteServices`; query keys `public.services` / `public.service`; hooks `usePublicServices`, `usePublicService`, `useSavedServices`, `useSubmitServiceOrder`, `useServiceCheckout`; `usePublicReviews` takes `{ enabled }`.
 - **Vitest + React Testing Library installed** (`vitest.config.mjs`, `vitest.setup.js`, `npm run test` via `scripts/vitest.mjs`). 23 tests: service utils, new `api.*` methods, OrderDialog (validation, no price sent, 409 sign-in), ShareModal (copy, links, focus return).

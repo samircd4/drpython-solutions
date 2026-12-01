@@ -91,15 +91,16 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 
 | # | Severity | Issue | Location | Fix |
 |---|---|---|---|---|
-| R1 | ✅ Fixed (2026-12-01) | Guest checkout created users with the hardcoded password `"clientpass"` | `apps/billing/services.py` `create_guest_client` | Guest accounts now get an unusable password and set one from Settings → Security (no current password needed). Migration `users.0003` locked every non-staff account that still had `clientpass`. A guest using an email that already has an account gets 409 and must sign in. **Remaining gap:** no emailed password-reset link yet, so a guest who never sets a password can only get back in with Google sign-in (see P1 transactional email) |
+| R1 | ✅ Fixed (2026-12-01) | Guest checkout created users with the hardcoded password `"clientpass"` | `apps/billing/services.py` `create_guest_client` | Guest accounts now get an unusable password and set one from Settings → Security (no current password needed). Migration `users.0003` locked every non-staff account that still had `clientpass`. A guest using an email that already has an account gets 409 and must sign in. **Remaining gap:** no emailed password-reset link yet, so a guest who never sets a password can only get back in with Google sign-in (see P1 transactional email). The sign-in page's "Forgot password?" now says this and offers Google or emailing us; it used to fake a "reset link sent" screen |
 | R2 | ✅ Fixed (2026-12-01) | The marketplace order trusted `price` from the client | `apps/billing/services.py` `resolve_tier_price`, also `PublicServiceOrderView` | The client sends `service` + `tier` key; the price comes from `Service.tiers[tier].price` in integer cents. Any client `price` is ignored |
 | R3 | High | Next.js `/admin/*` guard checks only that the cookie exists | `frontend/proxy.js` | Verify the JWT signature and `is_staff` (or call `/auth/me/`) |
 | R4 | Medium | Tokens are kept in `localStorage`, which is readable by XSS | `lib/api.js` | Move to httpOnly, Secure, SameSite cookies set by the API |
 | R5 | Medium | `?token=` query authentication | `CookieJWTAuthentication` | Short-lived print tokens |
-| R6 | Medium | No rate limiting on login, register, leads or comments | DRF | DRF throttling (`AnonRateThrottle`, `ScopedRateThrottle`) |
+| R6 | Medium | No rate limiting on login, register, leads or comments | DRF | DRF throttling (`AnonRateThrottle`, `ScopedRateThrottle`). The pattern now exists: client chat sends use scope `chat_upload` (30/hour) |
 | R7 | Medium | Blog comments are auto-approved (`is_approved=True`) | `cms.BlogComment` | Moderation queue or spam filter |
 | R8 | Low | Refresh tokens aren't rotated | `SIMPLE_JWT` | `ROTATE_REFRESH_TOKENS=True` + blacklist |
 | R9 | Low | Media is served by Django without access control. Project files are reachable by anyone with the URL | `config/urls.py` | Serve private files through an authenticated view or signed URLs |
+| R10 | Medium | `/auth/register/` doesn't run `AUTH_PASSWORD_VALIDATORS`, so any password (even 1 character) is accepted. The sign-up form now requires 8+ characters with a capital, a small letter, a number and a symbol, plus a confirmation, but that's client-side only | `UserRegisterSerializer` | Call `django.contrib.auth.password_validation.validate_password` in the serializer and return its messages as field errors |
 
 ## 11. Security checklist for PRs
 
