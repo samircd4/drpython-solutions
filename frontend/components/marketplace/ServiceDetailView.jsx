@@ -133,7 +133,9 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
                   content: (
                       <div className="mt-12 grid gap-12 lg:grid-cols-12">
                           {body ? (
-                              <Markdown className="lg:col-span-7">{body}</Markdown>
+                              <Markdown className="lg:col-span-7" pageTitle={service.title}>
+                                  {body}
+                              </Markdown>
                           ) : null}
                           {features.length ? (
                               <div className={cn(body ? 'lg:col-span-5' : 'lg:col-span-12')}>
