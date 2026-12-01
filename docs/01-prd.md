@@ -147,7 +147,7 @@ The migration has five phases:
 | 2. Admin dashboard | Sidebar, Dialog, AlertDialog, Sheet, DropdownMenu, Table, Tabs, Select, Form, Sonner, Chart in `app/admin/**` and `components/admin/**` | `AdminModal`, `ConfirmDangerModal` and the custom admin dropdowns are removed |
 | 3. Client dashboard | Sidebar, Card, Badge, Progress, Tabs, Dialog, Form, Calendar + Popover, ScrollArea (chat) in the buyer tabs | `components/ui/DatePicker.jsx` and `react-tooltip` are removed. Billing, comms, vault and settings use shadcn only |
 | 4. Seller dashboard | Table, Sheet (`SellerProjectDrawer`), Form (`components/services/ServiceForm.jsx`), Tabs, Card (`SellerEarningsCard`) in the seller tabs | Seller services, portfolio, blog and project drawer use shadcn only |
-| 5. Public site | Button, Input, Textarea, Select, Accordion (FAQs), Tabs (tiers, pricing toggle), Dialog (`OrderModal`, `ShareModal`), NavigationMenu + Sheet (`Navbar` on mobile), Card (service, portfolio and blog cards), Form (contact, start-project wizard, login, register), keeping framer-motion animations | Lighthouse accessibility ≥ 95 on `/`, `/services/[id]`, `/start-project` |
+| 5. Public site | Button, Input, Textarea, Select, Accordion (FAQs), Tabs (tiers, pricing toggle), Dialog (`marketplace/OrderDialog`, `ShareModal`), NavigationMenu + Sheet (`Navbar` on mobile), Card (service, portfolio and blog cards), Form (contact, start-project wizard, login, register), keeping framer-motion animations | Lighthouse accessibility ≥ 95 on `/`, `/services/[id]`, `/start-project` |
 
 Phases 3 and 4 share `components/dashboard/**`, so shared pieces (Sidebar, Topbar, Settings) are migrated once in phase 3.
 

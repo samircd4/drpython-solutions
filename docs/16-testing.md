@@ -25,6 +25,7 @@ uv run manage.py test apps.tests.ClientProjectIsolationAPITestCase
 
 # Frontend
 cd frontend
+npm run test       # Vitest (via scripts/vitest.mjs)
 npm run lint
 npm run build      # catches import and route errors
 ```
@@ -42,7 +43,7 @@ Stripe is mocked with `unittest.mock.patch` (see `PublicPaymentSessionCreateAPIT
 | E2E | Playwright | Register → dashboard. Order service → Stripe test checkout. Admin creates invoice → client pays. Chat between two browsers | Top 4 flows in [19-user-flows.md](19-user-flows.md) |
 | Accessibility | `@axe-core/playwright`, Lighthouse | WCAG AA on key pages, especially after the shadcn migration | `/`, `/services/[id]`, `/dashboard/billing`, `/admin/billing` |
 
-**Decided:** Vitest + React Testing Library is the frontend unit stack (`npm run test`). Every endpoint needs the **role-permission matrix**: anonymous, client A, client B (isolation), seller, staff. Playwright E2E comes later. Playwright is used now through the MCP for `ui-review` screenshots. How-to: `.claude/skills/write-tests/SKILL.md`.
+**Decided:** Vitest + React Testing Library is the frontend unit stack (`npm run test`). **Installed** (`vitest.config.mjs`, `vitest.setup.js`, tests next to the code as `*.test.js(x)`). First suites: `lib/service-utils.test.js`, `lib/api.services.test.js`, `components/marketplace/OrderDialog.test.jsx`, `components/ShareModal.test.jsx`. Every endpoint needs the **role-permission matrix**: anonymous, client A, client B (isolation), seller, staff. Playwright E2E comes later. Playwright is used now through the MCP for `ui-review` screenshots. How-to: `.claude/skills/write-tests/SKILL.md`.
 
 **Rules**
 - Every bug fix comes with a test that fails before the fix.

@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **`/services` and `/services/[id]` redesigned** on public design system v1 (`PublicPage` + `Section`, shadcn, TanStack Query), in the new `components/marketplace/`. Listing: All / Saved tabs, search, sort/category/delivery/price filters (mobile `Sheet`), static-cover cards, skeleton/error/empty states, teal "custom project" band. Detail: gallery carousel without autoplay, sticky package card with tier tabs, only sections that have data (about, process, package comparison from real tiers, reviews, FAQ), mobile order bar, 404 state.
+- `/services/[id]` is now a server page with `generateMetadata` (title, description, canonical, OG image); `/services` has static metadata.
+- **Order modal → `OrderDialog`** (shadcn `Dialog`, react-hook-form + zod in `lib/schemas/services.js`, Calendar + Popover deadline, `useMutation`). Same endpoints and behaviour (lead, then server-priced checkout, guest tokens, 409 → sign in).
+- **`ShareModal`** rebuilt as a shadcn `Dialog` with the same props, so blog and portfolio callers are unchanged.
+- The `dark:` Tailwind variant no longer applies inside `.theme-light`. `<html>` always has `.dark`, so shadcn's `dark:bg-input/30` was greying inputs and select triggers on the light public pages (including the home page form).
+- `lib/services.js` keeps only server-safe fetchers; saved services moved to `lib/saved-services.js` and sync through `api.*` (no raw `fetch`).
+
+### Removed
+- Invented content on the service pages: the "1,240+ projects / 99.8%" stats bar, "Online" badge, fixed tech-comparison matrix, fixed 85/10/5 % rating chart, default features and FAQs, and the 5.0 rating shown for services without reviews.
+- `components/ServiceMarketplace/` (`ServiceMarketplace`, `ServiceCard`, `ServiceSidebar`, `OrderModal`) and `components/Expertise.jsx`.
+
+### Fixed
+- Curated service reviews were shown twice on the detail page (`/public/reviews/?service_id=` already includes them); the two sources are now merged by id.
+- Dialogs opened from a plain button now return focus to it on close (`hooks/useReturnFocus.js`).
+
 ### Security
 - **R1 fixed:** guest checkout no longer creates accounts with the shared password `clientpass`. New guest accounts get an unusable password and set one from Settings → Security (a "Set a password" notice shows on the dashboard). Migration `users.0003_lock_guest_default_passwords` locks every non-staff account that still had `clientpass` (this includes local accounts made by `manage.py seed`). A guest whose email already has an account now gets 409 and must sign in, instead of orders being attached to that account.
 - **R2 fixed:** `POST /payments/create-session/` and `POST /public/services/{id}/order/` take `service` + `tier` and price the order from `Service.tiers` in integer cents. Any `price`, `service_title` or `tier_title` from the client is ignored.
@@ -16,6 +32,9 @@ All notable changes to this project are recorded here. The format is based on [K
 - Expected 409 responses are no longer logged as console errors by `lib/api.js`.
 
 ### Added
+- shadcn primitives `alert`, `calendar`, `dialog`, `input`, `popover`, `select`, `tabs` (dialog z-[200]; select/popover content z-[210]); `date-fns` and `react-day-picker` for the calendar.
+- `api.getPublicServices`, `api.getPublicService`, `api.toggleServiceFavorite`, `api.getFavoriteServices`; query keys `public.services` / `public.service`; hooks `usePublicServices`, `usePublicService`, `useSavedServices`, `useSubmitServiceOrder`, `useServiceCheckout`; `usePublicReviews` takes `{ enabled }`.
+- **Vitest + React Testing Library installed** (`vitest.config.mjs`, `vitest.setup.js`, `npm run test` via `scripts/vitest.mjs`). 23 tests: service utils, new `api.*` methods, OrderDialog (validation, no price sent, 409 sign-in), ShareModal (copy, links, focus return).
 - `apps/billing/services.py` (marketplace checkout logic) and `apps/billing/tests.py` (18 tests).
 - `has_usable_password` on `GET /auth/me/`; `POST /auth/change-password/` skips `old_password` for accounts without a password.
 - `api.createCheckoutSession` and `api.submitServiceOrder` in `lib/api.js` (OrderModal no longer uses raw `fetch`); `components/dashboard/SetPasswordNotice.jsx`; `/dashboard/settings?view=security` deep link.
