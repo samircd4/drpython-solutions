@@ -4,7 +4,22 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Security
+- **R1 fixed:** guest checkout no longer creates accounts with the shared password `clientpass`. New guest accounts get an unusable password and set one from Settings → Security (a "Set a password" notice shows on the dashboard). Migration `users.0003_lock_guest_default_passwords` locks every non-staff account that still had `clientpass` (this includes local accounts made by `manage.py seed`). A guest whose email already has an account now gets 409 and must sign in, instead of orders being attached to that account.
+- **R2 fixed:** `POST /payments/create-session/` and `POST /public/services/{id}/order/` take `service` + `tier` and price the order from `Service.tiers` in integer cents. Any `price`, `service_title` or `tier_title` from the client is ignored.
+- Stripe error text is no longer returned to the browser from marketplace checkout; it is logged.
+- Removed debug `console.log` calls in `SecuritySettings` that printed access/refresh token prefixes.
+
+### Fixed
+- Password fields in Settings → Security now have linked labels (`htmlFor`/`id`) and `autocomplete` (`current-password` / `new-password`).
+- The failed-refresh redirect in `lib/api.js` pointed at a non-existent `/login`; it now goes to `/admin/login`. The order modal's "Sign in to continue" link goes to `/admin/login?from=/services/<slug>`.
+- Expected 409 responses are no longer logged as console errors by `lib/api.js`.
+
 ### Added
+- `apps/billing/services.py` (marketplace checkout logic) and `apps/billing/tests.py` (18 tests).
+- `has_usable_password` on `GET /auth/me/`; `POST /auth/change-password/` skips `old_password` for accounts without a password.
+- `api.createCheckoutSession` and `api.submitServiceOrder` in `lib/api.js` (OrderModal no longer uses raw `fetch`); `components/dashboard/SetPasswordNotice.jsx`; `/dashboard/settings?view=security` deep link.
+- Migration `services.0007_alter_servicereview_rating` (the pending model change).
 - **Frontend foundation installed:** shadcn/ui (new-york, `components.json`, brand theme variables in `app/globals.css`, primitives accordion, avatar, badge, button, card, carousel, separator, skeleton), `cn()` in `lib/utils/`, TanStack Query (`app/providers.jsx`, `lib/query-keys.js`, devtools in dev), `.npmrc` with `legacy-peer-deps=true`.
 - `hooks/usePublicPortfolio.js`, `hooks/usePublicReviews.js`.
 - `typescript@~5.9` devDependency so `eslint-config-next` loads (`npm run lint` previously crashed with "Cannot find module 'typescript'").
@@ -51,8 +66,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - Root `README.md` cut down to an overview and quickstart. The detailed content moved into `docs/`.
 
 ### Known issues
-- Guest checkout creates users with a hardcoded password (see `docs/10-auth-security.md`, R1).
-- The `services` app has model changes without a migration.
+- Guest accounts that never set a password can only sign back in with Google until an emailed password-reset flow exists.
 
 ## [1.0.0] — platform v1 (baseline)
 
