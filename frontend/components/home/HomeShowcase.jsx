@@ -10,13 +10,13 @@ const points = [
     { title: 'Invoices', body: 'Pay each milestone by card when you approve it.' },
 ];
 
-// Paper section; the screenshot itself is dark UI, so it carries its own contrast.
-export default function HomeShowcase() {
+// Paper section by default (also used on /our-process); the screenshot itself is dark UI, so it carries its own contrast.
+export default function HomeShowcase({ index = '05', tone = 'paper' }) {
     return (
-        <Section id="dashboard">
+        <Section id="dashboard" tone={tone}>
             <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
                 <SectionHeading
-                    index="05"
+                    index={index}
                     label="Client dashboard"
                     title="Every project gets its own dashboard"
                     className="lg:col-span-7"

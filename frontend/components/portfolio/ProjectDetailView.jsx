@@ -14,6 +14,7 @@ import Reveal from '@/components/site/Reveal';
 import Section from '@/components/site/Section';
 import SectionHeading from '@/components/site/SectionHeading';
 import ShareModal from '@/components/ShareModal';
+import NextStep from '@/components/public/NextStep';
 import ProjectCard from './ProjectCard';
 import { usePublicPortfolio, usePublicPortfolioItem } from '@/hooks/usePublicPortfolio';
 import {
@@ -252,29 +253,14 @@ export default function ProjectDetailView({ idOrSlug }) {
                 </Section>
             ))}
 
-            <Section tone={ctaTone}>
-                <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
-                    <div className="lg:col-span-7">
-                        <h2 className="font-display text-3xl font-semibold leading-[1.15] tracking-tight text-balance md:text-5xl">
-                            Want something like this?
-                        </h2>
-                        <p className="mt-5 max-w-prose text-lg leading-relaxed text-muted-foreground">
-                            Tell us what you need. You&apos;ll get questions or a first scope and a fixed price.
-                        </p>
-                    </div>
-                    <div className="flex flex-col gap-3 sm:flex-row lg:col-span-5 lg:justify-end">
-                        <Button asChild size="lg" className="h-12 gap-2 px-6 text-base hover:shadow-glow-teal">
-                            <Link href={similarProjectHref(project)}>
-                                Start a similar project
-                                <ArrowUpRight className="size-4" aria-hidden="true" />
-                            </Link>
-                        </Button>
-                        <Button asChild size="lg" variant="outline" className="h-12 bg-card px-6 text-base">
-                            <Link href="/portfolio">All projects</Link>
-                        </Button>
-                    </div>
-                </div>
-            </Section>
+            <NextStep
+                tone={ctaTone}
+                title="Want something like this?"
+                primary={{ href: similarProjectHref(project), label: 'Start a similar project' }}
+                secondary={{ href: '/portfolio', label: 'All projects' }}
+            >
+                Tell us what you need. You&apos;ll get questions or a first scope and a fixed price.
+            </NextStep>
 
             <ShareModal
                 isOpen={shareOpen}
