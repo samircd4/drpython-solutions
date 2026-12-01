@@ -20,6 +20,8 @@ frontend/
 │   └── admin/              # staff dashboard + login/register
 ├── components/
 │   ├── ui/                 # shadcn/ui primitives ONLY (plus DatePicker.jsx until it's migrated)
+│   ├── portfolio/          # /portfolio and /portfolio/[id]: ProjectCard (also on home), PortfolioCatalog, ProjectDetailView
+│   ├── content/            # Markdown: shared renderer for admin-authored markdown on public pages
 │   ├── marketplace/        # /services and /services/[id]: catalogue, card, filters, detail view, gallery, pricing card, compare, reviews, OrderDialog
 │   ├── admin/              # admin feature components (chat, charts, map, sidebar)
 │   ├── dashboard/          # client/seller feature components
@@ -31,7 +33,9 @@ frontend/
 ├── lib/
 │   ├── api.js              # API client, auth helpers, media URLs, WebSocket URL
 │   ├── schemas.js          # form validation schemas
+│   ├── public-fetch.js     # server-safe GET for public endpoints (generateMetadata, sitemap)
 │   ├── services.js         # server-safe service fetchers (sitemap, generateMetadata)
+│   ├── portfolio-utils.js  # pure portfolio helpers: category labels, tags, cover, dates, links
 │   ├── saved-services.js   # saved services: localStorage + account sync (client)
 │   ├── service-utils.js    # pure marketplace helpers: prices, tiers, deposit, reviews, filters
 │   └── utils/              # billing-utils, formatters, project-utils (+ cn() once shadcn is added)
@@ -83,7 +87,7 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAdminDashboard` | Admin stats and activity |
 | `useAdminCommsUnread`, `useAdminLeadsUnread`, `useAdminReviewsUnread`, `useBuyerCommsUnread` | Unread badge counters |
 | `useMe` | Current user via TanStack Query (`queryKeys.me`). Only fetches when an access token is stored. Used by the navbar |
-| `usePublicPortfolio`, `usePublicReviews` | TanStack Query hooks for the home page (`GET /public/portfolio/`, `GET /public/reviews/`) |
+| `usePublicPortfolio`, `usePublicPortfolioItem`, `usePublicReviews` | TanStack Query hooks for the public pages (`GET /public/portfolio/`, `GET /public/portfolio/{id-or-slug}/`, `GET /public/reviews/`) |
 
 There's no global store. State lives in hooks and component state. Prefer server components for public pages that only read data, and client components (`"use client"`) for dashboards.
 
