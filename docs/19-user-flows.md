@@ -74,7 +74,7 @@ stateDiagram-v2
 1. The client opens `/dashboard/comms`. History loads from `GET /client/communications/messages/`.
 2. The socket connects to `ws/chat/{thread_id}/?token=…`, joins the group and broadcasts presence.
 3. The admin sees the thread in `/admin/communications` with an online dot and unread count.
-4. Messages, typing and read receipts flow both ways right away. Attachments go over REST.
+4. Messages, typing and read receipts flow both ways right away. Attachments go over REST and are broadcast to the thread, so they also appear live (widget, `/dashboard/comms` and `/admin/communications` all render them).
 
 ## 6. Guest chat
 

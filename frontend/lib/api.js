@@ -1003,6 +1003,22 @@ export const api = {
         });
     },
 
+    /**
+     * [Client] Send a message with a file into the caller's own thread.
+     * POST /client/communications/send_message/ (multipart). The server
+     * validates the file (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB)
+     * and broadcasts the saved message over the thread's WebSocket.
+     */
+    async sendChatMessageWithAttachment(text, file) {
+        const body = new FormData();
+        if (text) body.append("text", text);
+        if (file) body.append("attachment", file);
+        return request('/client/communications/send_message/', {
+            method: "POST",
+            body,
+        });
+    },
+
     // ─── Guest / Visitor Chat (Public Landing Page) ───────────────────────────
 
     /**

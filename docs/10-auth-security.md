@@ -96,7 +96,7 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 | R3 | High | Next.js `/admin/*` guard checks only that the cookie exists | `frontend/proxy.js` | Verify the JWT signature and `is_staff` (or call `/auth/me/`) |
 | R4 | Medium | Tokens are kept in `localStorage`, which is readable by XSS | `lib/api.js` | Move to httpOnly, Secure, SameSite cookies set by the API |
 | R5 | Medium | `?token=` query authentication | `CookieJWTAuthentication` | Short-lived print tokens |
-| R6 | Medium | No rate limiting on login, register, leads or comments | DRF | DRF throttling (`AnonRateThrottle`, `ScopedRateThrottle`) |
+| R6 | Medium | No rate limiting on login, register, leads or comments | DRF | DRF throttling (`AnonRateThrottle`, `ScopedRateThrottle`). The pattern now exists: client chat sends use scope `chat_upload` (30/hour) |
 | R7 | Medium | Blog comments are auto-approved (`is_approved=True`) | `cms.BlogComment` | Moderation queue or spam filter |
 | R8 | Low | Refresh tokens aren't rotated | `SIMPLE_JWT` | `ROTATE_REFRESH_TOKENS=True` + blacklist |
 | R9 | Low | Media is served by Django without access control. Project files are reachable by anyone with the URL | `config/urls.py` | Serve private files through an authenticated view or signed URLs |
