@@ -19,6 +19,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `STRIPE_WEBHOOK_SECRET` | For payments | `""` | `whsec_...` (Stripe CLI) | `whsec_...` (Dashboard) | Webhook signature check |
 | `STRIPE_PAYMENT_METHOD_TYPES` | No | `card` | `card` | `card,link` | Comma-separated Checkout methods |
 | `GOOGLE_CLIENT_ID` | For Google login | `""` | `…apps.googleusercontent.com` | same | Verifies Google ID tokens |
+| `DRF_NUM_PROXIES` | No | `1` | `1` (or `0` with nothing in front) | `1` (nginx). `2` if a CDN such as Cloudflare also sits in front | How many proxies append to `X-Forwarded-For`. Throttles count the client IP the last proxy saw, so spoofed headers can't dodge them |
 
 \* Only if the proxy forwards `X-Forwarded-Proto` and Django is set to trust it. Otherwise HTTPS redirects loop.
 
@@ -31,12 +32,13 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `NEXT_PUBLIC_API_BASE_URL` | **Yes** | **Build** (baked into the JS) | `http://localhost:8000` | `https://api.drpythonsolutions.com` | REST and WebSocket base. Falls back to production if missing |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | For Google login | Build | same as backend `GOOGLE_CLIENT_ID` | same | Google Identity Services button |
 | `NODE_ENV` | No | Run | `development` | `production` | Set by Compose (default `production`) |
+| `API_INTERNAL_URL` | In Docker | Run (server only, never sent to the browser) | unset (`next dev` on the host uses `NEXT_PUBLIC_API_BASE_URL`) | `http://drpython-api:8000` (set in `docker-compose.yml`) | API base for server-side calls from the Next.js server. Used by the `/admin/*` guard in `proxy.js` |
 
 Changing a `NEXT_PUBLIC_*` value needs a rebuild: `docker compose up -d --build drpython_frontend`.
 
 ## 3. Compose-level
 
-`docker-compose.yml` substitutes `${NEXT_PUBLIC_API_BASE_URL}` and `${NEXT_PUBLIC_GOOGLE_CLIENT_ID}` as build args. Compose reads them from the shell or from `.env` in the project directory.
+`docker-compose.yml` substitutes `${NEXT_PUBLIC_API_BASE_URL}` and `${NEXT_PUBLIC_GOOGLE_CLIENT_ID}` as build args. Compose reads them from the shell or from `.env` in the project directory. It also sets `API_INTERNAL_URL=http://drpython-api:8000` for the frontend container; `drpython-api` is a network alias of the API service (the service name has an underscore, which Django rejects as a host), and production `ALLOWED_HOSTS` includes it.
 
 ## 4. Hardcoded settings worth knowing
 

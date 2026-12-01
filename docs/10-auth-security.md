@@ -61,7 +61,9 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 | Staff endpoints | `IsStaffUser` on every `/admin/...` view |
 | Ownership | Client querysets are filtered by `client__user=request.user`. Object-level checks use `IsOwnerOrStaff` |
 | Seller | Seller views filter to `assigned_to=request.user` / `seller_user=request.user` |
-| Frontend | `proxy.js` checks only that the cookie exists on `/admin/*`. The real enforcement is the API |
+| Frontend | `proxy.js` sends the `admin_session` token to `GET /auth/me/` (`lib/admin-guard.js`) on every `/admin/*` request: staff get the page, signed-in non-staff go to `/dashboard`, everyone else to `/admin/login?from=…`. It fails closed if the API can't be reached. The API's `IsStaffUser` is still the real enforcement |
+| Rate limits | `ScopedRateThrottle` per view (anonymous: per client IP; signed in: per user). `auth_login` 10/min (`/auth/token/`, `/auth/google/`), `auth_register` 10/hour, `username_check` 60/min, `public_lead` 10/hour, `blog_comment` 10/hour (POST only), `chat_upload` 30/hour. `NUM_PROXIES` (`DRF_NUM_PROXIES`, default 1) makes DRF use the IP nginx appended to `X-Forwarded-For`, so a spoofed header can't reset a limit. Over the limit → 429 with `Retry-After` |
+| Passwords | `AUTH_PASSWORD_VALIDATORS` (similarity, 8+ characters, common, numeric-only, plus `apps.users.validators.PasswordCompositionValidator`: a capital, a small letter, a number and a symbol, the same rules as the sign-up checklist) run on `/auth/register/` and `/auth/change-password/`. Errors come back on `password` / `new_password` |
 
 ## 7. Transport, CORS and cookies
 
@@ -93,14 +95,14 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 |---|---|---|---|---|
 | R1 | ✅ Fixed (2026-12-01) | Guest checkout created users with the hardcoded password `"clientpass"` | `apps/billing/services.py` `create_guest_client` | Guest accounts now get an unusable password and set one from Settings → Security (no current password needed). Migration `users.0003` locked every non-staff account that still had `clientpass`. A guest using an email that already has an account gets 409 and must sign in. **Remaining gap:** no emailed password-reset link yet, so a guest who never sets a password can only get back in with Google sign-in (see P1 transactional email). The sign-in page's "Forgot password?" now says this and offers Google or emailing us; it used to fake a "reset link sent" screen |
 | R2 | ✅ Fixed (2026-12-01) | The marketplace order trusted `price` from the client | `apps/billing/services.py` `resolve_tier_price`, also `PublicServiceOrderView` | The client sends `service` + `tier` key; the price comes from `Service.tiers[tier].price` in integer cents. Any client `price` is ignored |
-| R3 | High | Next.js `/admin/*` guard checks only that the cookie exists | `frontend/proxy.js` | Verify the JWT signature and `is_staff` (or call `/auth/me/`) |
+| R3 | ✅ Fixed (2026-12-02) | Next.js `/admin/*` guard checked only that the cookie existed | `frontend/proxy.js`, `lib/admin-guard.js` | The guard asks `GET /auth/me/` with the cookie's token and lets only `is_staff` users through. A forged token that claims `is_staff` is rejected by the API. Inside Docker it calls the API at `API_INTERNAL_URL` (`http://drpython-api:8000`) |
 | R4 | Medium | Tokens are kept in `localStorage`, which is readable by XSS | `lib/api.js` | Move to httpOnly, Secure, SameSite cookies set by the API |
 | R5 | Medium | `?token=` query authentication | `CookieJWTAuthentication` | Short-lived print tokens |
-| R6 | Medium | No rate limiting on login, register, leads or comments | DRF | DRF throttling (`AnonRateThrottle`, `ScopedRateThrottle`). The pattern now exists: client chat sends use scope `chat_upload` (30/hour) |
+| R6 | ✅ Fixed (2026-12-02) | No rate limiting on login, register, leads or comments | `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]` | Scoped throttles on login, Google sign-in, register, the username check, leads and comment posts (see §6). **Remaining:** guest chat over WebSocket is still unthrottled, and throttle counters use the default per-process cache, so with several uvicorn workers each worker counts on its own (move to a shared Redis cache when adding workers) |
 | R7 | Medium | Blog comments are auto-approved (`is_approved=True`) | `cms.BlogComment` | Moderation queue or spam filter |
 | R8 | Low | Refresh tokens aren't rotated | `SIMPLE_JWT` | `ROTATE_REFRESH_TOKENS=True` + blacklist |
 | R9 | Low | Media is served by Django without access control. Project files are reachable by anyone with the URL | `config/urls.py` | Serve private files through an authenticated view or signed URLs |
-| R10 | Medium | `/auth/register/` doesn't run `AUTH_PASSWORD_VALIDATORS`, so any password (even 1 character) is accepted. The sign-up form now requires 8+ characters with a capital, a small letter, a number and a symbol, plus a confirmation, but that's client-side only | `UserRegisterSerializer` | Call `django.contrib.auth.password_validation.validate_password` in the serializer and return its messages as field errors |
+| R10 | ✅ Fixed (2026-12-02) | `/auth/register/` didn't run `AUTH_PASSWORD_VALIDATORS`, so any password (even 1 character) was accepted | `UserRegisterSerializer`, `PasswordChangeSerializer` | Both serializers call `validate_password` (with the user, for the similarity check) and return its messages as field errors. A `PasswordCompositionValidator` mirrors the sign-up checklist on the server |
 
 ## 11. Security checklist for PRs
 
