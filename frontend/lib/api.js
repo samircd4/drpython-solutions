@@ -79,7 +79,7 @@ async function _doRefresh() {
 
         if (!res.ok) {
             clearTokens();
-            if (typeof window !== "undefined") window.location.href = "/login";
+            if (typeof window !== "undefined") window.location.href = "/admin/login";
             return null;
         }
 
@@ -187,8 +187,9 @@ async function request(url, options = {}) {
             // 401 = wrong credentials / unauthenticated (expected, caller shows UI message)
             // 404 = resource doesn't exist (expected, caller handles it)
             // 405 = method not allowed (expected during partial backend rollouts)
+            // 409 = conflict the caller explains (e.g. checkout email already registered)
             // Don't flood the console with these — only log unexpected server errors
-            const silentStatuses = [401, 404, 405];
+            const silentStatuses = [401, 404, 405, 409];
             if (!silentStatuses.includes(response.status)) {
                 console.error("API error:", message, {
                     url: finalUrl,
@@ -550,6 +551,27 @@ export const api = {
 
     async checkUsername(username) {
         return request(`/auth/check-username/?username=${encodeURIComponent(username)}`, { skipAuth: true });
+    },
+
+    /**
+     * Marketplace order → Stripe Checkout. The server prices the order from
+     * `service` (id or slug) + `tier` (basic|standard|premium); never send a price.
+     */
+    async createCheckoutSession({ service, tier, name, email, requirements, deadline }) {
+        return request("/payments/create-session/", {
+            method: "POST",
+            skipAuth: !isAuthenticated(),
+            body: JSON.stringify({ service, tier, name, email, requirements, deadline }),
+        });
+    },
+
+    /** Records a marketplace order as a lead (server prices it from the tier). */
+    async submitServiceOrder(serviceId, { tier, name, email, notes }) {
+        return request(`/public/services/${encodeURIComponent(serviceId)}/order/`, {
+            method: "POST",
+            skipAuth: true,
+            body: JSON.stringify({ tier, client_name: name, client_email: email, notes }),
+        });
     },
 
     async changePassword(data) {
