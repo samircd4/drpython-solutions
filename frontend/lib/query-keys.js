@@ -5,5 +5,7 @@ export const queryKeys = {
     public: {
         portfolio: (filters = {}) => ['public', 'portfolio', filters],
         reviews: (filters = {}) => ['public', 'reviews', filters],
+        services: (filters = {}) => ['public', 'services', filters],
+        service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
     },
 };
