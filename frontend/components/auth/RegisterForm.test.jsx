@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-vi.mock('@/lib/api', () => ({ api: { register: vi.fn(), googleLogin: vi.fn(), getMe: vi.fn() } }));
+vi.mock('@/lib/api', () => ({ api: { register: vi.fn(), googleLogin: vi.fn(), getMe: vi.fn(), checkUsername: vi.fn().mockResolvedValue({ available: true }) } }));
 
 async function fill(user) {
     await user.type(screen.getByLabelText('First name'), 'Ada');
@@ -57,5 +57,28 @@ describe('RegisterForm', () => {
         render(<RegisterForm />);
         await fill(user);
         expect(await screen.findByText('A user with that username already exists.')).toBeInTheDocument();
+    });
+});
+
+describe('RegisterForm username check', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('flags a taken username when the field loses focus', async () => {
+        api.checkUsername = vi.fn().mockResolvedValue({ available: false, message: 'Username is already taken.' });
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        await user.type(screen.getByLabelText('Username'), 'ada');
+        await user.tab();
+        expect(api.checkUsername).toHaveBeenCalledWith('ada');
+        expect(await screen.findByText('Username is already taken.')).toBeInTheDocument();
+    });
+
+    it('confirms an available username', async () => {
+        api.checkUsername = vi.fn().mockResolvedValue({ available: true });
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        await user.type(screen.getByLabelText('Username'), 'ada_new');
+        await user.tab();
+        expect(await screen.findByText('Username is available.')).toBeInTheDocument();
     });
 });
