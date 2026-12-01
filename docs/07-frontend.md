@@ -20,9 +20,9 @@ frontend/
 │   └── admin/              # staff dashboard + login/register
 ├── components/
 │   ├── ui/                 # shadcn/ui primitives ONLY (plus DatePicker.jsx until it's migrated)
+│   ├── marketplace/        # /services and /services/[id]: catalogue, card, filters, detail view, gallery, pricing card, compare, reviews, OrderDialog
 │   ├── admin/              # admin feature components (chat, charts, map, sidebar)
 │   ├── dashboard/          # client/seller feature components
-│   ├── ServiceMarketplace/ # marketplace cards, sidebar, OrderModal
 │   ├── services/           # ServiceForm (shared by admin and seller)
 │   ├── site/               # LOCKED public design system blocks: PublicPage, Section, SectionHeading, Reveal, Wordmark
 │   ├── home/               # home page sections (reference implementation of the public system)
@@ -31,7 +31,9 @@ frontend/
 ├── lib/
 │   ├── api.js              # API client, auth helpers, media URLs, WebSocket URL
 │   ├── schemas.js          # form validation schemas
-│   ├── services.js         # service helpers
+│   ├── services.js         # server-safe service fetchers (sitemap, generateMetadata)
+│   ├── saved-services.js   # saved services: localStorage + account sync (client)
+│   ├── service-utils.js    # pure marketplace helpers: prices, tiers, deposit, reviews, filters
 │   └── utils/              # billing-utils, formatters, project-utils (+ cn() once shadcn is added)
 ├── proxy.js                # /admin/* route guard
 ├── next.config.mjs         # standalone output, images, env
@@ -88,7 +90,7 @@ There's no global store. State lives in hooks and component state. Prefer server
 **Target (decided):**
 - **TanStack Query** for all client-side server state ([ADR-0008](adr/0008-tanstack-query.md)). **Installed**; the home page is the first user. The provider is in `app/providers.jsx` (devtools in development only), keys come from `lib/query-keys.js`, and the hooks above are migrated one at a time, keeping their return shapes. Conventions: `.claude/skills/data-fetching/SKILL.md`.
 - **Forms**: shadcn `Form` + react-hook-form + zod, with schemas in `lib/schemas/<domain>.js` ([ADR-0010](adr/0010-react-hook-form-zod.md), `.claude/skills/forms/SKILL.md`).
-- **Tests**: Vitest + React Testing Library, `npm run test` (`.claude/skills/write-tests/SKILL.md`).
+- **Tests**: Vitest + React Testing Library, `npm run test` (`.claude/skills/write-tests/SKILL.md`). **Installed.** `npm run test` goes through `scripts/vitest.mjs`, which fixes a Windows lower-case drive letter (`f:\`) that otherwise makes every suite fail with "failed to find the current suite".
 
 ## 6. shadcn/ui conventions
 
@@ -97,7 +99,9 @@ shadcn/ui is the standard for UI primitives in **all four areas**: the public si
 **Folders**
 - `components/ui/` holds **only** shadcn-generated primitives (`button.jsx`, `dialog.jsx`, …), in lowercase kebab-case as the CLI writes them.
 - Feature components (`components/admin`, `components/dashboard`, …) **compose** primitives and never re-implement them.
-- Installed primitives: `accordion`, `avatar`, `badge`, `button`, `card`, `carousel`, `form`, `label`, `separator`, `sheet`, `skeleton`, `textarea`. Local edits: `carousel` (lint suppression) and `sheet` (z-[200] so it sits above the fixed header, 44px close button).
+- Installed primitives: `accordion`, `alert`, `avatar`, `badge`, `button`, `calendar`, `card`, `carousel`, `dialog`, `form`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `skeleton`, `tabs`, `textarea`. Local edits: `carousel` (lint suppression), `sheet` and `dialog` (z-[200] so they sit above the fixed header, 44px close button), `select` and `popover` content (z-[210] so they open inside a dialog or sheet).
+- **Portaled content on public pages:** dialogs, sheets, select and popover content render under `<body>`, outside `<PublicPage>`, so give the content `className="theme-light"`. `<html>` always has `.dark`; the `dark:` variant skips `.theme-light` subtrees (see `app/globals.css`).
+- **Controlled dialogs** (opened from a plain button, not `DialogTrigger`) don't return focus on close. Spread `useReturnFocus()` (`hooks/useReturnFocus.js`) on `DialogContent`.
 - Forms: `react-hook-form`, `zod` and `@hookform/resolvers` are installed. Schemas live in `lib/schemas/<domain>.js` (first one: `lib/schemas/project.js`). `lib/schemas.js` is the unrelated JSON-LD file.
 - Business content that must not be invented in code (team members, …) lives in `lib/site-config.js`. Sections that read it stay hidden while it's empty.
 - `/start-project` accepts `?brief=` to prefill the description (read with `useSearchParams`; the page wraps the view in `Suspense`). `components/ui/DatePicker.jsx` is legacy and will be replaced.
