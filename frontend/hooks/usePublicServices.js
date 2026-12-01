@@ -23,12 +23,17 @@ export function usePublicServices(filters = {}) {
     });
 }
 
-/** One published service by id or slug. A 404 is final, so it isn't retried. */
-export function usePublicService(idOrSlug) {
+/**
+ * One published service by id or slug. A 404 is final, so it isn't retried.
+ * Each GET counts a view, so the server page passes `initialData` and the client doesn't refetch.
+ */
+export function usePublicService(idOrSlug, initialData) {
     return useQuery({
         queryKey: queryKeys.public.service(idOrSlug),
         queryFn: () => api.getPublicService(idOrSlug),
         enabled: Boolean(idOrSlug),
+        initialData: initialData ?? undefined,
+        staleTime: initialData ? Infinity : 0,
         retry: (count, err) => err?.status !== 404 && count < 1,
     });
 }

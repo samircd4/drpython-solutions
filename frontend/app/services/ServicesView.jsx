@@ -5,7 +5,8 @@ import PublicPage from '@/components/site/PublicPage';
 import Section from '@/components/site/Section';
 import ServiceCatalog from '@/components/marketplace/ServiceCatalog';
 
-// Public design system v1 (locked, docs/06-design.md). Rhythm: paper (intro), muted (catalogue), teal (custom work).
+// Public design system v1 (locked, docs/06-design.md). Rhythm: paper (intro), muted (catalogue), paper (custom work),
+// then the teal footer.
 export default function ServicesView() {
     return (
         <PublicPage>
@@ -29,7 +30,7 @@ export default function ServicesView() {
                 <ServiceCatalog />
             </Section>
 
-            <Section tone="teal">
+            <Section>
                 <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
                     <div className="lg:col-span-7">
                         <h2 className="font-display text-3xl font-semibold leading-[1.15] tracking-tight text-balance md:text-5xl">
@@ -47,7 +48,7 @@ export default function ServicesView() {
                                 <ArrowUpRight className="size-4" aria-hidden="true" />
                             </Link>
                         </Button>
-                        <Button asChild size="lg" variant="outline" className="h-12 bg-transparent px-6 text-base">
+                        <Button asChild size="lg" variant="outline" className="h-12 bg-card px-6 text-base">
                             <Link href="/contact">Ask a question</Link>
                         </Button>
                     </div>

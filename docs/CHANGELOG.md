@@ -5,7 +5,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
-- **`/services` and `/services/[id]` redesigned** on public design system v1 (`PublicPage` + `Section`, shadcn, TanStack Query), in the new `components/marketplace/`. Listing: All / Saved tabs, search, sort/category/delivery/price filters (mobile `Sheet`), static-cover cards, skeleton/error/empty states, teal "custom project" band. Detail: gallery carousel without autoplay, sticky package card with tier tabs, only sections that have data (about, process, package comparison from real tiers, reviews, FAQ), mobile order bar, 404 state.
+- **`/services` and `/services/[id]` redesigned** on public design system v1 (`PublicPage` + `Section`, shadcn, TanStack Query), in the new `components/marketplace/`. Listing: All / Saved tabs, search, sort/category/delivery/price filters (mobile `Sheet`), static-cover cards, skeleton/error/empty states, a closing "custom project" section on paper (the footer below is teal). Detail: gallery carousel without autoplay, sticky package card with tier tabs, only sections that have data (about, process, package comparison from real tiers, reviews, FAQ), mobile order bar, 404 state.
 - `/services/[id]` is now a server page with `generateMetadata` (title, description, canonical, OG image); `/services` has static metadata.
 - **Order modal → `OrderDialog`** (shadcn `Dialog`, react-hook-form + zod in `lib/schemas/services.js`, Calendar + Popover deadline, `useMutation`). Same endpoints and behaviour (lead, then server-priced checkout, guest tokens, 409 → sign in).
 - **`ShareModal`** rebuilt as a shadcn `Dialog` with the same props, so blog and portfolio callers are unchanged.
