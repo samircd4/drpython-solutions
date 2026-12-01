@@ -15,7 +15,8 @@ async function fill(user) {
     await user.type(screen.getByLabelText('Last name'), 'Lovelace');
     await user.type(screen.getByLabelText('Username'), 'ada');
     await user.type(screen.getByLabelText('Email'), 'ada@example.com');
-    await user.type(screen.getByLabelText('Password'), 'long-enough-1');
+    await user.type(screen.getByLabelText('Password', { selector: 'input' }), 'Long-enough-1');
+    await user.type(screen.getByLabelText('Confirm password'), 'Long-enough-1');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 }
 
@@ -27,7 +28,7 @@ describe('RegisterForm', () => {
         render(<RegisterForm />);
         await user.click(screen.getByRole('button', { name: /create account/i }));
         expect(await screen.findByText('Enter your first name.')).toBeInTheDocument();
-        expect(screen.getByText('Use at least 8 characters.')).toBeInTheDocument();
+        expect(screen.getByText('Your password needs everything in the list below.')).toBeInTheDocument();
         expect(api.register).not.toHaveBeenCalled();
     });
 
@@ -42,7 +43,7 @@ describe('RegisterForm', () => {
                 last_name: 'Lovelace',
                 username: 'ada',
                 email: 'ada@example.com',
-                password: 'long-enough-1',
+                password: 'Long-enough-1',
                 company_name: '',
                 country: 'Bangladesh', // auto-detected, no visible field
             }),
@@ -100,5 +101,59 @@ describe('RegisterForm country detection', () => {
         await waitFor(() => expect(detectCountry).toHaveBeenCalled());
         await fill(user);
         await waitFor(() => expect(api.register).toHaveBeenCalledWith(expect.objectContaining({ country: '' })));
+    });
+});
+
+describe('RegisterForm password checklist', () => {
+    beforeEach(() => vi.clearAllMocks());
+    const item = (label) => screen.getByText(label).closest('li');
+    const pwInput = () => screen.getByLabelText('Password', { selector: 'input' });
+
+    it('ticks each rule as the password is typed', async () => {
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        const rules = ['At least 8 characters', 'One capital letter', 'One small letter', 'One number', 'One symbol'];
+        for (const label of rules) expect(item(label)).toHaveTextContent('not yet');
+        await user.type(pwInput(), 'abc');
+        expect(item('One small letter')).toHaveTextContent('done');
+        expect(item('One capital letter')).toHaveTextContent('not yet');
+        await user.type(pwInput(), 'D12');
+        expect(item('One capital letter')).toHaveTextContent('done');
+        expect(item('One number')).toHaveTextContent('done');
+        await user.type(pwInput(), '!xy');
+        for (const label of rules) expect(item(label)).toHaveTextContent('done');
+    });
+
+    it('shows when the confirmation matches', async () => {
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        await user.type(pwInput(), 'Secure#2026');
+        await user.type(screen.getByLabelText('Confirm password'), 'Secure#202');
+        expect(screen.getByText('Passwords must match')).toBeInTheDocument();
+        await user.type(screen.getByLabelText('Confirm password'), '6');
+        expect(screen.getByText('Passwords match')).toBeInTheDocument();
+    });
+
+    it('blocks submit until every rule is met, and never sends the confirmation', async () => {
+        api.register.mockResolvedValue({});
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        await user.type(screen.getByLabelText('First name'), 'Ada');
+        await user.type(screen.getByLabelText('Last name'), 'Lovelace');
+        await user.type(screen.getByLabelText('Username'), 'ada');
+        await user.type(screen.getByLabelText('Email'), 'ada@example.com');
+        await user.type(pwInput(), 'longpassword1');
+        await user.type(screen.getByLabelText('Confirm password'), 'longpassword1');
+        await user.click(screen.getByRole('button', { name: /create account/i }));
+        expect(await screen.findByText('Your password needs everything in the list below.')).toBeInTheDocument();
+        expect(api.register).not.toHaveBeenCalled();
+
+        await user.clear(pwInput());
+        await user.type(pwInput(), 'Longpassword1!');
+        await user.clear(screen.getByLabelText('Confirm password'));
+        await user.type(screen.getByLabelText('Confirm password'), 'Longpassword1!');
+        await user.click(screen.getByRole('button', { name: /create account/i }));
+        await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1));
+        expect(api.register.mock.calls[0][0]).not.toHaveProperty('confirm_password');
     });
 });
