@@ -42,7 +42,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - Dialogs opened from a plain button now return focus to it on close (`hooks/useReturnFocus.js`).
 
 ### Security
-- Sign-up no longer sends every visitor's IP to ipapi.co to guess the country; it uses the browser's region (`Intl`).
+- Sign-up country auto-detection works again: ipapi.co now answers browsers with a 403 bot challenge and no CORS header, so detection had silently stopped. `lib/geo.js` asks country.is (GeoJS as fallback, 3 s timeout each) from the visitor's IP; the field stays editable and is left empty if detection fails. The Google button text is pinned to English (`locale` + `hl=en`).
 - Found, not fixed (backend): `/auth/register/` skips `AUTH_PASSWORD_VALIDATORS` (new risk R10); public leads and comments still have no rate limiting (R6) and comments are auto-approved (R7).
 - **R1 fixed:** guest checkout no longer creates accounts with the shared password `clientpass`. New guest accounts get an unusable password and set one from Settings → Security (a "Set a password" notice shows on the dashboard). Migration `users.0003_lock_guest_default_passwords` locks every non-staff account that still had `clientpass` (this includes local accounts made by `manage.py seed`). A guest whose email already has an account now gets 409 and must sign in, instead of orders being attached to that account.
 - **R2 fixed:** `POST /payments/create-session/` and `POST /public/services/{id}/order/` take `service` + `tier` and price the order from `Service.tiers` in integer cents. Any `price`, `service_title` or `tier_title` from the client is ignored.

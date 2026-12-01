@@ -3,9 +3,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RegisterForm from './RegisterForm';
 import { api } from '@/lib/api';
+import { detectCountry } from '@/lib/geo';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('@/lib/geo', () => ({ detectCountry: vi.fn().mockResolvedValue('Bangladesh') }));
 vi.mock('@/lib/api', () => ({ api: { register: vi.fn(), googleLogin: vi.fn(), getMe: vi.fn(), checkUsername: vi.fn().mockResolvedValue({ available: true }) } }));
 
 async function fill(user) {
@@ -80,5 +82,23 @@ describe('RegisterForm username check', () => {
         await user.type(screen.getByLabelText('Username'), 'ada_new');
         await user.tab();
         expect(await screen.findByText('Username is available.')).toBeInTheDocument();
+    });
+});
+
+describe('RegisterForm country detection', () => {
+    it('fills the detected country', async () => {
+        render(<RegisterForm />);
+        await waitFor(() => expect(screen.getByLabelText('Country (optional)')).toHaveValue('Bangladesh'));
+    });
+
+    it('never overwrites a country the user already typed', async () => {
+        let resolve;
+        detectCountry.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        await user.type(screen.getByLabelText('Country (optional)'), 'Canada');
+        resolve('Bangladesh');
+        await waitFor(() => expect(detectCountry).toHaveBeenCalled());
+        expect(screen.getByLabelText('Country (optional)')).toHaveValue('Canada');
     });
 });

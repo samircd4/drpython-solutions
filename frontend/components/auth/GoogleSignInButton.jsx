@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 
-const GSI_SRC = 'https://accounts.google.com/gsi/client';
+// hl=en: button text in English like the rest of the site (also set per button via locale).
+const GSI_SRC = 'https://accounts.google.com/gsi/client?hl=en';
 
 /**
  * Google's own "Continue with Google" button (Google Identity Services).
@@ -40,6 +41,7 @@ export default function GoogleSignInButton({ onCredential, loading = false, text
                 text,
                 shape: 'pill',
                 logo_alignment: 'center',
+                locale: 'en', // match the site language instead of the visitor's Google locale
                 width: Math.min(width, 400),
             });
         };
