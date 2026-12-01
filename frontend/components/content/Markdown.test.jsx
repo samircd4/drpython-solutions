@@ -26,3 +26,12 @@ describe('Markdown', () => {
         expect(container).toBeEmptyDOMElement();
     });
 });
+
+describe('withoutLeadingTitle', () => {
+    it('drops a leading heading that repeats the page title', async () => {
+        const { withoutLeadingTitle } = await import('./Markdown');
+        expect(withoutLeadingTitle('# High-Velocity Scraping!\n\nBody.', 'High velocity scraping')).toBe('Body.');
+        expect(withoutLeadingTitle('# Another heading\n\nBody.', 'Title')).toBe('# Another heading\n\nBody.');
+        expect(withoutLeadingTitle('Body only.', 'Title')).toBe('Body only.');
+    });
+});

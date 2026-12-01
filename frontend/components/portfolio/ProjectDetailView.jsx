@@ -150,7 +150,9 @@ export default function ProjectDetailView({ idOrSlug }) {
                   id: 'case-study',
                   label: 'Case study',
                   title: 'How it was built',
-                  content: <Markdown className="mt-12">{project.content_markdown}</Markdown>,
+                  content: <Markdown className="mt-12" pageTitle={project.title}>
+                          {project.content_markdown}
+                      </Markdown>,
               }
             : null,
         more.length

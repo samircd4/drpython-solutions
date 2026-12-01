@@ -7,6 +7,9 @@ export const queryKeys = {
         portfolioItem: (idOrSlug) => ['public', 'portfolio-item', String(idOrSlug)],
         reviews: (filters = {}) => ['public', 'reviews', filters],
         services: (filters = {}) => ['public', 'services', filters],
+        blog: (filters = {}) => ['public', 'blog', filters],
+        blogPost: (slug) => ['public', 'blog-post', String(slug)],
+        blogComments: (slug) => ['public', 'blog-comments', String(slug)],
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
     },
 };
