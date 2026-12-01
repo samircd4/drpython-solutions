@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { postLoginPath, registerSchema } from '@/lib/schemas/auth';
+import { detectCountry } from '@/lib/geo';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,15 +54,18 @@ export default function RegisterForm() {
         defaultValues: { first_name: '', last_name: '', username: '', email: '', password: '', company_name: '', country: '' },
     });
 
-    // Prefill the country from the browser's region (no third-party lookup).
+    // Auto-detect the country from the visitor's IP (lib/geo.js). Never overwrites what they typed.
+    const [detectingCountry, setDetectingCountry] = useState(true);
     useEffect(() => {
-        try {
-            const region = new Intl.Locale(navigator.language).maximize().region;
-            const name = region && new Intl.DisplayNames(['en'], { type: 'region' }).of(region);
-            if (name && !form.getValues('country')) form.setValue('country', name);
-        } catch {
-            /* unsupported browser: the field stays empty and optional */
-        }
+        let alive = true;
+        detectCountry().then((country) => {
+            if (!alive) return;
+            if (country && !form.getValues('country')) form.setValue('country', country);
+            setDetectingCountry(false);
+        });
+        return () => {
+            alive = false;
+        };
     }, [form]);
 
     const checkUsername = async () => {
@@ -155,11 +159,11 @@ export default function RegisterForm() {
                         </Alert>
                     ) : null}
 
-                    <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="grid items-start gap-5 sm:grid-cols-2">
                         <TextField control={control} name="first_name" label="First name" autoComplete="given-name" />
                         <TextField control={control} name="last_name" label="Last name" autoComplete="family-name" />
                     </div>
-                    <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="grid items-start gap-5 sm:grid-cols-2">
                         <FormField
                             control={control}
                             name="username"
@@ -226,9 +230,16 @@ export default function RegisterForm() {
                         )}
                     />
 
-                    <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="grid items-start gap-5 sm:grid-cols-2">
                         <TextField control={control} name="company_name" label="Company (optional)" autoComplete="organization" />
-                        <TextField control={control} name="country" label="Country (optional)" autoComplete="country-name" />
+                        <TextField
+                            control={control}
+                            name="country"
+                            label="Country (optional)"
+                            autoComplete="country-name"
+                            placeholder={detectingCountry ? 'Detecting…' : undefined}
+                            description="Detected from your connection. Change it if it's wrong."
+                        />
                     </div>
 
                     <Button type="submit" className="h-11 w-full gap-2" disabled={submitting}>
