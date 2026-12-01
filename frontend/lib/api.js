@@ -1,6 +1,7 @@
 /**
  * API client to communicate with the Django REST Framework backend.
  */
+import { markSignedIn, markSignedOut } from './auth-hint';
 export const getApiBaseUrl = () => {
     if (typeof window !== "undefined") {
         const host = window.location.hostname;
@@ -50,6 +51,7 @@ function clearTokens() {
     localStorage.removeItem("chat_thread_id");
     document.cookie =
         "admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
+    markSignedOut();
 }
 
 // ─── Refresh lock ──────────────────────────────────────────────────────────
@@ -297,6 +299,7 @@ export const api = {
             localStorage.setItem("access_token", res.access);
             localStorage.setItem("refresh_token", res.refresh);
             document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
         }
         return res;
     },
@@ -311,6 +314,7 @@ export const api = {
             localStorage.setItem("access_token", res.access);
             localStorage.setItem("refresh_token", res.refresh);
             document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
         }
         return res;
     },
@@ -325,6 +329,7 @@ export const api = {
             localStorage.setItem("access_token", res.access);
             localStorage.setItem("refresh_token", res.refresh);
             document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
         }
         return res;
     },

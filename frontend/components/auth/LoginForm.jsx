@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, Eye, EyeOff, LayoutDashboard, Loader2, LogOut, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
+import { markSignedOut } from '@/lib/auth-hint';
 import { contact } from '@/lib/site-config';
 import { loginSchema, otpSchema, postLoginPath } from '@/lib/schemas/auth';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -23,6 +24,7 @@ function clearTokens() {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     document.cookie = 'admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+    markSignedOut();
 }
 
 function displayName(user) {
