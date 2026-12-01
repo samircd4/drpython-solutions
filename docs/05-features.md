@@ -26,7 +26,7 @@ The marketing site is dark, animated (framer-motion) and uses glassmorphism. Eve
 | `/our-process` | How a project runs | The four steps shared with the home page (`lib/process.js`) with what you get at each, the client dashboard block, and payment terms matching billing (50% deposit at $100+, Stripe) | static |
 | `/tech-stack` | Technologies | Tools grouped by kind of work, plus what this website itself runs on | static |
 | `/admin/login` | Login for everyone (`components/auth/`, light palette) | Username and password, 6-digit code step when 2FA is required, Google sign-in, "already signed in" view. Staff go to `/admin` (or `?from=` inside it), others to `/dashboard`. "Forgot password?" explains how to get back in (Google, or email us): there is no reset email yet | `POST /auth/token/`, `POST /auth/google/` |
-| `/admin/register` | Self sign-up | Google sign-up (real GIS button; `/auth/google/` creates the account) or first and last name, username (availability checked on blur), email, password (8+ characters), optional company and country (auto-detected from the visitor's IP via country.is, with GeoJS as fallback; left empty if both fail) | `POST /auth/register/`, `GET /auth/check-username/`, `POST /auth/google/` |
+| `/admin/register` | Self sign-up | First and last name, username (availability checked on blur), email, password (8+ characters), optional company; then "or" and the Google sign-up button (real GIS button; `/auth/google/` creates the account). Country is not a visible field: it is auto-detected from the visitor's IP (country.is, GeoJS fallback) and sent with the form, empty if detection fails | `POST /auth/register/`, `GET /auth/check-username/`, `POST /auth/google/` |
 
 ---
 

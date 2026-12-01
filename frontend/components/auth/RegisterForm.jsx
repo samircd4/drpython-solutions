@@ -17,7 +17,8 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import AuthShell from './AuthShell';
 import GoogleSignInButton from './GoogleSignInButton';
 
-const FIELDS = ['first_name', 'last_name', 'username', 'email', 'password', 'company_name', 'country'];
+// Visible fields only: a server error on `country` (hidden, auto-detected) goes to the form-level alert.
+const FIELDS = ['first_name', 'last_name', 'username', 'email', 'password', 'company_name'];
 
 function TextField({ control, name, label, description, ...inputProps }) {
     return (
@@ -54,14 +55,12 @@ export default function RegisterForm() {
         defaultValues: { first_name: '', last_name: '', username: '', email: '', password: '', company_name: '', country: '' },
     });
 
-    // Auto-detect the country from the visitor's IP (lib/geo.js). Never overwrites what they typed.
-    const [detectingCountry, setDetectingCountry] = useState(true);
+    // Country is not a visible field: it's auto-detected from the visitor's IP (lib/geo.js)
+    // and sent with the sign-up. Empty if detection fails (the field is optional server-side).
     useEffect(() => {
         let alive = true;
         detectCountry().then((country) => {
-            if (!alive) return;
-            if (country && !form.getValues('country')) form.setValue('country', country);
-            setDetectingCountry(false);
+            if (alive && country) form.setValue('country', country);
         });
         return () => {
             alive = false;
@@ -140,17 +139,6 @@ export default function RegisterForm() {
                 </>
             }
         >
-            {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? (
-                <>
-                    <GoogleSignInButton onCredential={onGoogle} loading={googleLoading} text="signup_with" />
-                    <div className="my-6 flex items-center gap-3 text-sm text-muted-foreground">
-                        <Separator className="flex-1" />
-                        or with a username
-                        <Separator className="flex-1" />
-                    </div>
-                </>
-            ) : null}
-
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5">
                     {error ? (
@@ -230,17 +218,8 @@ export default function RegisterForm() {
                         )}
                     />
 
-                    <div className="grid items-start gap-5 sm:grid-cols-2">
-                        <TextField control={control} name="company_name" label="Company (optional)" autoComplete="organization" />
-                        <TextField
-                            control={control}
-                            name="country"
-                            label="Country (optional)"
-                            autoComplete="country-name"
-                            placeholder={detectingCountry ? 'Detecting…' : undefined}
-                            description="Detected from your connection. Change it if it's wrong."
-                        />
-                    </div>
+                    {/* Country isn't asked for: it's auto-detected (lib/geo.js) and sent with the form. */}
+                    <TextField control={control} name="company_name" label="Company (optional)" autoComplete="organization" />
 
                     <Button type="submit" className="h-11 w-full gap-2" disabled={submitting}>
                         {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
@@ -248,6 +227,17 @@ export default function RegisterForm() {
                     </Button>
                 </form>
             </Form>
+
+            {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? (
+                <>
+                    <div className="my-6 flex items-center gap-3 text-sm text-muted-foreground">
+                        <Separator className="flex-1" />
+                        or
+                        <Separator className="flex-1" />
+                    </div>
+                    <GoogleSignInButton onCredential={onGoogle} loading={googleLoading} text="signup_with" />
+                </>
+            ) : null}
         </AuthShell>
     );
 }

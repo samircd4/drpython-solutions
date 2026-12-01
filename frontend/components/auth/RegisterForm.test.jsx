@@ -16,7 +16,6 @@ async function fill(user) {
     await user.type(screen.getByLabelText('Username'), 'ada');
     await user.type(screen.getByLabelText('Email'), 'ada@example.com');
     await user.type(screen.getByLabelText('Password'), 'long-enough-1');
-    await user.clear(screen.getByLabelText('Country (optional)'));
     await user.click(screen.getByRole('button', { name: /create account/i }));
 }
 
@@ -45,7 +44,7 @@ describe('RegisterForm', () => {
                 email: 'ada@example.com',
                 password: 'long-enough-1',
                 company_name: '',
-                country: '',
+                country: 'Bangladesh', // auto-detected, no visible field
             }),
         );
         expect(await screen.findByRole('heading', { name: 'Account created' })).toBeInTheDocument();
@@ -86,19 +85,20 @@ describe('RegisterForm username check', () => {
 });
 
 describe('RegisterForm country detection', () => {
-    it('fills the detected country', async () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('has no visible country field', () => {
         render(<RegisterForm />);
-        await waitFor(() => expect(screen.getByLabelText('Country (optional)')).toHaveValue('Bangladesh'));
+        expect(screen.queryByLabelText(/country/i)).not.toBeInTheDocument();
     });
 
-    it('never overwrites a country the user already typed', async () => {
-        let resolve;
-        detectCountry.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    it('sends an empty country when detection fails', async () => {
+        detectCountry.mockResolvedValueOnce('');
+        api.register.mockResolvedValue({});
         const user = userEvent.setup();
         render(<RegisterForm />);
-        await user.type(screen.getByLabelText('Country (optional)'), 'Canada');
-        resolve('Bangladesh');
         await waitFor(() => expect(detectCountry).toHaveBeenCalled());
-        expect(screen.getByLabelText('Country (optional)')).toHaveValue('Canada');
+        await fill(user);
+        await waitFor(() => expect(api.register).toHaveBeenCalledWith(expect.objectContaining({ country: '' })));
     });
 });
