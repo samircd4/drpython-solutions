@@ -33,9 +33,9 @@ The access token lasts 60 minutes and the refresh token 7 days. The default perm
 | POST        | `/auth/token/refresh/`             | 🌐   | `{refresh}` → `{access}`. Fails for revoked sessions             |
 | POST        | `/auth/logout/`                    | 🔑   | Revoke the refresh token (`refresh` in the body or cookie)       |
 | POST        | `/auth/google/`                    | 🌐   | `{credential: <Google ID token>}` → tokens                       |
-| GET / PATCH | `/auth/me/`                        | 🔑   | Current user. PATCH updates the profile (multipart for `avatar`) |
+| GET / PATCH | `/auth/me/`                        | 🔑   | Current user (includes `has_usable_password`). PATCH updates the profile (multipart for `avatar`) |
 | GET         | `/auth/check-username/?username=x` | 🌐   | `{available, message?}`                                          |
-| POST        | `/auth/change-password/`           | 🔑   | Change password                                                  |
+| POST        | `/auth/change-password/`           | 🔑   | Change password `{old_password, new_password, confirm_password}`. `old_password` is skipped when the account has no usable password (guest checkout) |
 | POST        | `/auth/switch-role/`               | 🔑   | `{active_role: "buyer" \| "seller"}`                             |
 | POST        | `/auth/become-seller/`             | 🔑   | Create a seller profile and grant the seller role                |
 | POST        | `/auth/become-buyer/`              | 🔑   | Grant the buyer role                                             |
@@ -98,7 +98,7 @@ POST /auth/register/
 | GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, ordering |
 | GET                  | `/public/services/categories/` (alias `/public/categories/`) | 🌐   | Categories. Query: `type`                                    |
 | GET                  | `/public/services/{id-or-slug}/`                             | 🌐   | Detail (tiers, FAQs, roadmap, reviews)                       |
-| POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent for a service                                   |
+| POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent (creates a lead): `{tier, client_name, client_email, notes}`. Tier title and price come from the service |
 | POST                 | `/public/services/{id-or-slug}/favorite/`                    | 🔑   | Toggle favorite                                              |
 | GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials)                               |
 | GET                  | `/client/services/favorites/`                                | 🔑   | My favorite services                                         |
@@ -250,7 +250,7 @@ Money fields end in `_cents` and are integers.
 
 | Method | Path                        | Auth             | Description                                                                                                                                                          |
 | ------ | --------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/payments/create-session/` | 🌐               | Marketplace order: `{name, email, requirements, deadline (YYYY-MM-DD), service_title, tier_title, price}` creates the project and invoice and returns the Stripe URL |
+| POST   | `/payments/create-session/` | 🌐               | Marketplace order: `{service (id or slug), tier (basic\|standard\|premium), name, email, requirements, deadline (YYYY-MM-DD)}` creates the project and invoice and returns the Stripe URL. Priced server-side from the tier. 400 unknown tier, 404 unknown/unpublished service, 409 guest email already registered, 503 Stripe not configured. A new guest also gets `access`/`refresh` |
 | POST   | `/billing/stripe/webhook/`  | Stripe signature | `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`                                                 |
 
 ### Admin (per project)

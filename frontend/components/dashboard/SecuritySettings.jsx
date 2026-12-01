@@ -11,6 +11,9 @@ export default function SecuritySettings({ currentUser }) {
     const [isChanging, setIsChanging] = useState(false);
     const [passwordErrors, setPasswordErrors] = useState({});
     const [passwordSuccess, setPasswordSuccess] = useState('');
+    // Guest-checkout accounts start without a password; they set one without a current password.
+    const [passwordJustSet, setPasswordJustSet] = useState(false);
+    const hasPassword = passwordJustSet || currentUser?.has_usable_password !== false;
 
     // Two-Factor Auth
     const [otpStep, setOtpStep] = useState('initial'); // initial, setup, verify, disable
@@ -46,11 +49,15 @@ export default function SecuritySettings({ currentUser }) {
 
         try {
             await api.changePassword({
-                old_password: oldPassword,
+                ...(hasPassword ? { old_password: oldPassword } : {}),
                 new_password: newPassword,
                 confirm_password: confirmPassword,
             });
-            setPasswordSuccess('Password changed successfully!');
+            setPasswordSuccess(hasPassword ? 'Password changed successfully!' : 'Password set. You can now sign in with your email and this password.');
+            if (!hasPassword && typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('drpython:password-set'));
+            }
+            setPasswordJustSet(true);
             setOldPassword('');
             setNewPassword('');
             setConfirmPassword('');
@@ -114,15 +121,11 @@ export default function SecuritySettings({ currentUser }) {
 
     // Sessions Functions
     const fetchSessions = async () => {
-        console.log("=== fetchSessions ===");
-        console.log("localStorage.access_token:", localStorage.getItem("access_token") ? localStorage.getItem("access_token").substring(0, 20) + "..." : "NONE");
-        console.log("localStorage.refresh_token:", localStorage.getItem("refresh_token") ? localStorage.getItem("refresh_token").substring(0, 20) + "..." : "NONE");
 
         setSessionsLoading(true);
         setSessionsError('');
         try {
             const data = await api.getActiveSessions();
-            console.log("getActiveSessions response:", data);
             setSessions(data);
         } catch (error) {
             console.error("getActiveSessions error:", error);
@@ -160,7 +163,10 @@ export default function SecuritySettings({ currentUser }) {
         <div className="max-w-2xl space-y-6">
             {/* Password Change Section */}
             <div className="glass border-white/5 rounded-xl p-6">
-                <h2 className="text-xs font-black text-white uppercase tracking-widest mb-4">Change Password</h2>
+                <h2 id="password" className="text-xs font-black text-white uppercase tracking-widest mb-4">{hasPassword ? 'Change Password' : 'Set a Password'}</h2>
+                {!hasPassword && (
+                    <p className="text-xs text-muted mb-4">Your account was created at checkout. Set a password so you can sign in again later.</p>
+                )}
                 <form onSubmit={handleChangePassword} className="space-y-4">
                     {passwordSuccess && (
                         <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs">
@@ -174,10 +180,13 @@ export default function SecuritySettings({ currentUser }) {
                     )}
 
                     <div className="space-y-3">
+                        {hasPassword && (
                         <div className="space-y-1.5">
-                            <label className="text-[8px] font-black uppercase tracking-widest text-muted ml-2">Current Password</label>
+                            <label htmlFor="old-password" className="text-[8px] font-black uppercase tracking-widest text-muted ml-2">Current Password</label>
                             <input
+                                id="old-password"
                                 type="password"
+                                autoComplete="current-password"
                                 value={oldPassword}
                                 onChange={(e) => setOldPassword(e.target.value)}
                                 className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-xs text-white focus:outline-none focus:border-brand-teal/50"
@@ -189,11 +198,14 @@ export default function SecuritySettings({ currentUser }) {
                                 </p>
                             )}
                         </div>
+                        )}
 
                         <div className="space-y-1.5">
-                            <label className="text-[8px] font-black uppercase tracking-widest text-muted ml-2">New Password</label>
+                            <label htmlFor="new-password" className="text-[8px] font-black uppercase tracking-widest text-muted ml-2">New Password</label>
                             <input
+                                id="new-password"
                                 type="password"
+                                autoComplete="new-password"
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
                                 className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-xs text-white focus:outline-none focus:border-brand-teal/50"
@@ -208,9 +220,11 @@ export default function SecuritySettings({ currentUser }) {
                         </div>
 
                         <div className="space-y-1.5">
-                            <label className="text-[8px] font-black uppercase tracking-widest text-muted ml-2">Confirm New Password</label>
+                            <label htmlFor="confirm-password" className="text-[8px] font-black uppercase tracking-widest text-muted ml-2">Confirm New Password</label>
                             <input
+                                id="confirm-password"
                                 type="password"
+                                autoComplete="new-password"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
                                 className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-xs text-white focus:outline-none focus:border-brand-teal/50"
@@ -236,7 +250,7 @@ export default function SecuritySettings({ currentUser }) {
                             disabled={isChanging}
                             className="px-5 py-2 bg-brand-teal text-primary rounded-lg text-[9px] font-black uppercase tracking-widest shadow-glow-teal hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {isChanging ? 'Changing...' : 'Change Password'}
+                            {isChanging ? 'Saving...' : hasPassword ? 'Change Password' : 'Set Password'}
                         </button>
                     </div>
                 </form>

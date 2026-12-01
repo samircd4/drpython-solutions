@@ -231,9 +231,14 @@ class PublicPaymentSessionCreateAPITestCase(APITestCase):
 
     @classmethod
     def setUpTestData(cls):
-        from unittest.mock import patch
-        # Just setup baseline
-        pass
+        from apps.services.models import Service
+        # Prices come from the service tiers on the server (R2).
+        Service.objects.create(id="SVC-WS", title="Web Scraping Service", slug="web-scraping",
+                               tiers={"basic": {"name": "Basic", "price": 99}})
+        Service.objects.create(id="SVC-DB", title="Dashboard Service", slug="dashboard",
+                               tiers={"standard": {"name": "Standard", "price": 150}})
+        Service.objects.create(id="SVC-AI", title="AI Agent Development", slug="ai-agent",
+                               tiers={"premium": {"name": "Premium", "price": 1000}})
 
     @patch("stripe.checkout.Session.create")
     def test_create_session_anonymous(self, mock_stripe_create):
@@ -248,9 +253,8 @@ class PublicPaymentSessionCreateAPITestCase(APITestCase):
             "email": "clark@dailyplanet.com",
             "requirements": "Need a portal for news tips.",
             "deadline": "2026-08-30",
-            "service_title": "Web Scraping Service",
-            "tier_title": "Basic",
-            "price": 99.00
+            "service": "web-scraping",
+            "tier": "basic"
         }
         response = self.client.post(url, data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -273,9 +277,8 @@ class PublicPaymentSessionCreateAPITestCase(APITestCase):
             "email": "bruce@wayne.com",
             "requirements": "Need a finance dashboard.",
             "deadline": "2026-09-15",
-            "service_title": "Dashboard Service",
-            "tier_title": "Standard",
-            "price": 150.00
+            "service": "SVC-DB",
+            "tier": "standard"
         }
 
         response = self.client.post(url, data, format="json")
@@ -317,9 +320,9 @@ class PublicPaymentSessionCreateAPITestCase(APITestCase):
             "email": "bruce@wayne.com",
             "requirements": "Need a Batcave telemetry sync.",
             "deadline": "2026-09-15",
-            "service_title": "AI Agent Development",
-            "tier_title": "Premium",
-            "price": 1000.00
+            "service": "ai-agent",
+            "tier": "premium",
+            "price": 1  # ignored by the server
         }
         response = self.client.post(url, data, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
