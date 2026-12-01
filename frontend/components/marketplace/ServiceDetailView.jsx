@@ -324,7 +324,7 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
 
             {sections.map((s, i) => (
                 <Section key={s.id} id={s.id} tone={i % 2 === 0 ? 'muted' : 'paper'}>
-                    <SectionHeading index={String(i + 1).padStart(2, '0')} label={s.label} title={s.title}>
+                    <SectionHeading label={s.label} title={s.title}>
                         {s.lede}
                     </SectionHeading>
                     {s.content}

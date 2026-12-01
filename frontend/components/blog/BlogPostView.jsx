@@ -166,7 +166,7 @@ export default function BlogPostView({ slug, initialPost }) {
             </article>
 
             <Section id="comments" tone="muted">
-                <SectionHeading index="01" label="Discussion" title="Comments" />
+                <SectionHeading label="Discussion" title="Comments" />
                 <div className="mt-10">
                     <CommentThread slug={slug} />
                 </div>
@@ -174,7 +174,7 @@ export default function BlogPostView({ slug, initialPost }) {
 
             {more.length ? (
                 <Section>
-                    <SectionHeading index="02" label="Keep reading" title="More from the journal" />
+                    <SectionHeading label="Keep reading" title="More from the journal" />
                     <ul className="mt-12 grid gap-6 md:grid-cols-2">
                         {more.map((p, i) => (
                             <Reveal as="li" key={p.id ?? p.slug} delay={i * 0.05} className="flex">

@@ -56,7 +56,7 @@ export default function TechStackPage() {
             />
 
             <Section tone="muted">
-                <SectionHeading index="01" label="Stack" title="By kind of work" />
+                <SectionHeading label="Stack" title="By kind of work" />
                 <ul className="mt-12 grid gap-6 md:grid-cols-2">
                     {groups.map((g, i) => (
                         <Reveal as="li" key={g.name} delay={i * 0.05} className="rounded-2xl border border-border bg-card p-6 md:p-8">
@@ -78,7 +78,7 @@ export default function TechStackPage() {
 
             <Section>
                 <div className="grid gap-12 lg:grid-cols-12">
-                    <SectionHeading index="02" label="Example" title="What this website runs on" className="lg:col-span-5">
+                    <SectionHeading label="Example" title="What this website runs on" className="lg:col-span-5">
                         The site you are on, including the client dashboard, live chat and checkout, is built on the same stack.
                     </SectionHeading>
                     <dl className="divide-y divide-border border-y border-border lg:col-span-7">

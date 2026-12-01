@@ -86,7 +86,7 @@ export default function PricingView() {
             </Section>
 
             <Section>
-                <SectionHeading index="01" label="Included" title="Every project includes" />
+                <SectionHeading label="Included" title="Every project includes" />
                 <ul className="mt-12 grid gap-x-10 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
                     {everyProjectIncludes.map((item, i) => (
                         <Reveal as="li" key={item.title} delay={Math.min(i, 5) * 0.05} className="border-t border-border pt-6">
@@ -99,7 +99,7 @@ export default function PricingView() {
 
             <Section tone="muted">
                 <div className="grid gap-12 lg:grid-cols-12">
-                    <SectionHeading index="02" label="FAQ" title="Payment, scope and timing" className="lg:col-span-4">
+                    <SectionHeading label="FAQ" title="Payment, scope and timing" className="lg:col-span-4">
                         Anything else? Ask in the{' '}
                         <Link href="/contact" className="font-medium text-brand-ink underline underline-offset-4">
                             contact form

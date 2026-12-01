@@ -40,7 +40,7 @@ export default function AboutView() {
 
             <Section tone="muted">
                 <div className="grid gap-12 lg:grid-cols-12">
-                    <SectionHeading index="01" label="Who" title="Who's behind it" className="lg:col-span-5" />
+                    <SectionHeading label="Who" title="Who's behind it" className="lg:col-span-5" />
                     <div className="lg:col-span-7">
                         <div className="rounded-2xl border border-border bg-card p-6 md:p-8">
                             <div className="flex items-center gap-4">
@@ -112,7 +112,7 @@ export default function AboutView() {
             </Section>
 
             <Section>
-                <SectionHeading index="02" label="How we work" title="Four things you can count on">
+                <SectionHeading label="How we work" title="Four things you can count on">
                     The same on a small fixed-price package and on a custom build.
                 </SectionHeading>
                 <ul className="mt-12 grid gap-6 md:grid-cols-2">
