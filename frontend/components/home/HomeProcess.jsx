@@ -1,25 +1,7 @@
 import SectionHeading from '@/components/site/SectionHeading';
 import Reveal from '@/components/site/Reveal';
 import Section from '@/components/site/Section';
-
-const steps = [
-    {
-        title: 'Scope call',
-        body: 'Thirty minutes on what you need and what it replaces. You get a written scope, a fixed price and a list of milestones.',
-    },
-    {
-        title: 'Build in milestones',
-        body: 'A demo on a staging link every week. Progress, files and messages sit in your client dashboard, not in email threads.',
-    },
-    {
-        title: 'Launch',
-        body: 'We deploy to your server or ours, set up monitoring, and walk your team through how it works.',
-    },
-    {
-        title: 'Hand over',
-        body: 'Source code, docs and credentials are yours. Ongoing support is available, never required.',
-    },
-];
+import { processSteps as steps } from '@/lib/process';
 
 export default function HomeProcess() {
     return (

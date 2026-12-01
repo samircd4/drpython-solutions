@@ -228,6 +228,10 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ),
+    # Rates for views that opt in with ScopedRateThrottle (no global throttle).
+    "DEFAULT_THROTTLE_RATES": {
+        "chat_upload": "30/hour",
+    },
 }
 
 SIMPLE_JWT = {

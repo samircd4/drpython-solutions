@@ -20,18 +20,31 @@ frontend/
 │   └── admin/              # staff dashboard + login/register
 ├── components/
 │   ├── ui/                 # shadcn/ui primitives ONLY (plus DatePicker.jsx until it's migrated)
+│   ├── public/             # PageIntro (intro block) and NextStep (closing CTA) for inner public pages
+│   ├── blog/               # /blog and /blog/[id]: BlogCatalog, PostCard, BlogPostView, CommentThread, CommentForm
+│   ├── auth/               # /admin/login and /admin/register: AuthShell, LoginForm, RegisterForm, GoogleSignInButton
+│   ├── about/ contact/ start-project/  # TrackRecord, ContactForm, StartProjectForm
+│   ├── portfolio/          # /portfolio and /portfolio/[id]: ProjectCard (also on home), PortfolioCatalog, ProjectDetailView
+│   ├── content/            # Markdown (+ CodeBlock with copy) for admin-authored markdown on public pages
 │   ├── marketplace/        # /services and /services/[id]: catalogue, card, filters, detail view, gallery, pricing card, compare, reviews, OrderDialog
 │   ├── admin/              # admin feature components (chat, charts, map, sidebar)
 │   ├── dashboard/          # client/seller feature components
 │   ├── services/           # ServiceForm (shared by admin and seller)
 │   ├── site/               # LOCKED public design system blocks: PublicPage, Section, SectionHeading, Reveal, Wordmark
 │   ├── home/               # home page sections (reference implementation of the public system)
-│   └── *.jsx               # marketing sections (Hero, Portfolio, Pricing…)
+│   ├── chat/               # chat widget parts (ChatWidgetWindow, ChatMessageList, ChatComposer, ChatToggle) + MessageAttachment (shared with the dashboards)
+│   └── *.jsx               # shared shell pieces (Navbar, Footer, Chatbot, ShareModal, JsonLd, …)
 ├── hooks/                  # data and navigation hooks
 ├── lib/
 │   ├── api.js              # API client, auth helpers, media URLs, WebSocket URL
 │   ├── schemas.js          # form validation schemas
+│   ├── public-fetch.js     # server-safe GET for public endpoints (generateMetadata, sitemap)
 │   ├── services.js         # server-safe service fetchers (sitemap, generateMetadata)
+│   ├── portfolio-utils.js  # pure portfolio helpers: category labels, tags, cover, dates, links
+│   ├── blog-utils.js       # pure journal helpers: excerpt, tags, dates, filters, comment counts
+│   ├── pricing.js          # pricing page content (owner's plans, FAQ, inclusions)
+│   ├── process.js          # the four project steps (home + /our-process)
+│   ├── site-config.js      # owner-supplied content: team (empty = hidden), contact details
 │   ├── saved-services.js   # saved services: localStorage + account sync (client)
 │   ├── service-utils.js    # pure marketplace helpers: prices, tiers, deposit, reviews, filters
 │   └── utils/              # billing-utils, formatters, project-utils (+ cn() once shadcn is added)
@@ -83,7 +96,9 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAdminDashboard` | Admin stats and activity |
 | `useAdminCommsUnread`, `useAdminLeadsUnread`, `useAdminReviewsUnread`, `useBuyerCommsUnread` | Unread badge counters |
 | `useMe` | Current user via TanStack Query (`queryKeys.me`). Only fetches when an access token is stored. Used by the navbar |
-| `usePublicPortfolio`, `usePublicReviews` | TanStack Query hooks for the home page (`GET /public/portfolio/`, `GET /public/reviews/`) |
+| `usePublicPortfolio`, `usePublicPortfolioItem`, `usePublicReviews` | TanStack Query hooks for the public pages (`GET /public/portfolio/`, `GET /public/portfolio/{id-or-slug}/`, `GET /public/reviews/`) |
+| `usePublicBlogPosts`, `usePublicBlogPost`, `useBlogComments`, `useCreateBlogComment`, `usePostReactions` | Journal list, post (accepts server `initialData`), comments and likes/bookmarks |
+| `useCreateLead` | `POST /public/leads/` for the contact form and start-project wizard |
 
 There's no global store. State lives in hooks and component state. Prefer server components for public pages that only read data, and client components (`"use client"`) for dashboards.
 
@@ -99,9 +114,12 @@ shadcn/ui is the standard for UI primitives in **all four areas**: the public si
 **Folders**
 - `components/ui/` holds **only** shadcn-generated primitives (`button.jsx`, `dialog.jsx`, …), in lowercase kebab-case as the CLI writes them.
 - Feature components (`components/admin`, `components/dashboard`, …) **compose** primitives and never re-implement them.
-- Installed primitives: `accordion`, `alert`, `avatar`, `badge`, `button`, `calendar`, `card`, `carousel`, `dialog`, `form`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `skeleton`, `tabs`, `textarea`. Local edits: `carousel` (lint suppression), `sheet` and `dialog` (z-[200] so they sit above the fixed header, 44px close button), `select` and `popover` content (z-[210] so they open inside a dialog or sheet).
+- Installed primitives: `accordion`, `alert`, `avatar`, `badge`, `button`, `calendar`, `card`, `carousel`, `dialog`, `form`, `input`, `label`, `popover`, `radio-group`, `select`, `separator`, `sheet`, `skeleton`, `tabs`, `textarea`. Local edits: `carousel` (lint suppression), `sheet` and `dialog` (z-[200] so they sit above the fixed header, 44px close button), `select` and `popover` content (z-[210] so they open inside a dialog or sheet).
 - **Portaled content on public pages:** dialogs, sheets, select and popover content render under `<body>`, outside `<PublicPage>`, so give the content `className="theme-light"`. `<html>` always has `.dark`; the `dark:` variant skips `.theme-light` subtrees (see `app/globals.css`).
 - **Controlled dialogs** (opened from a plain button, not `DialogTrigger`) don't return focus on close. Spread `useReturnFocus()` (`hooks/useReturnFocus.js`) on `DialogContent`.
+- **Detail endpoints that count views** (`/public/services/{id}/`, `/public/blog/{id}/`): fetch once in the server page with React `cache()` (shared by `generateMetadata` and the page) and pass it to the client hook as `initialData`, so a visit counts once.
+- **Signed-in hint (no "Sign in" flash on refresh):** tokens live in `localStorage`, so the server can't know who is signed in. An inline `<head>` script (`AUTH_HINT_SCRIPT` in `lib/auth-hint.js`, rendered in `app/layout.jsx`) sets `<html data-auth="in">` before first paint when a token is stored; the navbar uses the `signed-in:` Tailwind variant (`app/globals.css`) to show an avatar placeholder instead of the sign-in buttons until `useMe` loads. Token writes in `lib/api.js` (login, Google, register), guest checkout and `clearTokens` keep it in sync; a failed `/auth/me` clears it.
+- **`variant="link"` buttons on public pages** need `text-brand-ink`: the legacy unlayered `.text-primary` utility (off-white) beats shadcn's.
 - Forms: `react-hook-form`, `zod` and `@hookform/resolvers` are installed. Schemas live in `lib/schemas/<domain>.js` (first one: `lib/schemas/project.js`). `lib/schemas.js` is the unrelated JSON-LD file.
 - Business content that must not be invented in code (team members, …) lives in `lib/site-config.js`. Sections that read it stay hidden while it's empty.
 - `/start-project` accepts `?brief=` to prefill the description (read with `useSearchParams`; the page wraps the view in `Suspense`). `components/ui/DatePicker.jsx` is legacy and will be replaced.

@@ -3,17 +3,19 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, LayoutDashboard, LogOut, Menu, Settings, Store } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useMe } from '@/hooks/useMe';
+import { markSignedOut } from '@/lib/auth-hint';
 import { api, getFullAvatarUrl } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import UserAvatarDropdown from './UserAvatarDropdown';
+import { Skeleton } from '@/components/ui/skeleton';
 import Wordmark from '@/components/site/Wordmark';
 
 const navLinks = [
@@ -59,7 +61,12 @@ export default function Navbar() {
     const pathname = usePathname();
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { data: currentUser } = useMe();
+    const { data: currentUser, isError: meFailed } = useMe();
+
+    // A stored token that no longer works: drop the "signed in" hint so "Sign in" shows.
+    useEffect(() => {
+        if (meFailed) markSignedOut();
+    }, [meFailed]);
     const [menuOpen, setMenuOpen] = useState(false);
 
     const handleLogout = async () => {
@@ -115,15 +122,19 @@ export default function Navbar() {
                         />
                     ) : (
                         <>
-                            <Button asChild variant="ghost" className="h-10">
-                                <Link href="/admin/login" prefetch={false}>Sign in</Link>
-                            </Button>
-                            <Button asChild className="h-10 px-4">
-                                <Link href="/start-project" prefetch={false}>
-                                    Start a project
-                                    <ArrowRight aria-hidden="true" />
-                                </Link>
-                            </Button>
+                            {/* Shown instead of "Sign in" while a stored login loads (see lib/auth-hint.js). */}
+                            <Skeleton aria-hidden="true" className="ml-1 hidden size-9 rounded-full signed-in:block" />
+                            <div className="flex items-center gap-2 signed-in:hidden">
+                                <Button asChild variant="ghost" className="h-10">
+                                    <Link href="/admin/login" prefetch={false}>Sign in</Link>
+                                </Button>
+                                <Button asChild className="h-10 px-4">
+                                    <Link href="/start-project" prefetch={false}>
+                                        Start a project
+                                        <ArrowRight aria-hidden="true" />
+                                    </Link>
+                                </Button>
+                            </div>
                         </>
                     )}
                 </div>
@@ -199,13 +210,14 @@ export default function Navbar() {
                                 </>
                             ) : (
                                 <>
-                                    <Button asChild className="h-12 text-base">
+                                    <Skeleton aria-hidden="true" className="hidden h-12 w-full signed-in:block" />
+                                    <Button asChild className="h-12 text-base signed-in:hidden">
                                         <Link href="/start-project" prefetch={false} onClick={() => setMenuOpen(false)}>
                                             Start a project
                                             <ArrowRight aria-hidden="true" />
                                         </Link>
                                     </Button>
-                                    <Button asChild variant="outline" className="h-12 text-base">
+                                    <Button asChild variant="outline" className="h-12 text-base signed-in:hidden">
                                         <Link href="/admin/login" prefetch={false} onClick={() => setMenuOpen(false)}>
                                             Sign in
                                         </Link>

@@ -14,10 +14,28 @@ class ChatUserSerializer(serializers.ModelSerializer):
 class ChatMessageSerializer(serializers.ModelSerializer):
     from_client = serializers.SerializerMethodField()
     timestamp = serializers.DateTimeField(source='created_at', read_only=True)
+    attachment_name = serializers.SerializerMethodField()
+    attachment_size = serializers.SerializerMethodField()
 
     class Meta:
         model = ChatMessage
-        fields = ['id', 'text', 'attachment', 'is_read', 'timestamp', 'from_client']
+        fields = [
+            'id', 'text', 'attachment', 'attachment_name', 'attachment_size',
+            'is_read', 'timestamp', 'from_client',
+        ]
+
+    def get_attachment_name(self, obj):
+        if not obj.attachment:
+            return None
+        return obj.attachment.name.rsplit('/', 1)[-1]
+
+    def get_attachment_size(self, obj):
+        if not obj.attachment:
+            return None
+        try:
+            return obj.attachment.size
+        except (OSError, ValueError):
+            return None  # file missing from storage
 
     def get_from_client(self, obj):
         # A message is from the client if the sender is NOT staff

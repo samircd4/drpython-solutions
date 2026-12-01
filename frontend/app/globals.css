@@ -6,6 +6,10 @@
    e.g. dark:bg-input/30 on inputs and select triggers. */
 @custom-variant dark (&:is(.dark *):not(:is(.theme-light, .theme-light *)));
 
+/* <html data-auth="in"> is set before first paint when a login token is stored (lib/auth-hint.js).
+   Lets the navbar show an avatar placeholder instead of flashing "Sign in" on refresh. */
+@custom-variant signed-in (&:where([data-auth="in"] *));
+
 /* ─── shadcn/ui semantic variables (dark-only app: same values on :root and .dark) ─── */
 :root,
 .dark {

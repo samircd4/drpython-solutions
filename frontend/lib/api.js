@@ -1,6 +1,7 @@
 /**
  * API client to communicate with the Django REST Framework backend.
  */
+import { markSignedIn, markSignedOut } from './auth-hint';
 export const getApiBaseUrl = () => {
     if (typeof window !== "undefined") {
         const host = window.location.hostname;
@@ -50,6 +51,7 @@ function clearTokens() {
     localStorage.removeItem("chat_thread_id");
     document.cookie =
         "admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
+    markSignedOut();
 }
 
 // ─── Refresh lock ──────────────────────────────────────────────────────────
@@ -297,6 +299,7 @@ export const api = {
             localStorage.setItem("access_token", res.access);
             localStorage.setItem("refresh_token", res.refresh);
             document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
         }
         return res;
     },
@@ -311,6 +314,7 @@ export const api = {
             localStorage.setItem("access_token", res.access);
             localStorage.setItem("refresh_token", res.refresh);
             document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
         }
         return res;
     },
@@ -325,6 +329,7 @@ export const api = {
             localStorage.setItem("access_token", res.access);
             localStorage.setItem("refresh_token", res.refresh);
             document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
         }
         return res;
     },
@@ -995,6 +1000,22 @@ export const api = {
         return request('/client/communications/send_message/', {
             method: "POST",
             body: JSON.stringify({ text }),
+        });
+    },
+
+    /**
+     * [Client] Send a message with a file into the caller's own thread.
+     * POST /client/communications/send_message/ (multipart). The server
+     * validates the file (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB)
+     * and broadcasts the saved message over the thread's WebSocket.
+     */
+    async sendChatMessageWithAttachment(text, file) {
+        const body = new FormData();
+        if (text) body.append("text", text);
+        if (file) body.append("attachment", file);
+        return request('/client/communications/send_message/', {
+            method: "POST",
+            body,
         });
     },
 

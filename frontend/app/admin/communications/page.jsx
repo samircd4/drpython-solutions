@@ -705,6 +705,9 @@ export default function AdminCommunications() {
                 const formattedMsg = {
                     id: message.id,
                     text: message.text,
+                    attachment: message.attachment,
+                    attachment_name: message.attachment_name,
+                    attachment_size: message.attachment_size,
                     from_client: message.from_client,
                     timestamp: new Date(message.timestamp),
                     is_read: message.is_read

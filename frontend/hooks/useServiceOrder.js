@@ -2,6 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { markSignedIn } from '@/lib/auth-hint';
 
 /**
  * Step 1 of a marketplace order: record the brief as a lead. Best effort; the
@@ -27,6 +28,7 @@ export function useServiceCheckout() {
                 localStorage.setItem('access_token', data.access);
                 localStorage.setItem('refresh_token', data.refresh);
                 document.cookie = `admin_session=${data.access}; path=/; max-age=86400; SameSite=Lax`;
+                markSignedIn();
             }
         },
     });

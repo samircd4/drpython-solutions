@@ -7,10 +7,12 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.permissions import IsStaffUser
 from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
+from .services import create_chat_message, create_client_message
 from .serializers import ChatThreadSerializer, ChatMessageSerializer, GuestChatSessionSerializer, GuestChatMessageSerializer
 
 # Import your ClientProfile model here (adjust the app import path if needed)
@@ -122,37 +124,16 @@ class AdminChatViewSet(viewsets.ModelViewSet):
     def send_message(self, request, pk=None):
         """
         POST /admin/communications/{identifier_or_thread_id}/send_message/
+        Multipart: `text` and/or `attachment`. Broadcast live to the thread.
         """
         thread = self._get_or_create_thread(pk)
-        text = request.data.get('text', '').strip()
-        attachment = request.FILES.get('attachment')
-
-        if attachment:
-            MAX_FILE_SIZE = 25 * 1024 * 1024
-            if attachment.size > MAX_FILE_SIZE:
-                return Response({"error": "File size exceeds maximum allowed limit of 25MB."}, status=status.HTTP_400_BAD_REQUEST)
-            ext = attachment.name.split('.')[-1].lower() if '.' in attachment.name else ''
-            if ext in {'exe', 'bat', 'cmd', 'sh', 'vbs', 'msi', 'php', 'cgi', 'pl'}:
-                return Response({"error": f"Files with extension '.{ext}' are prohibited for security."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not text and not attachment:
-            return Response(
-                {"error": "Cannot send empty message layout block"}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        message = ChatMessage.objects.create(
-            thread=thread,
-            sender=request.user,  # The authenticated Staff Administrator
-            text=text,
-            attachment=attachment
+        data = create_chat_message(
+            thread,
+            request.user,  # the authenticated staff member
+            request.data.get('text', ''),
+            request.FILES.get('attachment'),
         )
-        
-        # Touch thread timestamp to shift it up the sidebar list view index
-        thread.save()
-
-        serializer = ChatMessageSerializer(message)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class ClientChatViewSet(viewsets.ViewSet):
@@ -162,6 +143,14 @@ class ClientChatViewSet(viewsets.ViewSet):
     """
     permission_classes = [IsAuthenticated]
     authentication_classes = [JWTAuthentication, SessionAuthentication]
+    # Routed with explicit as_view() in urls.py, so @action throttle kwargs
+    # would be ignored: throttle sends here instead.
+    throttle_scope = 'chat_upload'
+
+    def get_throttles(self):
+        if self.action == 'send_message':
+            return [ScopedRateThrottle()]
+        return []
 
     def _get_own_thread(self, user):
         """
@@ -192,37 +181,15 @@ class ClientChatViewSet(viewsets.ViewSet):
     def send_message(self, request):
         """
         POST /client/communications/send_message/
-        Sends a new message from the client into their own thread.
+        Multipart: `text` and/or `attachment` (images, PDF, TXT, CSV, DOCX,
+        XLSX, ZIP; max 10 MB). Always written to the caller's own thread.
         """
-        thread = self._get_own_thread(request.user)
-        text = request.data.get('text', '').strip()
-        attachment = request.FILES.get('attachment')
-
-        if attachment:
-            MAX_FILE_SIZE = 25 * 1024 * 1024
-            if attachment.size > MAX_FILE_SIZE:
-                return Response({"error": "File size exceeds maximum allowed limit of 25MB."}, status=status.HTTP_400_BAD_REQUEST)
-            ext = attachment.name.split('.')[-1].lower() if '.' in attachment.name else ''
-            if ext in {'exe', 'bat', 'cmd', 'sh', 'vbs', 'msi', 'php', 'cgi', 'pl'}:
-                return Response({"error": f"Files with extension '.{ext}' are prohibited for security."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not text and not attachment:
-            return Response(
-                {"error": "Cannot send an empty message."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        message = ChatMessage.objects.create(
-            thread=thread,
-            sender=request.user,
-            text=text,
-            attachment=attachment,
+        data = create_client_message(
+            request.user,
+            request.data.get('text', ''),
+            request.FILES.get('attachment'),
         )
-        # Touch thread timestamp
-        thread.save()
-
-        serializer = ChatMessageSerializer(message)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class GuestChatViewSet(viewsets.ViewSet):

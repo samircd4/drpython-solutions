@@ -9,7 +9,7 @@ Django Channels powers two kinds of conversation:
 | Socket | `/ws/chat/{thread_id}/?token=` | `/ws/guest/?session_id=` (visitor), `/ws/guest-watch/?token=` (staff) |
 | Group | `chat_{thread_id}` | Per-session group + a staff watch group |
 | Attachments | Yes (`chat_attachments/`, through REST) | No |
-| Client UI | `components/dashboard/Communications.jsx`, `ChatBody/Footer/Header` | `components/Chatbot.jsx` |
+| Client UI | `components/dashboard/Communications.jsx`, `ChatBody/Footer/Header` | `components/Chatbot.jsx` + `components/chat/` |
 | Admin UI | `components/admin/ChatWindow.jsx` and siblings, `/admin/communications` | same inbox, "Guests" section |
 
 ## 1. Infrastructure
@@ -35,7 +35,12 @@ consumers ──group_send──> channel layer ──> every consumer in the gr
 5. `{"type": "typing", "is_typing": bool}` and `{"type": "read_receipt"}` are relayed as `chat_event`. Read receipts set `is_read`.
 6. On disconnect, the consumer broadcasts `presence: offline` and `typing: false`.
 
-Attachments go through REST (`POST /client/communications/send_message/` or the admin `send_message`) as multipart.
+Attachments go through REST (`POST /client/communications/send_message/` or the admin `send_message`) as multipart. Both call `apps/chat/services.py` (`create_client_message` / `create_chat_message`), which validates the file, saves the message and **broadcasts it** to `chat_{thread_id}` (`chat_message`) and `guest_admin_watch` (`client_message`), so the other side sees it live. The REST response and the WebSocket echo share the message `id`; clients dedupe by id.
+
+- **Allowed:** `png jpg jpeg webp gif pdf txt csv docx xlsx zip`, max **10 MB**, one file per message. The server checks the real content (Pillow `verify()` for images, `%PDF-` for PDFs, the zip signature for DOCX/XLSX/ZIP, no NUL bytes in TXT/CSV), not the browser's content type. Text is capped at 5,000 characters.
+- **Client throttle:** `ScopedRateThrottle` scope `chat_upload`, 30/hour per user (`REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`). Set in `ClientChatViewSet.get_throttles` because the client routes use explicit `as_view()`.
+- **Payload:** messages now include `attachment` (media URL), `attachment_name` and `attachment_size` (bytes, `null` if the file is missing).
+- **Guests can't attach files** (owner decision 2026-12-02). `GuestChatMessage` has no attachment field; the widget's paperclip links guests to sign-in.
 
 ## 3. Guest lifecycle
 
@@ -66,4 +71,4 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 
 - No push or email notification when staff are offline.
 - Guest messages have no rate limiting or spam protection.
-- Attachments have no type or size limits at the API level.
+- Attachments are served from `/media/chat_attachments/` without access control (see R9).

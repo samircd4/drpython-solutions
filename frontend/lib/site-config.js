@@ -13,3 +13,11 @@
  * }
  */
 export const team = [];
+
+/** Public contact details (same values as the footer). */
+export const contact = {
+    email: 'contact@drpythonsolutions.com',
+    phone: '+880 1781 355377',
+    phoneHref: 'tel:+8801781355377',
+    location: 'Kishoreganj, Dhaka, Bangladesh',
+};
