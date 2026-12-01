@@ -32,6 +32,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - `components/ServiceMarketplace/` (`ServiceMarketplace`, `ServiceCard`, `ServiceSidebar`, `OrderModal`) and `components/Expertise.jsx`.
 
 ### Fixed
+- Refreshing while signed in no longer flashes "Sign in" in the navbar before the avatar appears: a pre-paint hint (`lib/auth-hint.js`) shows an avatar placeholder until the user loads, and falls back to "Sign in" if the stored token turns out to be invalid.
 - Sign-up password rules: at least 8 characters, one capital letter, one small letter, one number and one symbol, shown as a checklist that ticks live while typing (`PASSWORD_RULES` in `lib/schemas/auth.js`), plus a Confirm password field. Client-side only; the server has no rule yet (R10).
 - `/start-project` collected a timeline and company but never sent them; both are now added to the lead description.
 - `/about` and `/pricing` titles: their `metadata` sat in `*View.jsx` files and was ignored.
