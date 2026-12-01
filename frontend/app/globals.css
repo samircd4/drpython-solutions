@@ -1,9 +1,164 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ─── shadcn/ui semantic variables (dark-only app: same values on :root and .dark) ─── */
+:root,
+.dark {
+    --radius: 0.75rem;
+    --background: #020617;
+    --foreground: #e2e8f0;
+    --card: #0f172a;
+    --card-foreground: #e2e8f0;
+    --popover: #0f172a;
+    --popover-foreground: #e2e8f0;
+    --primary: #2A9D8F;
+    --primary-foreground: #e2e8f0;
+    --secondary: #1e293b;
+    --secondary-foreground: #e2e8f0;
+    --muted: #1e293b;
+    --muted-foreground: #9BB8D6;
+    --accent: #334155;
+    --accent-foreground: #e2e8f0;
+    --destructive: #D60000;
+    --border: rgba(255, 255, 255, 0.1);
+    --input: rgba(255, 255, 255, 0.1);
+    --ring: #2A9D8F;
+    --chart-1: #2A9D8F;
+    --chart-2: #6366f1;
+    --chart-3: #3b82f6;
+    --chart-4: #eab308;
+    --chart-5: #10b981;
+    --sidebar: #0f172a;
+    --sidebar-foreground: #e2e8f0;
+    --sidebar-primary: #2A9D8F;
+    --sidebar-primary-foreground: #e2e8f0;
+    --sidebar-accent: #1e293b;
+    --sidebar-accent-foreground: #e2e8f0;
+    --sidebar-border: rgba(255, 255, 255, 0.1);
+    --sidebar-ring: #2A9D8F;
+}
+
+/* Area themes: only the accent changes */
+.theme-public,
+.theme-admin {
+    --primary: #2A9D8F;
+    --ring: #2A9D8F;
+    --sidebar-primary: #2A9D8F;
+}
+
+/* Navy text on teal: #e2e8f0 on #2A9D8F is ~2.7:1 (fails AA); #020617 is ~6.5:1. */
+.theme-public {
+    --primary-foreground: #020617;
+}
+
+/* Teal that is safe for text on the current surface (see --color-brand-ink). */
+:root {
+    --brand-ink: #2A9D8F;
+}
+
+/* ═══ PUBLIC DESIGN SYSTEM v1 — LOCKED (2026-12-01) ═══════════════════════════════════════
+   .theme-light, .theme-teal, --brand-ink, bg-grid and --grid-line below are the public palette.
+   Do not change values or add surfaces (no navy band, no red text accent) without the owner's
+   approval and a new ADR. Spec: docs/06-design.md "Public design system v1", ADR-0012. ═══ */
+/* ─── Light "paper" palette (home page). Brand teal #2A9D8F is only ~3.3:1 on white,
+   so text and buttons use the deeper #1D6F66 (~6:1 with white). ─── */
+.theme-light {
+    --background: #FAFAF7;
+    --foreground: #0B1324;
+    --card: #FFFFFF;
+    --card-foreground: #0B1324;
+    --popover: #FFFFFF;
+    --popover-foreground: #0B1324;
+    --primary: #1D6F66;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F0F0EA;
+    --secondary-foreground: #0B1324;
+    --muted: #F2F2EC;
+    --muted-foreground: #4A5568;
+    --accent: #E9F2EF;
+    --accent-foreground: #0B1324;
+    --border: #E2E2DA;
+    --input: #E2E2DA;
+    --ring: #1D6F66;
+    --brand-ink: #1D6F66;
+    color-scheme: light;
+}
+
+/* Deep teal band. Text contrast on #0E4A44: foreground ~11:1, muted ~7:1, brand-ink ~8:1.
+   Buttons flip to paper-on-teal so the primary CTA stays the brightest thing in the band. */
+.theme-teal {
+    --background: #0E4A44;
+    --foreground: #F2F8F6;
+    --card: #12574F;
+    --card-foreground: #F2F8F6;
+    --popover: #12574F;
+    --popover-foreground: #F2F8F6;
+    --primary: #FAFAF7;
+    --primary-foreground: #0B3B36;
+    --secondary: #12574F;
+    --secondary-foreground: #F2F8F6;
+    --muted: #12574F;
+    --muted-foreground: #BFDDD7;
+    --accent: #17655C;
+    --accent-foreground: #F2F8F6;
+    --border: rgba(255, 255, 255, 0.16);
+    --input: rgba(255, 255, 255, 0.22);
+    --ring: #9BE6DA;
+    --brand-ink: #9BE6DA;
+    --destructive: #FFB4A8;
+    color-scheme: dark;
+}
+
+.theme-client,
+.theme-seller {
+    --primary: #6366f1;
+    --ring: #6366f1;
+    --sidebar-primary: #6366f1;
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-brand-ink: var(--brand-ink);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}
 
 @theme {
-    --color-background: #020617;
     --color-bg-app: #020617;
-    --color-foreground: #e2e8f0;
 
     /* Logo Matched Colors */
     --color-brand-red: #D60000;
@@ -18,8 +173,9 @@
     --color-border-subtle: rgba(255, 255, 255, 0.05);
     --color-border-light: rgba(255, 255, 255, 0.1);
 
-    --font-sans: var(--font-space-grotesk), "Inter", system-ui, -apple-system, sans-serif;
-    --font-mono: var(--font-geist-mono), monospace;
+    --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: var(--font-jetbrains-mono), ui-monospace, "Cascadia Code", monospace;
+    --font-display: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
 
     --shadow-premium: 0 20px 50px rgba(0, 0, 0, 0.3);
     --shadow-glow-teal: 0 0 30px rgba(42, 157, 143, 0.2);
@@ -60,9 +216,17 @@
 }
 
 @layer base {
+    /* shadcn base: bare `border` / `outline` use the brand tokens instead of Tailwind v4's currentColor default */
+    * {
+        @apply border-border outline-ring/50;
+    }
+
     body {
         background-color: var(--color-background);
         color: var(--color-foreground);
+        /* Inter: cv05 = lowercase l with a tail (l vs I), cv08 = upper-case i with serifs. */
+        font-feature-settings: "cv05", "cv08";
+        text-rendering: optimizeLegibility;
     }
 
     /* Global Cursor Pointer */
@@ -120,18 +284,6 @@
         border: 1px solid rgba(255, 255, 255, 0.1);
     }
 
-    /* Semantic Text Color Utilities */
-    .text-primary {
-        color: var(--color-text-primary);
-    }
-
-    .text-secondary {
-        color: var(--color-text-secondary);
-    }
-
-    .text-muted {
-        color: var(--color-text-muted);
-    }
 
     .text-dim {
         color: var(--color-text-dim);
@@ -190,3 +342,43 @@
 .animate-pulse-slow {
     animation: pulse-slow 8s ease-in-out infinite;
 }
+/* ─── Legacy semantic text utilities ───
+   These names collide with shadcn color utilities (text-primary would be teal,
+   text-secondary/text-muted would be near-background). They are kept UNLAYERED so
+   they beat Tailwind's generated utilities and existing pages render unchanged.
+   New code: use text-foreground / text-muted-foreground / text-brand-teal instead,
+   and do not use text-primary / text-secondary / text-muted. */
+.text-primary {
+    color: var(--color-text-primary);
+}
+
+.text-secondary {
+    color: var(--color-text-secondary);
+}
+
+.text-muted {
+    color: var(--color-text-muted);
+}
+
+/* Graph-paper grid in the side margins only. The top layer paints a solid strip the width of the
+   content column (max-w-7xl = 80rem, override with --grid-column) in --grid-fill, so the grid shows
+   only outside it. --grid-fill defaults to the surface background; bg-muted sections set
+   [--grid-fill:var(--muted)]. Below 80rem the strip covers everything, so phones get no grid.
+   Lines use --grid-line, falling back to --border. */
+@utility bg-grid {
+    --grid-half: calc(var(--grid-column, 80rem) / 2);
+    background-image:
+        linear-gradient(to right,
+            transparent calc(50% - var(--grid-half)),
+            var(--grid-fill, var(--background)) calc(50% - var(--grid-half)),
+            var(--grid-fill, var(--background)) calc(50% + var(--grid-half)),
+            transparent calc(50% + var(--grid-half))),
+        linear-gradient(to right, var(--grid-line, var(--border)) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line, var(--border)) 1px, transparent 1px);
+    background-size: 100% 100%, 32px 32px, 32px 32px;
+    background-position: 0 0, -1px -1px, -1px -1px;
+    background-repeat: no-repeat, repeat, repeat;
+}
+
+.theme-light { --grid-line: #E9E9E1; }
+.theme-teal { --grid-line: rgba(255, 255, 255, 0.08); }

@@ -9,7 +9,7 @@ Next.js **16.2.4** App Router, React 19, Tailwind CSS v4, JavaScript (`.jsx`). T
 ```
 frontend/
 ├── app/                    # App Router: one folder per route
-│   ├── layout.jsx          # fonts (Space Grotesk, Geist Mono), global providers
+│   ├── layout.jsx          # fonts (Inter, JetBrains Mono), global providers
 │   ├── globals.css         # Tailwind v4 @theme tokens (see 06-design.md)
 │   ├── page.jsx            # /
 │   ├── services/ portfolio/ blog/ pricing/ about/ contact/
@@ -24,6 +24,8 @@ frontend/
 │   ├── dashboard/          # client/seller feature components
 │   ├── ServiceMarketplace/ # marketplace cards, sidebar, OrderModal
 │   ├── services/           # ServiceForm (shared by admin and seller)
+│   ├── site/               # LOCKED public design system blocks: PublicPage, Section, SectionHeading, Reveal, Wordmark
+│   ├── home/               # home page sections (reference implementation of the public system)
 │   └── *.jsx               # marketing sections (Hero, Portfolio, Pricing…)
 ├── hooks/                  # data and navigation hooks
 ├── lib/
@@ -78,11 +80,13 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useProjectsData`, `useBillingData`, `useSettings` | Client data loading and mutations |
 | `useAdminDashboard` | Admin stats and activity |
 | `useAdminCommsUnread`, `useAdminLeadsUnread`, `useAdminReviewsUnread`, `useBuyerCommsUnread` | Unread badge counters |
+| `useMe` | Current user via TanStack Query (`queryKeys.me`). Only fetches when an access token is stored. Used by the navbar |
+| `usePublicPortfolio`, `usePublicReviews` | TanStack Query hooks for the home page (`GET /public/portfolio/`, `GET /public/reviews/`) |
 
 There's no global store. State lives in hooks and component state. Prefer server components for public pages that only read data, and client components (`"use client"`) for dashboards.
 
 **Target (decided):**
-- **TanStack Query** for all client-side server state ([ADR-0008](adr/0008-tanstack-query.md)). The provider is in `app/providers.jsx`, keys come from `lib/query-keys.js`, and the hooks above are migrated one at a time, keeping their return shapes. Conventions: `.claude/skills/data-fetching/SKILL.md`.
+- **TanStack Query** for all client-side server state ([ADR-0008](adr/0008-tanstack-query.md)). **Installed**; the home page is the first user. The provider is in `app/providers.jsx` (devtools in development only), keys come from `lib/query-keys.js`, and the hooks above are migrated one at a time, keeping their return shapes. Conventions: `.claude/skills/data-fetching/SKILL.md`.
 - **Forms**: shadcn `Form` + react-hook-form + zod, with schemas in `lib/schemas/<domain>.js` ([ADR-0010](adr/0010-react-hook-form-zod.md), `.claude/skills/forms/SKILL.md`).
 - **Tests**: Vitest + React Testing Library, `npm run test` (`.claude/skills/write-tests/SKILL.md`).
 
@@ -93,6 +97,12 @@ shadcn/ui is the standard for UI primitives in **all four areas**: the public si
 **Folders**
 - `components/ui/` holds **only** shadcn-generated primitives (`button.jsx`, `dialog.jsx`, …), in lowercase kebab-case as the CLI writes them.
 - Feature components (`components/admin`, `components/dashboard`, …) **compose** primitives and never re-implement them.
+- Installed primitives: `accordion`, `avatar`, `badge`, `button`, `card`, `carousel`, `form`, `label`, `separator`, `sheet`, `skeleton`, `textarea`. Local edits: `carousel` (lint suppression) and `sheet` (z-[200] so it sits above the fixed header, 44px close button).
+- Forms: `react-hook-form`, `zod` and `@hookform/resolvers` are installed. Schemas live in `lib/schemas/<domain>.js` (first one: `lib/schemas/project.js`). `lib/schemas.js` is the unrelated JSON-LD file.
+- Business content that must not be invented in code (team members, …) lives in `lib/site-config.js`. Sections that read it stay hidden while it's empty.
+- `/start-project` accepts `?brief=` to prefill the description (read with `useSearchParams`; the page wraps the view in `Suspense`). `components/ui/DatePicker.jsx` is legacy and will be replaced.
+- **Name clash:** the legacy utilities `.text-primary`, `.text-secondary`, `.text-muted` (off-white/slate text, used across older pages) are kept *unlayered* in `globals.css` so they still win. In new code don't use them; use `text-foreground`, `text-muted-foreground`, `text-brand-teal`.
+- The CLI may rewrite `cn` imports to `from "cn"` and install an unrelated `cn` npm package. After `shadcn add`, check that imports say `@/lib/utils` and that `cn` is not in `package.json`.
 - `cn()` lives in `lib/utils/cn.js` and is re-exported from `lib/utils/index.js`. `lib/utils/` is already a folder, so the `@/lib/utils` alias resolves to that index file.
 
 **Adding a component**
