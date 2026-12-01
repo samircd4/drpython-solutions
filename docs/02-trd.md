@@ -98,5 +98,5 @@ See [PRD §8](01-prd.md#8-gaps--roadmap) for the ranked list. The technical ones
 - `DATABASES` is hardcoded to SQLite. Read it from `DATABASE_URL` instead.
 - `SIMPLE_JWT.ROTATE_REFRESH_TOKENS = False`. Consider rotating refresh tokens with blacklisting.
 - `next.config.mjs` rewrites `/api/:path*` to `${API_BASE}/api/:path*`, but the backend has no `/api/` prefix, so the rewrite is dead. Remove it or fix it.
-- The server-side route guard in `proxy.js` only checks that the cookie exists.
+- Server-rendered fetches in `lib/public-fetch.js` (`generateMetadata`, sitemap) use `NEXT_PUBLIC_API_BASE_URL`. Inside Docker, a `localhost` value doesn't reach the API container. They can't simply switch to `API_INTERNAL_URL`, because the API builds some media URLs from the request host (`build_absolute_uri`), which would leak `drpython-api:8000` into pages.
 - No health-check endpoint and no CI.

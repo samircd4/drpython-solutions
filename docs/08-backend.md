@@ -18,7 +18,7 @@ backend/
 │   ├── permissions.py  # IsStaffUser, IsOwnerOrStaff, IsPublic
 │   ├── utils.py        # generate_custom_id()
 │   ├── tests.py        # cross-app tests
-│   ├── users/          # + authentication.py, seller_views.py
+│   ├── users/          # + authentication.py, seller_views.py, validators.py (password composition)
 │   ├── services/       # + management/commands/seed_services.py
 │   ├── projects/
 │   ├── billing/        # + signals.py, templates/ (invoice print), templatetags/

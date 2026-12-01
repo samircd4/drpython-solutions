@@ -1,6 +1,7 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken as JWT_RefreshToken
 from django.contrib.auth import authenticate
@@ -36,6 +37,9 @@ from apps.chat.models import ChatThread # Import ChatThread
 class CustomTokenObtainPairView(TokenObtainPairView):
     """POST /api/auth/token/  — returns access + refresh tokens with user info embedded."""
     serializer_class = CustomTokenObtainPairSerializer
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_login'
 
     def post(self, request, *args, **kwargs):
         # First authenticate user
@@ -116,6 +120,8 @@ class CustomTokenRefreshView(TokenRefreshView):
 class UserRegisterView(APIView):
     """POST /api/auth/register/  — registers a user, client profile and returns JWT tokens."""
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_register'
 
     def post(self, request):
         serializer = UserRegisterSerializer(data=request.data)
@@ -162,6 +168,8 @@ class GoogleAuthView(APIView):
     Returns the same {access, refresh, user} payload as the regular login.
     """
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_login'
 
     def post(self, request):
         credential = request.data.get('credential')
@@ -285,6 +293,8 @@ class CheckUsernameView(APIView):
     GET /api/auth/check-username/?username=... — checks if a username is available.
     """
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'username_check'
 
     def get(self, request):
         username = request.query_params.get('username', '')
@@ -309,7 +319,7 @@ class PasswordChangeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        serializer = PasswordChangeSerializer(data=request.data)
+        serializer = PasswordChangeSerializer(data=request.data, context={'user': request.user})
         if serializer.is_valid():
             if not request.user.has_usable_password():
                 # Guest-checkout account setting its first password: nothing to verify.

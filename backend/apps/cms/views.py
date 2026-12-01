@@ -4,6 +4,7 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
@@ -120,6 +121,13 @@ class PublicBlogCommentListView(APIView):
     """GET/POST /public/blog/<slug_or_id>/comments/"""
     permission_classes = [AllowAny]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
+    throttle_scope = 'blog_comment'
+
+    def get_throttles(self):
+        # Reading comments stays unlimited; only posting one is throttled.
+        if self.request.method == 'POST':
+            return [ScopedRateThrottle()]
+        return []
 
     def get(self, request, identifier):
         post = BlogPost.objects.filter(

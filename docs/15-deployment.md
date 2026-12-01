@@ -102,6 +102,7 @@ sudo nginx -t && sudo systemctl reload nginx
 - [ ] `curl -I https://drpythonsolutions.com` → 200
 - [ ] `curl -I https://api.drpythonsolutions.com/docs/` → 200
 - [ ] Log in as admin. The dashboard stats load
+- [ ] Signed out, `curl -sI https://drpythonsolutions.com/admin` → 307 to `/admin/login?from=%2Fadmin` (the `/admin` guard reaches the API over the Docker network)
 - [ ] Chat widget connects (WebSocket 101 in DevTools)
 - [ ] `docker compose logs --tail 100 drpython_backend` shows no errors
 
@@ -112,6 +113,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | Remove `--reload` from the API CMD | File watching wastes CPU in production | Separate production CMD or a compose override: `uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 2` |
 | Don't bind-mount source in production | Immutable releases | Add a `docker-compose.prod.yml` override without the `./backend:/app` volume. Mount only `media/` and the DB as named volumes |
 | PostgreSQL | SQLite allows one writer at a time and is risky with several workers | Add a `postgres:16` service + `DATABASE_URL` (see the PRD roadmap) |
+| Shared cache for rate limits | Throttle counters use Django's default per-process cache, so with `--workers 2` each worker counts separately (limits double) | Add `CACHES` with `django.core.cache.backends.redis.RedisCache` on the existing Redis |
 | Don't publish Redis or ports 8000/3000 | Attack surface | Bind to `127.0.0.1:` in compose, or use the internal network only |
 | Restart policies | Already `restart: always` | — |
 | Static and media through Nginx | Takes load off Django | `location /media/ { alias …/backend/media/; }` (only for public media; see risk R9) |

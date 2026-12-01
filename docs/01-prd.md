@@ -119,7 +119,8 @@ These come from the code review done while writing these docs, plus `frontend/NE
 ### P0 — security and correctness
 - ✅ ~~Guest checkout uses a hardcoded password~~ (fixed 2026-12-01, R1). Still to do: an emailed password-reset link (needs transactional email, P1).
 - ✅ ~~Uncommitted model changes in the `services` app~~ (migration `services.0007`).
-- **The `/admin/*` route guard only checks that a cookie exists** (`frontend/proxy.js`). Validate the token and the staff role on the server, or call `/auth/me/`.
+- ✅ ~~The `/admin/*` route guard only checks that a cookie exists~~ (fixed 2026-12-02, R3: `proxy.js` asks `/auth/me/` and allows staff only).
+- ✅ ~~No rate limiting on login, register, leads or comments~~ (fixed 2026-12-02, R6) and ~~no server-side password rules~~ (fixed 2026-12-02, R10).
 - **SQLite in production.** `settings.py` hardcodes SQLite. Add `DATABASE_URL` and PostgreSQL.
 
 ### P1 — product

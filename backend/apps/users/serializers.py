@@ -1,3 +1,5 @@
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import CustomUser, ClientProfile, SellerProfile
@@ -250,6 +252,21 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         model = CustomUser
         fields = ["username", "email", "password", "first_name", "last_name", "company_name", "country", "role"]
 
+    def validate(self, attrs):
+        # AUTH_PASSWORD_VALIDATORS (risk R10). An unsaved user lets the similarity check
+        # compare the password with the username, email and names.
+        candidate = CustomUser(
+            username=attrs.get("username", ""),
+            email=attrs.get("email", ""),
+            first_name=attrs.get("first_name", ""),
+            last_name=attrs.get("last_name", ""),
+        )
+        try:
+            validate_password(attrs.get("password", ""), user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)})
+        return attrs
+
     def create(self, validated_data):
         company_name = validated_data.pop('company_name', '')
         country = validated_data.pop('country', '')
@@ -328,6 +345,10 @@ class PasswordChangeSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         if attrs['new_password'] != attrs['confirm_password']:
-            raise serializers.ValidationError("New passwords must match.")
+            raise serializers.ValidationError({"confirm_password": ["New passwords must match."]})
+        try:
+            validate_password(attrs['new_password'], user=self.context.get('user'))
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
         return attrs
 

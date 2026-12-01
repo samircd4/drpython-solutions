@@ -4,6 +4,7 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
@@ -22,6 +23,8 @@ class PublicLeadCreateView(generics.CreateAPIView):
     """POST /public/leads/  — open endpoint for the 'Start a Project' form."""
     permission_classes = [AllowAny]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'public_lead'
     queryset = Lead.objects.all()
     serializer_class = LeadSerializer
 
