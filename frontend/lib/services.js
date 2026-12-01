@@ -61,22 +61,6 @@ export async function fetchPublicServiceByIdentifier(identifier) {
     return await res.json();
 }
 
-export async function submitServiceOrder(identifier, orderPayload) {
-    const url = `${API_BASE_URL}/public/services/${encodeURIComponent(identifier)}/order/`;
-    const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(orderPayload)
-    });
-
-    if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `Order submission error: HTTP ${res.status}`);
-    }
-
-    return await res.json();
-}
-
 // ─── Backend API & Local Sync for Saved / Favorited Services ────────────────────
 
 const SAVED_SERVICES_KEY = "drpython_saved_services";

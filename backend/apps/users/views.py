@@ -311,11 +311,14 @@ class PasswordChangeView(APIView):
     def post(self, request):
         serializer = PasswordChangeSerializer(data=request.data)
         if serializer.is_valid():
-            # Check old password
-            user = authenticate(
-                username=request.user.username,
-                password=serializer.validated_data['old_password']
-            )
+            if not request.user.has_usable_password():
+                # Guest-checkout account setting its first password: nothing to verify.
+                user = request.user
+            else:
+                user = authenticate(
+                    username=request.user.username,
+                    password=serializer.validated_data.get('old_password') or ''
+                )
             if user and user == request.user:
                 # Set new password
                 user.set_password(serializer.validated_data['new_password'])

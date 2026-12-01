@@ -4,12 +4,13 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, User, Mail, MessageSquare, Briefcase, CreditCard, ShieldCheck, ArrowRight, Loader2, Calendar } from 'lucide-react';
 import { api } from '@/lib/api';
-import { submitServiceOrder } from '@/lib/services';
+import Link from 'next/link';
 
-export default function OrderModal({ isOpen, onClose, service, tier }) {
+export default function OrderModal({ isOpen, onClose, service, tier, tierKey }) {
     const [step, setStep] = useState(1); // 1: Details, 2: Payment, 3: Success
     const [isProcessing, setIsProcessing] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
+    const [needsSignIn, setNeedsSignIn] = useState(false);
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -49,12 +50,11 @@ export default function OrderModal({ isOpen, onClose, service, tier }) {
     const handleNextStep = async (e) => {
         e.preventDefault();
         try {
-            await submitServiceOrder(service.id, {
-                client_name: formData.name,
-                client_email: formData.email,
-                tier_name: tier.title || 'Basic',
-                price: price,
-                notes: formData.requirements
+            await api.submitServiceOrder(service.id, {
+                tier: tierKey,
+                name: formData.name,
+                email: formData.email,
+                notes: formData.requirements,
             });
         } catch (err) {
             console.warn("Notice: Lead creation offline or fallback:", err.message);
@@ -65,64 +65,34 @@ export default function OrderModal({ isOpen, onClose, service, tier }) {
     const handlePayment = async () => {
         setIsProcessing(true);
         setErrorMessage('');
+        setNeedsSignIn(false);
         try {
-            const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://api.drpythonsolutions.com';
-            const rawToken = localStorage.getItem('access_token');
-            const isLikelyJwt = Boolean(rawToken && rawToken.split('.').length === 3);
+            // The server prices the order from the service tier; the amounts shown here are display only.
+            const data = await api.createCheckoutSession({
+                service: service.id,
+                tier: tierKey,
+                name: formData.name,
+                email: formData.email,
+                requirements: formData.requirements,
+                deadline: formData.deadline || undefined,
+            });
 
-            const sendCheckoutRequest = async (withAuth) => {
-                const response = await fetch(`${API_BASE}/payments/create-session/`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...(withAuth && isLikelyJwt ? { Authorization: `Bearer ${rawToken}` } : {})
-                    },
-                    body: JSON.stringify({
-                        name: formData.name,
-                        email: formData.email,
-                        requirements: formData.requirements,
-                        deadline: formData.deadline,
-                        service_title: service.title,
-                        tier_title: tier.title,
-                        price: price
-                    })
-                });
-
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) {
-                    const detail = String(data?.detail || '').toLowerCase();
-                    const invalidJwt = detail.includes('token not valid') || detail.includes('given token not valid');
-
-                    if (withAuth && invalidJwt) {
-                        localStorage.removeItem('access_token');
-                        localStorage.removeItem('refresh_token');
-                        document.cookie = 'admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-                        return sendCheckoutRequest(false);
-                    }
-
-                    throw new Error(data.detail || 'Failed to create checkout session');
-                }
-
-                return data;
-            };
-
-            const data = await sendCheckoutRequest(true);
-
-            // If a new user register session was created on the fly
-            if (data.access && data.refresh) {
+            // A new guest account was created: sign it in so the Stripe return page works.
+            if (data?.access && data?.refresh) {
                 localStorage.setItem('access_token', data.access);
                 localStorage.setItem('refresh_token', data.refresh);
-                document.cookie = `admin_session=${data.access}; path=/; max-age=86400`;
+                document.cookie = `admin_session=${data.access}; path=/; max-age=86400; SameSite=Lax`;
             }
 
-            if (data.url) {
+            if (data?.url) {
                 window.location.href = data.url;
             } else {
                 setStep(3);
             }
         } catch (err) {
-            console.error(err);
-            setErrorMessage(err.message || 'An error occurred during payment setup.');
+            if (err.status === 409) setNeedsSignIn(true);
+            const fieldError = err.data?.tier?.[0] || err.data?.service?.[0];
+            setErrorMessage(fieldError || err.message || 'An error occurred during payment setup.');
         } finally {
             setIsProcessing(false);
         }
@@ -290,6 +260,11 @@ export default function OrderModal({ isOpen, onClose, service, tier }) {
                                     {errorMessage && (
                                         <div className="p-4 rounded-2xl bg-brand-red/10 border border-brand-red/20 text-brand-red text-[10px] font-bold uppercase tracking-widest text-center">
                                             {errorMessage}
+                                            {needsSignIn && (
+                                                <Link href={`/admin/login?from=${encodeURIComponent(`/services/${service.slug || service.id}`)}`} className="block mt-2 underline text-white">
+                                                    Sign in to continue
+                                                </Link>
+                                            )}
                                         </div>
                                     )}
 

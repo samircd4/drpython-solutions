@@ -35,15 +35,16 @@ sequenceDiagram
     Cl->>API: POST …/sync-stripe/ (fallback if the webhook is late)
 ```
 
-Checkout refuses invoices that aren't payable or that total 0, and returns 500 if `STRIPE_SECRET_KEY` isn't set.
+Checkout refuses invoices that aren't payable or that total 0, and returns 500 if `STRIPE_SECRET_KEY` isn't set (the marketplace order returns 503).
 
 ### B. Marketplace order (public)
 
-`POST /payments/create-session/` with `{name, email, requirements, deadline, service_title, tier_title, price}`:
-1. Uses the logged-in user, or finds or creates a user by email (guest). ⚠️ See risk R1 in [10-auth-security.md](10-auth-security.md#10-known-risks).
-2. Creates the `ClientProfile`, a `Project` "{service} ({tier})" at stage Analysis, and 4 milestones (Initiation, Requirement Analysis, Dev Phase, QA & Delivery).
-3. **Deposit rule:** if the price is $100 or more, the invoice is 50% of the price. Otherwise it's the full price.
-4. Creates the invoice, a pending `Payment` and the Stripe session, logs activity and returns the checkout URL.
+`POST /payments/create-session/` with `{service, tier, name, email, requirements, deadline}`. Logic lives in `apps/billing/services.py`.
+1. Looks up the published service (id or slug) and prices the order from `service.tiers[tier].price`, converted to integer cents. The client never sends a price (R2).
+2. Uses the logged-in user. A guest gets a **new** account with an unusable password and is signed in (JWTs in the response) so the Stripe return page works; they set a password from Settings → Security. If the guest's email already has an account, the API returns 409 and the buyer must sign in (R1).
+3. Creates the `ClientProfile`, a `Project` "{service} ({tier title})" at stage Analysis, and 4 milestones (Initiation, Requirement Analysis, Dev Phase, QA & Delivery).
+4. **Deposit rule:** if the tier price is 10000 cents ($100) or more, the invoice is 50% of it. Otherwise it's the full price.
+5. Creates the invoice, a pending `Payment` and the Stripe session, logs activity and returns the checkout URL. Everything runs in one transaction, so a Stripe error leaves nothing behind (the Stripe error text is logged, not returned).
 
 ### C. Proposal acceptance
 `POST /client/projects/{id}/proposals/{pk}/respond/ {action: "accept"|"reject"}` sets the status and `accepted_at`. Creating the invoice afterwards is a manual admin step.

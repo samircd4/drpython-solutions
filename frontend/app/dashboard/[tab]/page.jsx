@@ -6,6 +6,7 @@ import useDashboard from '@/hooks/useDashboard';
 import DashboardTabPanels from '@/components/dashboard/TabPanels';
 import DashboardModals from '@/components/dashboard/Modals';
 import BillingNotice from '@/components/dashboard/BillingNotice';
+import SetPasswordNotice from '@/components/dashboard/SetPasswordNotice';
 import DashboardLoadingState from '@/components/dashboard/DashboardLoadingState';
 
 const VALID_TABS = ['projects', 'services', 'portfolio', 'blog', 'vault', 'comms', 'billing', 'settings'];
@@ -62,6 +63,13 @@ export default function DashboardTabPage() {
 
     const [isDesktop, setIsDesktop] = useState(false);
 
+    // Deep link: /dashboard/settings?view=security opens the password section.
+    useEffect(() => {
+        if (tab !== 'settings') return;
+        const view = new URLSearchParams(window.location.search).get('view');
+        if (view === 'security' || view === 'personal') setSettingsView(view);
+    }, [tab, setSettingsView]);
+
     useEffect(() => {
         const checkIsDesktop = () => setIsDesktop(window.innerWidth >= 1024);
         checkIsDesktop();
@@ -101,6 +109,13 @@ export default function DashboardTabPage() {
 
     return (
         <>
+            <SetPasswordNotice
+                currentUser={currentUser}
+                onSetPassword={() => {
+                    setSettingsView('security');
+                    router.push('/dashboard/settings?view=security');
+                }}
+            />
             <BillingNotice
                 billingNotice={billingNotice}
                 onViewBilling={() => {
