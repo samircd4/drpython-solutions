@@ -45,6 +45,8 @@ export default function RegisterForm() {
     const [googleLoading, setGoogleLoading] = useState(false);
     const [done, setDone] = useState(false);
     const [error, setError] = useState('');
+    // Live availability check (GET /auth/check-username/) when the username field loses focus.
+    const [usernameStatus, setUsernameStatus] = useState(null); // { name, available } | 'checking' | null
 
     const form = useForm({
         resolver: zodResolver(registerSchema),
@@ -61,6 +63,20 @@ export default function RegisterForm() {
             /* unsupported browser: the field stays empty and optional */
         }
     }, [form]);
+
+    const checkUsername = async () => {
+        const name = form.getValues('username').trim();
+        if (!(await form.trigger('username'))) return setUsernameStatus(null);
+        setUsernameStatus('checking');
+        try {
+            const res = await api.checkUsername(name);
+            if (form.getValues('username').trim() !== name) return; // changed while checking
+            setUsernameStatus({ name, available: Boolean(res.available) });
+            if (!res.available) form.setError('username', { message: res.message || 'Username is already taken.' });
+        } catch {
+            setUsernameStatus(null); // check unavailable: the server still validates on submit
+        }
+    };
 
     const onSubmit = async (values) => {
         setError('');
@@ -144,7 +160,36 @@ export default function RegisterForm() {
                         <TextField control={control} name="last_name" label="Last name" autoComplete="family-name" />
                     </div>
                     <div className="grid gap-5 sm:grid-cols-2">
-                        <TextField control={control} name="username" label="Username" autoComplete="username" />
+                        <FormField
+                            control={control}
+                            name="username"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Username</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            className="h-11"
+                                            autoComplete="username"
+                                            {...field}
+                                            onChange={(e) => {
+                                                setUsernameStatus(null);
+                                                field.onChange(e);
+                                            }}
+                                            onBlur={() => {
+                                                field.onBlur();
+                                                checkUsername();
+                                            }}
+                                        />
+                                    </FormControl>
+                                    {usernameStatus === 'checking' ? (
+                                        <FormDescription>Checking…</FormDescription>
+                                    ) : usernameStatus?.available ? (
+                                        <FormDescription className="text-brand-ink">Username is available.</FormDescription>
+                                    ) : null}
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
                         <TextField control={control} name="email" label="Email" type="email" autoComplete="email" />
                     </div>
 
