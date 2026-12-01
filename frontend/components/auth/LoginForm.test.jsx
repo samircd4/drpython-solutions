@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import LoginForm from './LoginForm';
+import { api } from '@/lib/api';
+import { postLoginPath } from '@/lib/schemas/auth';
+
+const push = vi.fn();
+let search = new URLSearchParams();
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ push }),
+    useSearchParams: () => search,
+}));
+vi.mock('@/lib/api', () => ({ api: { login: vi.fn(), getMe: vi.fn(), googleLogin: vi.fn(), logout: vi.fn() } }));
+
+async function signIn(user) {
+    await user.type(await screen.findByLabelText('Username'), 'ada');
+    await user.type(screen.getByLabelText('Password'), 'secret-pass');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+}
+
+describe('postLoginPath', () => {
+    it('sends staff to the admin (or ?from inside it) and others to the dashboard', () => {
+        expect(postLoginPath({ is_staff: true }, '/admin/projects')).toBe('/admin/projects');
+        expect(postLoginPath({ is_staff: true }, '/services/x')).toBe('/admin');
+        expect(postLoginPath({ is_staff: false }, '/admin/projects')).toBe('/dashboard');
+    });
+});
+
+describe('LoginForm', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        localStorage.clear();
+        search = new URLSearchParams();
+    });
+
+    it('signs a client in and goes to the dashboard', async () => {
+        api.login.mockResolvedValue({});
+        api.getMe.mockResolvedValue({ is_staff: false });
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await signIn(user);
+        await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+        expect(api.login).toHaveBeenCalledWith('ada', 'secret-pass', undefined);
+    });
+
+    it('asks for the 2FA code, then sends it', async () => {
+        search = new URLSearchParams('from=/admin/billing');
+        api.login
+            .mockRejectedValueOnce(Object.assign(new Error('otp'), { status: 401, data: { requires_otp: true } }))
+            .mockResolvedValueOnce({});
+        api.getMe.mockResolvedValue({ is_staff: true });
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await signIn(user);
+
+        const code = await screen.findByLabelText('Authentication code');
+        await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+        expect(await screen.findByText(/6-digit code from your authenticator app/i, { selector: '[data-slot="form-message"]' })).toBeInTheDocument();
+
+        await user.type(code, '123456');
+        await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+        await waitFor(() => expect(api.login).toHaveBeenLastCalledWith('ada', 'secret-pass', '123456'));
+        await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/billing'));
+    });
+
+    it('shows the server message on bad credentials', async () => {
+        api.login.mockRejectedValue(Object.assign(new Error('No active account found with the given credentials'), { status: 401, data: {} }));
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await signIn(user);
+        expect(await screen.findByText('No active account found with the given credentials')).toBeInTheDocument();
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it('offers to continue when already signed in', async () => {
+        localStorage.setItem('access_token', 'a.b.c');
+        api.getMe.mockResolvedValue({ is_staff: false, username: 'ada', first_name: 'Ada', last_name: 'Lovelace' });
+        render(<LoginForm />);
+        expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /open your dashboard/i })).toBeInTheDocument();
+    });
+
+    it('does not pretend to send a reset link', async () => {
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await user.click(await screen.findByRole('button', { name: /forgot password/i }));
+        expect(screen.getByText(/resetting by email isn't available yet/i)).toBeInTheDocument();
+        expect(screen.queryByText(/reset link in your inbox/i)).not.toBeInTheDocument();
+    });
+});
