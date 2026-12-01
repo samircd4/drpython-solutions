@@ -42,13 +42,22 @@ class ServiceAPITestCase(TestCase):
         payload = {
             "client_name": "Tony Stark",
             "client_email": "tony@stark.com",
-            "tier_name": "basic",
-            "price": "$100",
+            "tier": "basic",
+            "price": "$1",  # ignored: the price comes from the service tier (R2)
             "notes": "Urgent project requirement"
         }
         response = self.client.post(url, data=payload, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(Lead.objects.filter(client_email="tony@stark.com").exists())
+        lead = Lead.objects.get(client_email="tony@stark.com")
+        self.assertEqual(lead.estimated_budget, "$100.00")
+        self.assertIn("Basic ($100.00)", lead.description)
+
+    def test_public_service_order_unknown_tier(self):
+        url = reverse('public-service-order', kwargs={'identifier': 'test-service'})
+        payload = {"client_name": "Tony", "client_email": "tony@stark.com", "tier": "gold"}
+        response = self.client.post(url, data=payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Lead.objects.exists())
 
     def test_public_service_favorite_toggle(self):
         url = reverse('public-service-favorite', kwargs={'identifier': 'test-service'})
