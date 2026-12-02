@@ -1,223 +1,243 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Search, X, Briefcase, DollarSign, Mail, Globe, ChevronRight, Loader2, AlertCircle } from 'lucide-react';
-import { api } from '@/lib/api';
-import AdminModal from '@/components/AdminModal';
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Briefcase, ChevronRight, Eye, Users } from 'lucide-react';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import DataTable, { SortHeader } from '@/components/admin/DataTable';
+import RowActions from '@/components/admin/RowActions';
+import StatusBadge from '@/components/admin/StatusBadge';
+import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
+import { useAdminClientProjects, useAdminClients } from '@/hooks/useAdminClients';
 
-export default function ClientsPage() {
-    const [search, setSearch] = useState('');
-    const [selected, setSelected] = useState(null);
-    const [filter, setFilter] = useState('All');
-    const [clients, setClients] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+const usd = (n) => `$${Number(n || 0).toLocaleString()}`;
+const initials = (name) =>
+    (name || '?')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
 
-    useEffect(() => {
-        async function fetchClients() {
-            try {
-                setLoading(true);
-                const res = await api.getAdminClients();
-                const data = Array.isArray(res) ? res : res.results || [];
-                setClients(data);
-            } catch (err) {
-                setError(err.message);
-            } finally {
-                setLoading(false);
-            }
-        }
-        fetchClients();
-    }, []);
-
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 size={24} className="animate-spin text-brand-teal" />
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-center">
-                    <AlertCircle size={24} className="text-admin-danger mx-auto mb-2" />
-                    <p className="text-text-muted text-sm">{error}</p>
-                </div>
-            </div>
-        );
-    }
-
-    // Determine status from LTV or active field — backend may not have status field,
-    // so we treat all clients with non-zero LTV as Active
-    const enrichedClients = clients.map(c => ({
+/** Table row shape. "Active" means the client has paid something (lifetime_value > 0). */
+function toRow(c) {
+    return {
         ...c,
         name: c.full_name || c.username || '—',
-        company: c.company_name || '—',
-        ltv: c.lifetime_value != null ? `$${Number(c.lifetime_value).toLocaleString()}` : '$0',
+        company: c.company_name || '',
+        ltv: Number(c.lifetime_value) || 0,
         status: Number(c.lifetime_value) > 0 ? 'Active' : 'Inactive',
-        joined: c.joined_at ? new Date(c.joined_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '—',
-    }));
+    };
+}
 
-    const filtered = enrichedClients.filter(c =>
-        (filter === 'All' || c.status === filter) &&
-        [c.name, c.company, c.email].some(s => (s || '').toLowerCase().includes(search.toLowerCase()))
+function ClientProjects({ clientId }) {
+    const { data: projects, isPending, isError, error, refetch } = useAdminClientProjects(clientId);
+    if (isPending) return <Skeleton className="h-20" />;
+    if (isError) return <ErrorState title="Could not load projects" error={error} onRetry={refetch} />;
+    if (!projects.length) return <p className="text-sm text-muted-foreground">No projects yet.</p>;
+    return (
+        <ul className="divide-y divide-border rounded-md border border-border">
+            {projects.map((p) => (
+                <li key={p.id}>
+                    <Link
+                        href={`/admin/projects/${p.id}`}
+                        className="flex items-center gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
+                    >
+                        <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium text-foreground">{p.title}</div>
+                            <div className="text-xs text-muted-foreground">
+                                <span className="font-mono">{p.id}</span> · {usd(p.value)}
+                            </div>
+                        </div>
+                        <StatusBadge status={p.stage} tone="info" />
+                        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function ClientSheet({ client, onOpenChange }) {
+    return (
+        <Sheet open={Boolean(client)} onOpenChange={onOpenChange}>
+            <SheetContent className="w-full gap-0 sm:max-w-lg">
+                {client && (
+                    <>
+                        <SheetHeader className="border-b border-border">
+                            <SheetTitle>{client.name}</SheetTitle>
+                            <SheetDescription>{client.company || 'No company'}</SheetDescription>
+                        </SheetHeader>
+                        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+                            <dl className="grid grid-cols-2 gap-3 text-sm">
+                                {[
+                                    ['Client ID', <span key="id" className="font-mono">{client.id}</span>],
+                                    ['Email', client.email || '—'],
+                                    ['Country', client.country || '—'],
+                                    ['Joined', client.joined_at ? new Date(client.joined_at).toLocaleDateString() : '—'],
+                                    ['Lifetime value', usd(client.ltv)],
+                                    ['Status', <StatusBadge key="s" status={client.status} />],
+                                ].map(([label, value]) => (
+                                    <div key={label} className="min-w-0 rounded-md border border-border p-2.5">
+                                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                                        <dd className="mt-0.5 break-words text-foreground">{value}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <section className="space-y-2">
+                                <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+                                    <Briefcase className="size-4 text-muted-foreground" aria-hidden />
+                                    Projects
+                                </h3>
+                                <ClientProjects clientId={client.id} />
+                            </section>
+                        </div>
+                    </>
+                )}
+            </SheetContent>
+        </Sheet>
+    );
+}
+
+export default function ClientsPage() {
+    const { data, isPending, isError, error, refetch } = useAdminClients();
+    const [selectedId, setSelectedId] = useState(null);
+    const rows = useMemo(() => (data ?? []).map(toRow), [data]);
+    const selected = rows.find((c) => c.id === selectedId) ?? null;
+
+    const totals = useMemo(() => {
+        const revenue = rows.reduce((s, c) => s + c.ltv, 0);
+        return {
+            count: rows.length,
+            active: rows.filter((c) => c.status === 'Active').length,
+            revenue,
+            avg: rows.length ? revenue / rows.length : 0,
+        };
+    }, [rows]);
+
+    const columns = useMemo(
+        () => [
+            {
+                accessorKey: 'name',
+                header: ({ column }) => <SortHeader column={column}>Client</SortHeader>,
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-3">
+                        <Avatar className="size-8">
+                            <AvatarFallback className="text-xs">{initials(row.original.name)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                            <div className="font-medium text-foreground">{row.original.name}</div>
+                            <div className="text-xs text-muted-foreground">
+                                <span className="font-mono">{row.original.id}</span>
+                                {row.original.company && ` · ${row.original.company}`}
+                            </div>
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                accessorKey: 'status',
+                header: 'Status',
+                filterFn: 'equalsString',
+                cell: ({ getValue }) => <StatusBadge status={getValue()} />,
+            },
+            {
+                accessorKey: 'ltv',
+                header: ({ column }) => <SortHeader column={column}>Lifetime value</SortHeader>,
+                cell: ({ getValue }) => <span className="tabular-nums">{usd(getValue())}</span>,
+            },
+            {
+                accessorKey: 'country',
+                header: 'Country',
+                cell: ({ getValue }) => getValue() || '—',
+                meta: { className: 'hidden md:table-cell' },
+            },
+            {
+                accessorKey: 'joined_at',
+                header: ({ column }) => <SortHeader column={column}>Joined</SortHeader>,
+                cell: ({ getValue }) =>
+                    getValue() ? (
+                        <span className="text-muted-foreground">
+                            {new Date(getValue()).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                        </span>
+                    ) : (
+                        '—'
+                    ),
+                meta: { className: 'hidden sm:table-cell' },
+            },
+            {
+                id: 'actions',
+                header: () => <span className="sr-only">Actions</span>,
+                meta: { className: 'w-12 text-right' },
+                cell: ({ row }) => (
+                    <RowActions label={`Actions for ${row.original.name}`}>
+                        <DropdownMenuItem onSelect={() => setSelectedId(row.original.id)}>
+                            <Eye />
+                            View details
+                        </DropdownMenuItem>
+                    </RowActions>
+                ),
+            },
+        ],
+        [],
     );
 
-    const totalRevenue = enrichedClients.reduce((sum, c) => sum + (Number(c.lifetime_value) || 0), 0);
-    const avgLtv = enrichedClients.length > 0 ? totalRevenue / enrichedClients.length : 0;
-
     return (
-        <div className="space-y-6">
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <p className="text-[11px] font-black text-brand-teal uppercase tracking-[0.3em] mb-1">Admin / Clients</p>
-                    <h1 className="text-2xl font-black text-text-primary uppercase tracking-tight">Client CRM</h1>
-                    <p className="text-text-muted text-sm mt-1">Directory of all clients, their history, and lifetime value.</p>
-                </div>
-                <div className="flex items-center gap-2 bg-white/5 border border-white/5 rounded-xl px-3 py-1.5 w-56">
-                    <Search size={12} className="text-text-muted shrink-0" />
-                    <input type="text" placeholder="Search clients..." value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        className="bg-transparent border-none outline-none text-xs text-text-primary placeholder:text-text-dim w-full font-bold" />
-                </div>
-            </motion.div>
-
-            {/* Summary stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                    { label: 'Total Clients', value: enrichedClients.length },
-                    { label: 'Active', value: enrichedClients.filter(c => c.status === 'Active').length },
-                    { label: 'Total Revenue', value: `$${(totalRevenue / 1000).toFixed(1)}K` },
-                    { label: 'Avg. LTV', value: `$${(avgLtv / 1000).toFixed(1)}K` },
-                ].map((s, i) => (
-                    <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
-                        className="p-3 rounded-xl bg-white/[0.02] border border-white/5">
-                        <div className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-1">{s.label}</div>
-                        <div className="text-2xl font-black text-text-primary">{s.value}</div>
-                    </motion.div>
-                ))}
-            </div>
-
-            <div className="flex gap-1.5">
-                {['All', 'Active', 'Inactive'].map(s => (
-                    <button key={s} onClick={() => setFilter(s)}
-                        className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${filter === s ? 'bg-brand-teal/10 text-brand-teal border border-brand-teal/20' : 'bg-white/5 text-text-muted border border-white/5 hover:text-text-primary'}`}>
-                        {s}
-                    </button>
-                ))}
-            </div>
-
-            {/* Client Table */}
-            <div className="w-full overflow-hidden rounded-2xl border border-white/5 bg-white/[0.01] backdrop-blur-xl">
-                <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-left">
-                        <thead>
-                            <tr className="border-b border-white/5 bg-white/[0.02]">
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Client ID</th>
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Client Info</th>
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Status</th>
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Lifetime Value</th>
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Country</th>
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Joined</th>
-                                <th className="px-4 py-3 text-[10px] font-black uppercase tracking-[0.2em] text-text-muted text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                            {filtered.length === 0 ? (
-                                <tr>
-                                    <td colSpan={7} className="px-4 py-12 text-center text-sm font-bold text-text-muted">
-                                        No clients found matching the filters.
-                                    </td>
-                                </tr>
-                            ) : (
-                                filtered.map((c, i) => (
-                                    <motion.tr
-                                        key={c.id}
-                                        initial={{ opacity: 0, y: 8 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: i * 0.05 }}
-                                        onClick={() => setSelected(c)}
-                                        className="hover:bg-white/[0.02] cursor-pointer group transition-all"
-                                    >
-                                        <td className="px-4 py-3">
-                                            <span className="text-xs font-mono font-black text-text-dim group-hover:text-brand-teal transition-colors">
-                                                {c.id}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-brand-teal/20 to-brand-indigo/20 border border-white/10 flex items-center justify-center font-black text-text-primary text-xs shrink-0">
-                                                    {(c.name || '?').split(' ').map(n => n[0]).join('').slice(0, 2)}
-                                                </div>
-                                                <div>
-                                                    <div className="text-sm font-black text-text-primary group-hover:text-brand-teal transition-colors">{c.name}</div>
-                                                    <div className="text-[11px] text-text-muted font-bold">{c.company}</div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span className={`inline-flex items-center text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-lg border ${c.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-white/5 text-text-muted border-white/5'}`}>
-                                                {c.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span className="text-xs font-black text-text-primary">{c.ltv}</span>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span className="text-xs font-bold text-text-secondary">{c.country || '—'}</span>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span className="text-xs font-bold text-text-muted">{c.joined}</span>
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <div className="p-1 rounded-lg hover:bg-white/5 text-text-muted group-hover:text-brand-teal transition-all inline-flex items-center">
-                                                <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-                                            </div>
-                                        </td>
-                                    </motion.tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Detail Drawer */}
-            <AnimatePresence>
-                {selected && (
-                    <AdminModal
-                        open
-                        onClose={() => setSelected(null)}
-                        title={selected.name}
-                        subtitle={selected.company}
-                        maxWidthClass="max-w-3xl"
-                        footer={
-                            <div className="space-y-2">
-                                <button className="w-full py-2.5 bg-brand-teal text-text-primary rounded-xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:-translate-y-0.5 transition-all shadow-glow-teal">
-                                    <Mail size={14} /> Send Message
-                                </button>
-                                <button className="w-full py-2.5 bg-white/5 border border-white/5 text-text-primary rounded-xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:bg-white/10 transition-all">
-                                    <Briefcase size={14} /> View Projects
-                                </button>
-                            </div>
+        <div className="space-y-4">
+            <PageHeader title="Clients" description="Everyone with a client profile, their projects and lifetime value." />
+            {isError ? (
+                <ErrorState title="Could not load clients" error={error} onRetry={refetch} />
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                        {[
+                            ['Clients', totals.count],
+                            ['Active (have paid)', totals.active],
+                            ['Lifetime revenue', usd(totals.revenue)],
+                            ['Average value', usd(Math.round(totals.avg))],
+                        ].map(([label, value]) => (
+                            <Card key={label} className="gap-1 py-4">
+                                <CardHeader className="px-4">
+                                    <CardDescription>{label}</CardDescription>
+                                    <CardTitle className="text-xl tabular-nums">
+                                        {isPending ? <Skeleton className="h-7 w-16" /> : value}
+                                    </CardTitle>
+                                </CardHeader>
+                            </Card>
+                        ))}
+                    </div>
+                    <DataTable
+                        columns={columns}
+                        data={rows}
+                        isLoading={isPending}
+                        searchKeys={['name', 'company', 'email', 'id']}
+                        searchPlaceholder="Search clients…"
+                        filter={{
+                            columnId: 'status',
+                            label: 'Statuses',
+                            options: [
+                                { value: 'Active', label: 'Active' },
+                                { value: 'Inactive', label: 'Inactive' },
+                            ],
+                        }}
+                        initialSorting={[{ id: 'joined_at', desc: true }]}
+                        empty={
+                            <EmptyState
+                                icon={Users}
+                                title="No clients yet"
+                                description="A client profile is created when a lead is converted or a buyer checks out."
+                            />
                         }
-                    >
-                        <div className="p-5 space-y-4">
-                                <div className="grid grid-cols-2 gap-3">
-                                    {[['Client ID', selected.id], ['Email', selected.email], ['Country', selected.country || '—'], ['Member Since', selected.joined], ['Lifetime Value', selected.ltv]].map(([l, v]) => (
-                                        <div key={l} className="p-2.5 rounded-xl bg-white/5 border border-white/5 col-span-1">
-                                            <div className="text-[9px] font-black text-text-muted uppercase tracking-widest mb-1">{l}</div>
-                                            <div className="text-sm font-bold text-text-primary break-all">{v}</div>
-                                        </div>
-                                    ))}
-                                </div>
-                        </div>
-                    </AdminModal>
-                )}
-            </AnimatePresence>
+                        getRowId={(row) => String(row.id)}
+                    />
+                </>
+            )}
+            <ClientSheet client={selected} onOpenChange={(open) => !open && setSelectedId(null)} />
         </div>
     );
 }

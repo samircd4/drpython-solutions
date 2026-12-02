@@ -1,4 +1,6 @@
 "use client";
+// Project change: on dark dashboards errors use red-400 (#D60000 on navy is ~3.4:1, fails AA).
+// The dark: variant skips .theme-light, so public pages keep text-destructive.
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
@@ -74,7 +76,7 @@ function FormLabel({
     <Label
       data-slot="form-label"
       data-error={!!error}
-      className={cn("data-[error=true]:text-destructive", className)}
+      className={cn("data-[error=true]:text-destructive dark:data-[error=true]:text-red-400", className)}
       htmlFor={formItemId}
       {...props}
     />
@@ -132,7 +134,7 @@ function FormMessage({
     <p
       data-slot="form-message"
       id={formMessageId}
-      className={cn("text-sm text-destructive", className)}
+      className={cn("text-sm text-destructive dark:text-red-400", className)}
       {...props}
     >
       {body}

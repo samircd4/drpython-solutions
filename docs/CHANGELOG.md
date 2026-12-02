@@ -4,7 +4,29 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Fixed
+- Form errors, invalid-field labels and error alerts on the dark dashboards were `#D60000` on navy, about 3.4:1 (fails WCAG AA). They now use red-400 there; public pages are unchanged. Found in the admin UI review.
+- The admin leads table no longer scrolls sideways at desktop widths, because long "Type" values now wrap.
+
 ### Changed
+- **Admin redesign, phase 2 slice 4: billing** (`/admin/billing`):
+  - **Layout:** stat cards and shadcn `Tabs` for invoices, proposals and payments. Each tab is a `DataTable` with search, a status filter and a row menu.
+  - **New invoice:** a `Dialog` built with `Form` + zod (`lib/schemas/billing.js`). It has a project `Select`, a due date on Popover + Calendar (`DateField`) and line items via `useFieldArray`. Prices are entered **in dollars** with a live total and sent as integer cents; the old form asked for raw cents. An invoice now needs at least one line item. If a line item fails after the invoice is created, the error says the draft exists.
+  - **Invoice sheet:** add and remove line items while it's a draft, send (needs at least one line), mark paid or unpaid, print.
+  - **Proposal preview:** renders the Markdown body with `react-markdown`, which escapes raw HTML. It used to show raw text.
+  - **Delete:** an `AlertDialog` with the real amount and project. The old modal got the wrong props and always showed placeholder text.
+  - **Removed:** `alert()` (replaced by toasts), the copied `getApiBaseUrl` (the page uses `API_BASE_URL` from `lib/api`), and framer-motion.
+  - **Unchanged:** the print link still passes `?token=` (logged as a follow-up).
+- **Admin redesign, phase 2 slice 3: leads, clients, reviews and services tables.** All four pages use a shared `components/admin/DataTable` (search, filter, sort, pages), `StatusBadge` and a row `DropdownMenu`. Data loads through TanStack Query hooks, and every page has loading, empty and error-with-Retry states. Toasts replace `alert()`, and `ConfirmDialog` (`AlertDialog`) replaces `confirm()`.
+  - **Leads:** the detail view is a `Sheet`. It offers every status except Converted; before, only New, Reviewed and Quote Sent could be picked.
+  - **Clients:** the detail `Sheet` lists that client's projects, loaded from `/admin/projects/?client=`. This replaces "View projects" and "Send message", which had no handlers. `api.getAdminProjects` now accepts `client`.
+  - **Reviews:** hovering or focusing a rating shows the three sub-ratings. The page shows the deliverable link and portfolio consent.
+  - **Services:**
+    - a Published `Switch` that updates optimistically and rolls back on error;
+    - a "View on site" item for published services;
+    - the edit page now has loading and error states;
+    - the unreachable 5-tab edit modal and its helpers were deleted (about 550 lines).
+- **Dependencies:** `@tanstack/react-table` is pinned to v8. v9 has a different API.
 - **Admin redesign, phase 2 slice 2: the dashboard** (`/admin`):
   - **Data:** loaded through `useAdminStats` / `useAdminActivity`.
   - **States:** a `Skeleton` while loading, and an error with Retry.

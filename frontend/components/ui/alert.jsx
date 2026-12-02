@@ -1,3 +1,4 @@
+// Project change: destructive alerts use red-400 on dark dashboards (contrast; see form.jsx).
 import * as React from "react"
 import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils"
@@ -9,7 +10,7 @@ const alertVariants = cva(
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current",
+          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 dark:text-red-400 dark:*:data-[slot=alert-description]:text-red-400/90 [&>svg]:text-current",
       },
     },
     defaultVariants: {

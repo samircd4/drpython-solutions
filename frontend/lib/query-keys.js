@@ -19,6 +19,16 @@ export const queryKeys = {
         reviews: ['admin', 'reviews'],
         clients: ['admin', 'clients'],
         guestSessions: ['admin', 'guest-sessions'],
+        billing: {
+            all: ['admin', 'billing'],
+            stats: ['admin', 'billing', 'stats'],
+            invoices: ['admin', 'billing', 'invoices'],
+            proposals: ['admin', 'billing', 'proposals'],
+            payments: ['admin', 'billing', 'payments'],
+        },
+        services: ['admin', 'services'],
+        service: (id) => ['admin', 'services', String(id)],
+        projects: (filters = {}) => ['admin', 'projects', filters],
         usernameCheck: (username) => ['admin', 'username-check', username],
     },
 };
