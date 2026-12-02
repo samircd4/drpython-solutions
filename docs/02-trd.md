@@ -14,7 +14,7 @@ This document turns the [PRD](01-prd.md) into technical requirements. Requiremen
 | ASGI server | uvicorn[standard] | ≥ 0.49 |
 | API docs | drf-spectacular (Swagger at `/docs/`, ReDoc at `/redoc/`) | ≥ 0.29 |
 | Payments | stripe (Python SDK), Stripe Checkout | ≥ 12 |
-| Database | SQLite (current) → **PostgreSQL 16 (decided, first build task, [ADR-0009](adr/0009-postgresql.md))** | |
+| Database | **PostgreSQL 16** ([ADR-0009](adr/0009-postgresql.md)), SQLite fallback for host-only runs | `dj-database-url`, `psycopg[binary]` 3 |
 | Backend structure | Thin views + per-app `services.py` ([ADR-0011](adr/0011-services-layer.md)) | |
 | Package manager (backend) | uv | |
 | Frontend framework | Next.js App Router | 16.2.4 |
@@ -95,7 +95,6 @@ Details: [06-design.md](06-design.md), [07-frontend.md](07-frontend.md#6-shadcnu
 
 See [PRD §8](01-prd.md#8-gaps--roadmap) for the ranked list. The technical ones are:
 
-- `DATABASES` is hardcoded to SQLite. Read it from `DATABASE_URL` instead.
 - `SIMPLE_JWT.ROTATE_REFRESH_TOKENS = False`. Consider rotating refresh tokens with blacklisting.
 - `next.config.mjs` rewrites `/api/:path*` to `${API_BASE}/api/:path*`, but the backend has no `/api/` prefix, so the rewrite is dead. Remove it or fix it.
 - Server-rendered fetches in `lib/public-fetch.js` (`generateMetadata`, sitemap) use `NEXT_PUBLIC_API_BASE_URL`. Inside Docker, a `localhost` value doesn't reach the API container. They can't simply switch to `API_INTERNAL_URL`, because the API builds some media URLs from the request host (`build_absolute_uri`), which would leak `drpython-api:8000` into pages.

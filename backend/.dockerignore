@@ -2,3 +2,9 @@
 __pycache__
 *.pyc
 .git
+# User data never goes into the image (Compose mounts ./backend at /app)
+*.sqlite3
+data.json
+media/
+staticfiles/
+.env

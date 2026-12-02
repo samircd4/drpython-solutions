@@ -2,10 +2,12 @@
 
 ## 1. Current state
 
+Backend tests run on **PostgreSQL** inside the API container (`docker compose exec drpython_backend uv run manage.py test apps`; Django creates and drops `test_drpython`). Running them on the host without `DATABASE_URL` uses SQLite, which ignores `max_length` and can hide bugs.
+
 | Suite | Location | Tests | Covers |
 |---|---|---|---|
 | Cross-app | `backend/apps/tests.py` | 16 | Custom PK formats, lead conversion, client project isolation, invoice mark-unpaid + Stripe sync, public payment session (anonymous, invalid header, authenticated, with Stripe mocked), admin billing stats |
-| Users | `backend/apps/users/tests.py` | 15 | Server password rules on register and change password (weak, common, like the username), and the rate limits on login, Google sign-in, register, username check, leads and comment posts (429 after the limit, spoofed `X-Forwarded-For` doesn't reset it, separate clients counted separately). Each test clears the cache first |
+| Users | `backend/apps/users/tests.py` | 16 | 2FA secret is saved at full length (Postgres regression), server password rules on register and change password (weak, common, like the username), and the rate limits on login, Google sign-in, register, username check, leads and comment posts (429 after the limit, spoofed `X-Forwarded-For` doesn't reset it, separate clients counted separately). Each test clears the cache first |
 | CMS | `backend/apps/cms/tests.py` | 4 | Portfolio and blog detail by slug or id, likes, comments |
 | Services | `backend/apps/services/tests.py` | 5 | Public list and detail, order, favorites |
 | Chat | `backend/apps/chat/tests.py` | 0 | — |
