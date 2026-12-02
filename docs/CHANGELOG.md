@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Fixed
+- Form errors, invalid-field labels and error alerts on the dark dashboards were `#D60000` on navy, about 3.4:1 (fails WCAG AA). They now use red-400 there; public pages are unchanged. Found in the admin UI review.
+- The admin leads table no longer scrolls sideways at desktop widths, because long "Type" values now wrap.
+
 ### Changed
 - **Admin redesign, phase 2 slice 4: billing** (`/admin/billing`):
   - **Layout:** stat cards and shadcn `Tabs` for invoices, proposals and payments. Each tab is a `DataTable` with search, a status filter and a row menu.

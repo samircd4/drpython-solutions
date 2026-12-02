@@ -112,7 +112,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                         <fieldset className="space-y-2">
                             <legend className="text-sm font-medium text-foreground">Line items</legend>
                             {items.fields.map((row, index) => (
-                                <div key={row.id} className="grid grid-cols-[1fr_4.5rem_6.5rem_auto] items-start gap-2">
+                                <div key={row.id} className="grid grid-cols-[1fr_4.5rem_8rem_auto] items-start gap-2">
                                     <FormField
                                         control={form.control}
                                         name={`items.${index}.description`}
@@ -174,7 +174,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                                 </div>
                             ))}
                             {form.formState.errors.items?.root?.message || form.formState.errors.items?.message ? (
-                                <p className="text-sm text-destructive">
+                                <p className="text-sm text-destructive dark:text-red-400">
                                     {form.formState.errors.items?.root?.message || form.formState.errors.items?.message}
                                 </p>
                             ) : null}

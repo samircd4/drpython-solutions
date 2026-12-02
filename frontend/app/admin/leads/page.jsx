@@ -114,7 +114,12 @@ export default function LeadsPage() {
                     </div>
                 ),
             },
-            { accessorKey: 'title', header: 'Type', cell: ({ getValue }) => getValue() || '—' },
+            {
+                accessorKey: 'title',
+                header: 'Type',
+                meta: { className: 'min-w-48 whitespace-normal' },
+                cell: ({ getValue }) => getValue() || '—',
+            },
             {
                 accessorKey: 'estimated_budget',
                 header: 'Budget',
