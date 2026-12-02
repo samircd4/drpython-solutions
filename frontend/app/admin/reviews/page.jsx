@@ -1,253 +1,204 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Star, Trash2, MessageSquare, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
-import { api, getFullAvatarUrl } from '@/lib/api';
+import { useMemo, useState } from 'react';
+import { ImageIcon, RotateCw, Star, Trash2 } from 'lucide-react';
+import { getFullAvatarUrl } from '@/lib/api';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import DataTable, { SortHeader } from '@/components/admin/DataTable';
+import RowActions from '@/components/admin/RowActions';
+import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
+import { reviewAverage, useAdminReviews, useDeleteReview } from '@/hooks/useAdminReviews';
 
-function StarDisplay({ value, size = 12 }) {
+function Stars({ value, label }) {
+    const v = Math.round(Number(value) || 0);
     return (
-        <div className="flex items-center gap-0.5">
+        <span className="inline-flex items-center gap-0.5" role="img" aria-label={`${label ?? 'Rating'}: ${value ?? 0} out of 5`}>
             {[1, 2, 3, 4, 5].map((s) => (
                 <Star
                     key={s}
-                    size={size}
-                    className={s <= value ? 'fill-brand-teal text-brand-teal' : 'text-white/10'}
+                    aria-hidden
+                    className={s <= v ? 'size-3.5 fill-primary text-primary' : 'size-3.5 text-muted-foreground/40'}
                 />
             ))}
-        </div>
+        </span>
     );
 }
 
-function RatingBadge({ label, value }) {
-    const color =
-        value >= 4 ? 'text-emerald-400' :
-        value >= 3 ? 'text-yellow-400' :
-        'text-brand-red';
-    return (
-        <div className="flex flex-col items-center gap-0.5">
-            <span className="text-[8px] font-black uppercase tracking-widest text-text-muted">{label}</span>
-            <div className="flex items-center gap-0.5">
-                <StarDisplay value={value} size={10} />
-                <span className={`text-[10px] font-black ml-0.5 ${color}`}>{value}</span>
-            </div>
-        </div>
-    );
-}
+const avg = (rows, key) => {
+    const vals = rows.map((r) => Number(r[key])).filter((n) => n > 0);
+    return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '—';
+};
 
 export default function AdminReviewsPage() {
-    const [reviews, setReviews] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const { data, isPending, isError, error, refetch, isFetching } = useAdminReviews();
+    const del = useDeleteReview();
+    const [toDelete, setToDelete] = useState(null);
+    const rows = useMemo(() => (data ?? []).map((r) => ({ ...r, average: reviewAverage(r) })), [data]);
 
-    const loadReviews = async () => {
-        setLoading(true);
-        setError('');
-        try {
-            const data = await api.getAdminReviews();
-            setReviews(Array.isArray(data) ? data : data.results || []);
-        } catch (err) {
-            setError('Failed to load reviews: ' + (err.message || 'Unknown error'));
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => { loadReviews(); }, []);
-
-    const handleDelete = async (id) => {
-        if (!confirm('Delete this review? This cannot be undone.')) return;
-        try {
-            await api.deleteAdminReview(id);
-            setReviews(prev => prev.filter(r => r.id !== id));
-        } catch (err) {
-            alert('Failed to delete: ' + err.message);
-        }
-    };
-
-    const avgOf = (r) => ((r.rating_communication + r.rating_quality + r.rating_timeliness) / 3).toFixed(1);
-
-    const formatDate = (d) => {
-        if (!d) return '—';
-        return new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    };
-
-    return (
-        <div className="space-y-6">
-            {/* Header */}
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <p className="text-xs font-black text-brand-teal uppercase tracking-[0.3em] mb-1">Admin / Reviews</p>
-                    <h1 className="text-2xl font-black text-text-primary uppercase tracking-tight">Client Reviews</h1>
-                    <p className="text-text-muted text-sm mt-1">
-                        All reviews submitted by clients on completed projects — published instantly.
-                    </p>
-                </div>
-                <button
-                    onClick={loadReviews}
-                    className="flex items-center gap-2 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-black uppercase tracking-widest text-text-muted hover:text-text-primary transition-all"
-                >
-                    <RefreshCw size={13} />
-                    Refresh
-                </button>
-            </motion.div>
-
-            {/* Stats strip */}
-            {!loading && reviews.length > 0 && (() => {
-                const avg = (reviews.reduce((a, r) => a + parseFloat(avgOf(r)), 0) / reviews.length).toFixed(1);
-                const avgComm = (reviews.reduce((a, r) => a + r.rating_communication, 0) / reviews.length).toFixed(1);
-                const avgQual = (reviews.reduce((a, r) => a + r.rating_quality, 0) / reviews.length).toFixed(1);
-                const avgTime = (reviews.reduce((a, r) => a + r.rating_timeliness, 0) / reviews.length).toFixed(1);
-                return (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {[
-                            { label: 'Overall', value: avg, icon: <Star size={14} className="fill-brand-teal text-brand-teal" /> },
-                            { label: 'Communication', value: avgComm },
-                            { label: 'Quality', value: avgQual },
-                            { label: 'Timeliness', value: avgTime },
-                        ].map(({ label, value, icon }) => (
-                            <div key={label} className="glass border border-white/10 rounded-2xl p-4 text-center">
-                                <div className="text-[9px] font-black uppercase tracking-widest text-text-muted mb-1">{label}</div>
-                                <div className="flex items-center justify-center gap-1.5">
-                                    {icon}
-                                    <span className="text-xl font-black text-text-primary">{value}</span>
-                                    <span className="text-text-muted text-xs">/5</span>
+    const columns = useMemo(
+        () => [
+            {
+                accessorKey: 'client_name',
+                header: ({ column }) => <SortHeader column={column}>Client</SortHeader>,
+                cell: ({ row }) => {
+                    const r = row.original;
+                    const avatar = r.avatar || r.client_avatar;
+                    return (
+                        <div className="flex items-center gap-3">
+                            <Avatar className="size-8">
+                                {avatar && <AvatarImage src={getFullAvatarUrl(avatar)} alt="" />}
+                                <AvatarFallback className="text-xs">
+                                    {(r.client_name || 'C').slice(0, 1).toUpperCase()}
+                                </AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0">
+                                <div className="font-medium text-foreground">{r.client_name || '—'}</div>
+                                <div className="max-w-56 truncate text-xs text-muted-foreground">
+                                    {r.project_title}
+                                    {r.service_title && ` · ${r.service_title}`}
                                 </div>
                             </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: 'average',
+                header: ({ column }) => <SortHeader column={column}>Rating</SortHeader>,
+                cell: ({ row }) => {
+                    const r = row.original;
+                    return (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                                    <Stars value={r.average} label="Average rating" />
+                                    <span className="tabular-nums text-foreground">{r.average ?? '—'}</span>
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                Communication {r.rating_communication} · Quality {r.rating_quality} · Timeliness{' '}
+                                {r.rating_timeliness}
+                            </TooltipContent>
+                        </Tooltip>
+                    );
+                },
+            },
+            {
+                accessorKey: 'comment',
+                header: 'Comment',
+                meta: { className: 'hidden md:table-cell max-w-md' },
+                cell: ({ row }) => {
+                    const r = row.original;
+                    const img = r.review_image || r.completion_image_url;
+                    return (
+                        <div className="space-y-1">
+                            <p className="line-clamp-2 whitespace-normal text-muted-foreground">
+                                {r.comment || <span className="italic">No comment</span>}
+                            </p>
+                            {img && (
+                                <a
+                                    href={getFullAvatarUrl(img)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
+                                >
+                                    <ImageIcon className="size-3.5" aria-hidden />
+                                    Deliverable image
+                                    {r.accept_portfolio_image ? ' (portfolio OK)' : ''}
+                                </a>
+                            )}
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: 'created_at',
+                header: ({ column }) => <SortHeader column={column}>Date</SortHeader>,
+                meta: { className: 'hidden sm:table-cell' },
+                cell: ({ getValue }) =>
+                    getValue() ? <span className="text-muted-foreground">{new Date(getValue()).toLocaleDateString()}</span> : '—',
+            },
+            {
+                id: 'actions',
+                header: () => <span className="sr-only">Actions</span>,
+                meta: { className: 'w-12 text-right' },
+                cell: ({ row }) => (
+                    <RowActions label={`Actions for review by ${row.original.client_name}`}>
+                        <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(row.original)}>
+                            <Trash2 />
+                            Delete review
+                        </DropdownMenuItem>
+                    </RowActions>
+                ),
+            },
+        ],
+        [],
+    );
+
+    return (
+        <div className="space-y-4">
+            <PageHeader
+                title="Reviews"
+                description="Project and service reviews from clients."
+                actions={
+                    <Button variant="outline" size="sm" className="h-9" onClick={() => refetch()} disabled={isFetching}>
+                        <RotateCw className={isFetching ? 'animate-spin' : undefined} />
+                        Refresh
+                    </Button>
+                }
+            />
+            {isError ? (
+                <ErrorState title="Could not load reviews" error={error} onRetry={refetch} />
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                        {[
+                            ['Reviews', rows.length],
+                            ['Communication', avg(rows, 'rating_communication')],
+                            ['Quality', avg(rows, 'rating_quality')],
+                            ['Timeliness', avg(rows, 'rating_timeliness')],
+                        ].map(([label, value]) => (
+                            <Card key={label} className="gap-1 py-4">
+                                <CardHeader className="px-4">
+                                    <CardDescription>{label}</CardDescription>
+                                    <CardTitle className="text-xl tabular-nums">
+                                        {isPending ? <Skeleton className="h-7 w-12" /> : value}
+                                    </CardTitle>
+                                </CardHeader>
+                            </Card>
                         ))}
                     </div>
-                );
-            })()}
-
-            {/* Error */}
-            {error && (
-                <div className="flex items-center gap-2 p-4 rounded-xl bg-brand-red/10 border border-brand-red/20 text-brand-red text-xs font-bold">
-                    <AlertCircle size={15} /> {error}
-                </div>
+                    <DataTable
+                        columns={columns}
+                        data={rows}
+                        isLoading={isPending}
+                        searchKeys={['client_name', 'project_title', 'service_title', 'comment']}
+                        searchPlaceholder="Search reviews…"
+                        initialSorting={[{ id: 'created_at', desc: true }]}
+                        empty={<EmptyState icon={Star} title="No reviews yet" description="Clients can review a project once it's complete." />}
+                        getRowId={(row) => String(row.id)}
+                    />
+                </>
             )}
-
-            {/* Loading */}
-            {loading ? (
-                <div className="flex flex-col items-center justify-center py-24 gap-3 text-text-muted">
-                    <Loader2 size={32} className="animate-spin text-brand-teal" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em]">Loading Reviews...</span>
-                </div>
-            ) : reviews.length === 0 ? (
-                <div className="rounded-2xl bg-white/[0.02] border border-white/5 flex flex-col items-center justify-center py-24 gap-3">
-                    <MessageSquare size={32} className="text-text-dim" />
-                    <div className="text-center">
-                        <div className="text-xs font-black uppercase tracking-widest text-text-muted mb-1">No Reviews Yet</div>
-                        <div className="text-sm text-text-dim">Reviews from completed projects will appear here.</div>
-                    </div>
-                </div>
-            ) : (
-                <div className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left min-w-[760px]">
-                            <thead>
-                                <tr className="border-b border-white/5 bg-white/[0.02]">
-                                    {['Client / Project', 'Service', 'Ratings', 'Overall', 'Comment', 'Date', ''].map(h => (
-                                        <th key={h} className="px-4 py-3 text-[9px] font-black uppercase tracking-[0.25em] text-text-muted">{h}</th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                                {reviews.map((review, i) => (
-                                    <motion.tr
-                                        key={review.id}
-                                        initial={{ opacity: 0, y: 4 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: i * 0.03 }}
-                                        className="hover:bg-white/[0.02] transition-colors group"
-                                    >
-                                        {/* Client + Project */}
-                                        <td className="px-4 py-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden font-black text-brand-teal text-xs">
-                                                    {review.avatar || review.client_avatar ? (
-                                                        /* eslint-disable-next-line @next/next/no-img-element */
-                                                        <img src={review.avatar || review.client_avatar} alt="Avatar" className="w-full h-full object-cover" />
-                                                    ) : (
-                                                        ((review.client_name || review.name || 'CL')[0] || 'C').toUpperCase()
-                                                    )}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="font-black text-sm text-text-primary group-hover:text-brand-teal transition-colors truncate">
-                                                        {review.client_name || review.name || review.client?.full_name || review.client?.username || '—'}
-                                                    </div>
-                                                    <div className="text-[10px] text-text-muted mt-0.5 font-mono truncate">
-                                                        {review.project_title || review.project?.title || `Project #${review.project}`}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </td>
-
-                                        {/* Service */}
-                                        <td className="px-4 py-4">
-                                            {review.service_title || review.service?.title ? (
-                                                <span className="px-2 py-1 rounded-lg bg-white/5 text-[9px] font-black uppercase tracking-widest text-text-muted">
-                                                    {review.service_title || review.service?.title}
-                                                </span>
-                                            ) : (
-                                                <span className="text-text-dim text-xs">—</span>
-                                            )}
-                                        </td>
-
-                                        {/* Sub-ratings */}
-                                        <td className="px-4 py-4">
-                                            <div className="flex flex-col gap-1.5">
-                                                <RatingBadge label="Comm." value={review.rating_communication} />
-                                                <RatingBadge label="Quality" value={review.rating_quality} />
-                                                <RatingBadge label="Time." value={review.rating_timeliness} />
-                                            </div>
-                                        </td>
-
-                                        {/* Overall avg */}
-                                        <td className="px-4 py-4">
-                                            <div className="flex flex-col items-center gap-1">
-                                                <span className="text-2xl font-black text-text-primary">{avgOf(review)}</span>
-                                                <StarDisplay value={Math.round(parseFloat(avgOf(review)))} size={11} />
-                                            </div>
-                                        </td>
-
-                                        {/* Comment + Deliverable Image */}
-                                        <td className="px-4 py-4 max-w-[240px]">
-                                            {review.comment ? (
-                                                <p className="text-xs text-text-muted italic line-clamp-3 mb-1.5">&ldquo;{review.comment}&rdquo;</p>
-                                            ) : (
-                                                <span className="text-text-dim text-xs block mb-1.5">No comment</span>
-                                            )}
-                                            {(review.review_image || review.completion_image_url) && (
-                                                <div className="w-24 h-14 rounded-lg overflow-hidden border border-white/10 bg-slate-950">
-                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img src={getFullAvatarUrl(review.review_image || review.completion_image_url)} alt="Deliverable" className="w-full h-full object-cover" />
-                                                </div>
-                                            )}
-                                        </td>
-
-                                        {/* Date */}
-                                        <td className="px-4 py-4 text-[11px] text-text-muted font-bold whitespace-nowrap">
-                                            {formatDate(review.created_at)}
-                                        </td>
-
-                                        {/* Actions */}
-                                        <td className="px-4 py-4">
-                                            <button
-                                                onClick={() => handleDelete(review.id)}
-                                                className="p-1.5 rounded-lg bg-brand-red/10 text-brand-red hover:bg-brand-red hover:text-white transition-all"
-                                                title="Delete review"
-                                            >
-                                                <Trash2 size={13} />
-                                            </button>
-                                        </td>
-                                    </motion.tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            )}
+            <ConfirmDialog
+                open={Boolean(toDelete)}
+                onOpenChange={(open) => !open && setToDelete(null)}
+                title="Delete this review?"
+                description={
+                    toDelete
+                        ? `The review by ${toDelete.client_name || 'this client'} on "${toDelete.project_title}" is removed for good. This can't be undone.`
+                        : undefined
+                }
+                confirmLabel="Delete review"
+                pending={del.isPending}
+                onConfirm={() => del.mutate(toDelete.id, { onSuccess: () => setToDelete(null) })}
+            />
         </div>
     );
 }

@@ -96,6 +96,11 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAdminSession` | Admin shell: signed-in staff user (`queryKeys.me`), redirects to `/admin/login` when the session is gone or not staff, `logout()` clears the query cache |
 | `useAdminUnread` | Admin unread counts (new leads, new reviews, unread messages) for the sidebar badges and notifications menu |
 | `useAdminSettings` | `/admin/settings` personal-info form: debounced username check, `PATCH /auth/me/`, writes the result to `queryKeys.me` |
+| `useAdminStats`, `useAdminActivity` | Admin dashboard data (`/admin/stats/`, `/admin/activity/`) |
+| `useAdminLeads`, `useUpdateLeadStatus`, `useConvertLead` | Admin leads list and actions |
+| `useAdminClients`, `useAdminClientProjects` | Admin clients, and one client's projects (`/admin/projects/?client=`) |
+| `useAdminReviews`, `useDeleteReview` | Admin reviews |
+| `useAdminServices`, `useAdminService`, `useToggleServicePublished` (optimistic), `useDeleteService` | Admin services |
 | `useBuyerCommsUnread` | Client unread badge counter |
 | `useMe` | Current user via TanStack Query (`queryKeys.me`). Only fetches when an access token is stored. Used by the navbar |
 | `usePublicPortfolio`, `usePublicPortfolioItem`, `usePublicReviews` | TanStack Query hooks for the public pages (`GET /public/portfolio/`, `GET /public/portfolio/{id-or-slug}/`, `GET /public/reviews/`) |
@@ -117,6 +122,8 @@ shadcn/ui is the standard for UI primitives in **all four areas**: the public si
 - `components/ui/` holds **only** shadcn-generated primitives (`button.jsx`, `dialog.jsx`, …), in lowercase kebab-case as the CLI writes them.
 - Feature components (`components/admin`, `components/dashboard`, …) **compose** primitives and never re-implement them.
 - Installed primitives: `accordion`, `alert`, `alert-dialog`, `avatar`, `badge`, `button`, `calendar`, `card`, `carousel`, `chart`, `checkbox`, `command`, `dialog`, `dropdown-menu`, `form`, `input`, `label`, `popover`, `radio-group`, `scroll-area`, `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `tooltip`. Local edits: `carousel` (lint suppression), `sheet`, `dialog` and `alert-dialog` (z-[200] so they sit above the fixed header, 44px close button on sheet and dialog), `select`, `popover`, `dropdown-menu` and `tooltip` content (z-[210] so they open inside a dialog or sheet), `sidebar` + `hooks/use-mobile.js` (desktop layout from `lg`, not `md`; `useSyncExternalStore`; no `Math.random()` in the menu skeleton), `sonner` (always `theme="dark"`, no `next-themes`).
+- **Admin building blocks** (`components/admin/`): `DataTable` (shadcn `Table` + `@tanstack/react-table` **v8**: search over `searchKeys`, one faceted `Select` filter, sortable `SortHeader`, client-side pages; give the filtered column `filterFn: 'equalsString'`), `StatusBadge` (status, stage and priority → 06-design §1 tones), `RowActions` (row `DropdownMenu`), `ConfirmDialog` (`AlertDialog` for destructive actions; stays open while the mutation runs), and `PageHeader` / `ErrorState` / `EmptyState`. Detail views are a right-side `Sheet`. Page tests render through `test/admin-utils.jsx` (`renderAdmin`).
+- **`@tanstack/react-table` is pinned to v8.** v9 has a different API (`useTable`, `tableFeatures`) that shadcn's data-table pattern doesn't use yet.
 - **Adding primitives:** `components.json` points `utils` at `@/lib/utils`, which is a folder. The shadcn CLI has resolved that to an npm package called `cn` (and installed it); check new files import `cn` from `@/lib/utils`, and answer **no** when it asks to overwrite existing primitives (they carry the local edits above).
 - **Portaled content on public pages:** dialogs, sheets, select and popover content render under `<body>`, outside `<PublicPage>`, so give the content `className="theme-light"`. `<html>` always has `.dark`; the `dark:` variant skips `.theme-light` subtrees (see `app/globals.css`).
 - **Controlled dialogs** (opened from a plain button, not `DialogTrigger`) don't return focus on close. Spread `useReturnFocus()` (`hooks/useReturnFocus.js`) on `DialogContent`.

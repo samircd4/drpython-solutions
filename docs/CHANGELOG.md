@@ -5,6 +5,16 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Admin redesign, phase 2 slice 3: leads, clients, reviews and services tables.** All four pages use a shared `components/admin/DataTable` (search, filter, sort, pages), `StatusBadge` and a row `DropdownMenu`. Data loads through TanStack Query hooks, and every page has loading, empty and error-with-Retry states. Toasts replace `alert()`, and `ConfirmDialog` (`AlertDialog`) replaces `confirm()`.
+  - **Leads:** the detail view is a `Sheet`. It offers every status except Converted; before, only New, Reviewed and Quote Sent could be picked.
+  - **Clients:** the detail `Sheet` lists that client's projects, loaded from `/admin/projects/?client=`. This replaces "View projects" and "Send message", which had no handlers. `api.getAdminProjects` now accepts `client`.
+  - **Reviews:** hovering or focusing a rating shows the three sub-ratings. The page shows the deliverable link and portfolio consent.
+  - **Services:**
+    - a Published `Switch` that updates optimistically and rolls back on error;
+    - a "View on site" item for published services;
+    - the edit page now has loading and error states;
+    - the unreachable 5-tab edit modal and its helpers were deleted (about 550 lines).
+- **Dependencies:** `@tanstack/react-table` is pinned to v8. v9 has a different API.
 - **Admin redesign, phase 2 slice 2: the dashboard** (`/admin`):
   - **Data:** loaded through `useAdminStats` / `useAdminActivity`.
   - **States:** a `Skeleton` while loading, and an error with Retry.
