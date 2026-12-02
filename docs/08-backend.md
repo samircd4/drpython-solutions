@@ -41,7 +41,7 @@ Each app follows the usual layout: `models.py`, `serializers.py`, `views.py` (DR
 | CORS / CSRF | DEBUG: allow all origins. Production: `CORS_ALLOWED_ORIGINS = [FRONTEND_BASE_URL]` plus the production domains, with credentials allowed |
 | HTTPS | `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS` from env (off by default) |
 | Channel layer | DEBUG: `InMemoryChannelLayer`. Otherwise `RedisPubSubChannelLayer` at `REDIS_URL` |
-| Database | SQLite `backend/db.sqlite3` (hardcoded, to be moved to env) |
+| Database | Picked in this order: `DATABASE_URL` (via `dj_database_url`), else PostgreSQL from `POSTGRES_HOST` + `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` (Docker: host `db`), else SQLite `backend/db.sqlite3`. `DB_CONN_MAX_AGE` (default 0: the API runs under ASGI) and `conn_health_checks=True` |
 | Auth model | `users.CustomUser` |
 | DRF auth | `apps.users.authentication.CookieJWTAuthentication` |
 | DRF default permission | `IsAuthenticated`. Public views opt out with `AllowAny` or `IsPublic` |
@@ -88,7 +88,7 @@ Full list: [09-api.md](09-api.md).
 New and touched code puts business rules in `apps/<app>/services.py` as plain keyword-argument functions, using `transaction.atomic` when they write more than one record and computing amounts server-side in cents. Views keep only the permission, an owner-filtered queryset, serializer validation and the service call. Admin, seller and client views share the same functions. Template: `.claude/skills/fullstack-feature/templates.md`.
 
 ### Database (decided, [ADR-0009](adr/0009-postgresql.md))
-PostgreSQL 16 via `DATABASE_URL` (dj-database-url + psycopg). This replaces the hardcoded SQLite. Migration steps: `.claude/skills/db-migrations/SKILL.md`.
+**Implemented 2026-12-02.** PostgreSQL 16 (psycopg 3). Local Docker and production run on the `db` Compose service (Django connects with `POSTGRES_HOST` (Compose sets `db`) plus `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` from `.env`; `DATABASE_URL` overrides that if set). `uv run manage.py …` on the host with neither set still uses SQLite. Production cutover: [15-deployment.md §7](15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql). Migration rules: `.claude/skills/db-migrations/SKILL.md`.
 
 ## 6. Management commands
 
