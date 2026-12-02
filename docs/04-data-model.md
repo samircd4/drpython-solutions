@@ -70,7 +70,7 @@ erDiagram
 ### projects
 | Model | Key fields |
 |---|---|
-| `Project` | `id` `PRJ-NNN`, client → ClientProfile, assigned_to → staff or seller user, service, title, description, `status` (`active`, `on_hold`, `cancelled`, `completed`), `stage` (`Analysis`, `Architecture`, `Dev`, `QA`, `Staging`, `Complete`), `priority` (`Low`…`Critical`), tags, `value`, `paid_amount` (from a signal), start_date, deadline, completed_at, `progress` 0–100 (driven by milestones), portfolio_image |
+| `Project` | `id` `PRJ-NNN`, client → ClientProfile, assigned_to → staff or seller user, service, title, description, `status` (`active`, `on_hold`, `cancelled`, `completed`), `stage` (`Analysis`, `Architecture`, `Dev`, `QA`, `Complete`; `Staging` was removed in migration `projects.0004`/`0005`, which moved those projects to QA), `priority` (`Low`…`Critical`), tags, `value`, `paid_amount` (from a signal), start_date, deadline, completed_at, `progress` 0–100 (driven by milestones), portfolio_image |
 | `Milestone` | project, label, done, order_index |
 | `ProjectFile` | project, name, file, size, uploaded_at. Shown as the client **Vault** |
 | `ActivityLog` | project, action_text, timestamp |

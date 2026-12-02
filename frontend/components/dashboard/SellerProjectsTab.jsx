@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Briefcase, ChevronRight, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api } from '@/lib/api';
+import { deadlineDate } from '@/lib/project-meta';
 import SellerEarningsCard from './SellerEarningsCard';
 
 const STATUS_STYLES = {
@@ -70,7 +71,7 @@ function ProjectCard({ project, onClick }) {
                 {project.deadline && (
                     <span className="flex items-center gap-1">
                         <Clock size={9} />
-                        Due: {new Date(project.deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        Due: {deadlineDate(project.deadline)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </span>
                 )}
                 {(project.files || []).length > 0 && (

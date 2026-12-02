@@ -20,7 +20,7 @@
 | **Seller** | A team member or partner who lists services and delivers projects. Has a `SellerProfile` (`SLR-NNN`) |
 | **Service** | A productized offering in the marketplace (`SVC-NNN`) with Basic, Standard and Premium tiers |
 | **shadcn/ui** | A copy-in component collection (Radix + Tailwind) used as the project's UI primitives |
-| **Stage** | Delivery phase: Analysis → Architecture → Dev → QA → Staging → Complete |
+| **Stage** | Delivery phase: Analysis → Architecture → Dev → QA → Complete |
 | **Status (project)** | Business state: active, on hold, cancelled, completed |
 | **Thread** | The single chat channel between one client and the agency (`ChatThread`) |
 | **Tier** | A pricing package within a service (name, price, delivery days, revisions, features) |

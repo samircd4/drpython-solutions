@@ -31,11 +31,12 @@ export function useAdminProjectOptions({ enabled = true } = {}) {
     });
 }
 
-/** After any billing change: billing lists + stats, and the dashboard (revenue). */
+/** After any billing change: billing lists + stats, project details (their billing tab), the dashboard. */
 function useInvalidateBilling() {
     const qc = useQueryClient();
     return () => {
         qc.invalidateQueries({ queryKey: keys.all });
+        qc.invalidateQueries({ queryKey: ['admin', 'project'] });
         qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
     };
 }
