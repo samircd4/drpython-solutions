@@ -23,7 +23,7 @@ Then:
 - [ ] `docs/CHANGELOG.md` has a section for this release.
 
 ## 2. Hand the user this block (fill in the placeholders)
-**First release with the `db` service?** Use the one-time cutover in `docs/15-deployment.md` §7 instead of this block: it dumps SQLite before pulling, then loads the data into Postgres.
+**New server with no data?** Use the first-time install in `docs/15-deployment.md` §10 instead of this block (production is being rebuilt this way, decided 2026-12-02). **Moving an old SQLite server's data?** Use the one-time cutover in §7. Never run `manage.py seed` on production.
 
 ```bash
 ssh <vps>
