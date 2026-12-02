@@ -1,4 +1,5 @@
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from datetime import timedelta
@@ -15,6 +16,13 @@ class Command(BaseCommand):
     help = "Seeds the database with initial development data."
 
     def handle(self, *args, **options):
+        # Demo data includes a superuser and other accounts with well-known
+        # passwords. Never create them on a production database.
+        if not settings.DEBUG:
+            raise CommandError(
+                "seed creates demo accounts with known passwords and only runs with DJANGO_DEBUG=True. "
+                "On production use createsuperuser instead."
+            )
         self.stdout.write("Seeding database...")
 
         # 1. Create Admin / Staff Users

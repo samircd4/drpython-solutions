@@ -86,3 +86,17 @@ class PublicCMSTests(TestCase):
         self.assertEqual(res_get.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res_get.data), 1)
         self.assertEqual(res_get.data[0]["author_name"], "Senior Dev")
+
+
+class SeedCommandGuardTests(TestCase):
+    """`seed` makes accounts with well-known passwords: it must never run in production."""
+
+    def test_refuses_when_debug_is_off(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            with self.assertRaises(CommandError):
+                call_command("seed")
+        self.assertFalse(CustomUser.objects.filter(username="admin").exists())
