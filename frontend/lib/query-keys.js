@@ -12,4 +12,11 @@ export const queryKeys = {
         blogComments: (slug) => ['public', 'blog-comments', String(slug)],
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
     },
+    admin: {
+        leads: ['admin', 'leads'],
+        reviews: ['admin', 'reviews'],
+        clients: ['admin', 'clients'],
+        guestSessions: ['admin', 'guest-sessions'],
+        usernameCheck: (username) => ['admin', 'username-check', username],
+    },
 };
