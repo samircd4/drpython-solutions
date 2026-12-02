@@ -755,3 +755,19 @@ class BecomeBuyerView(APIView):
             "user": UserMeSerializer(user, context={'request': request}).data
         }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
+
+
+
+class UserTimezoneView(APIView):
+    """POST /auth/timezone/ {"timezone": "Asia/Dhaka"} — the signed-in user's browser timezone.
+
+    Saved on their own client and seller profiles so staff can see their local time.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "timezone"
+
+    def post(self, request):
+        from . import services
+        services.set_user_timezone(request.user, request.data.get("timezone"))
+        return Response({"timezone": str(request.data.get("timezone")).strip()})

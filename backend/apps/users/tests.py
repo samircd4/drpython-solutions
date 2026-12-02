@@ -192,3 +192,40 @@ class OTPSecretStorageTests(ThrottleIsolationMixin, APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         user.refresh_from_db()
         self.assertEqual(len(user.otp_secret), 32)
+
+
+class UserTimezoneTests(ThrottleIsolationMixin, APITestCase):
+    """POST /auth/timezone/ stores a valid IANA name on the caller's own profiles only."""
+
+    url = "/auth/timezone/"
+
+    def setUp(self):
+        super().setUp()
+        from apps.users.models import ClientProfile, SellerProfile
+        self.both = make_user("both")
+        self.client_profile = ClientProfile.objects.create(user=self.both)
+        self.seller_profile = SellerProfile.objects.create(user=self.both)
+        self.other = make_user("other")
+        self.other_profile = ClientProfile.objects.create(user=self.other)
+
+    def test_anonymous_is_rejected(self):
+        res = self.client.post(self.url, {"timezone": "Asia/Dhaka"}, format="json")
+        self.assertIn(res.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+
+    def test_sets_both_of_the_callers_profiles_and_nobody_elses(self):
+        self.client.force_authenticate(self.both)
+        res = self.client.post(self.url, {"timezone": "Asia/Dhaka"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.client_profile.refresh_from_db()
+        self.seller_profile.refresh_from_db()
+        self.other_profile.refresh_from_db()
+        self.assertEqual((self.client_profile.timezone, self.seller_profile.timezone), ("Asia/Dhaka", "Asia/Dhaka"))
+        self.assertEqual(self.other_profile.timezone, "")
+
+    def test_unknown_timezone_is_rejected(self):
+        self.client.force_authenticate(self.both)
+        for bad in ("Mars/Olympus", "", "<script>", None):
+            res = self.client.post(self.url, {"timezone": bad}, format="json")
+            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, bad)
+        self.client_profile.refresh_from_db()
+        self.assertEqual(self.client_profile.timezone, "")

@@ -184,7 +184,7 @@ class AdminProjectListCreateView(generics.ListCreateAPIView):
         )
         .order_by("-created_at")
     )
-    filterset_fields = ["stage", "priority", "client"]
+    filterset_fields = ["stage", "priority", "client", "assigned_to"]
     search_fields = ["title", "id", "client__company_name"]
 
     def get_serializer_class(self):
@@ -225,7 +225,7 @@ class AdminProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_update(self, serializer):
         # Staff can move any project anywhere; Complete ↔ completed stay in step; changes are logged.
-        services.save_project_update(serializer, staff=True)
+        services.save_project_update(serializer, staff=True, actor=self.request.user)
 
     def perform_destroy(self, instance):
         ActivityLog.objects.create(
@@ -415,56 +415,27 @@ class ClientProjectFileDetailView(generics.RetrieveAPIView):
 
 
 class ClientProjectReviewView(APIView):
-    """GET/POST /client/projects/<project_id>/review/"""
+    """GET/POST /client/projects/<project_id>/review/ — the project's own client, once it is completed."""
     permission_classes = [IsAuthenticated]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
+    def get_project(self, request, project_id):
+        # Owner-filtered: another user's project is a 404, not a 403, so IDs don't leak.
+        return get_object_or_404(Project, id=project_id, client__user=request.user)
+
     def get(self, request, project_id):
-        project = get_object_or_404(Project, id=project_id)
+        project = self.get_project(request, project_id)
         if not hasattr(project, 'review'):
             return Response({'detail': 'Not reviewed yet.'}, status=status.HTTP_404_NOT_FOUND)
-        serializer = ProjectReviewSerializer(project.review)
-        return Response(serializer.data)
+        return Response(ProjectReviewSerializer(project.review).data)
 
     def post(self, request, project_id):
-        project = get_object_or_404(Project, id=project_id)
-        data = request.data.copy()
-
-        rating_comm = int(data.get('rating_communication', 5))
-        rating_qual = int(data.get('rating_quality', 5))
-        rating_time = int(data.get('rating_timeliness', 5))
-        comment_txt = (data.get('comment') or '').strip()
-        accept_img = data.get('accept_portfolio_image', True)
-        comp_img_url = data.get('completion_image_url', '')
-
-        if comp_img_url and accept_img:
-            project.completion_image_url = comp_img_url
-            project.save()
-
-        review, created = ProjectReview.objects.update_or_create(
-            project=project,
-            defaults={
-                'rating_communication': rating_comm,
-                'rating_quality': rating_qual,
-                'rating_timeliness': rating_time,
-                'comment': comment_txt,
-                'accept_portfolio_image': accept_img,
-            }
-        )
-
-        if project.service:
-            try:
-                project.service.update_rating_and_reviews_count()
-            except Exception:
-                pass
-
-        ActivityLog.objects.create(
-            project=project,
-            action_text=f"Client submitted review ({review.average_rating}★).",
-        )
-
-        serializer = ProjectReviewSerializer(review)
-        return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+        project = self.get_project(request, project_id)
+        serializer = ProjectReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # completion_image_url is set by staff or the seller; whatever the client sends is ignored.
+        review = services.submit_client_review(project, request.user, serializer.validated_data)
+        return Response(ProjectReviewSerializer(review).data, status=status.HTTP_201_CREATED)
 
 
 class AdminReviewListView(APIView):
