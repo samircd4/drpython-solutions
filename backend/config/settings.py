@@ -7,6 +7,8 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
+
 # ==============================================================================
 # 1. PATHS & ENVIRONMENT CONFIGURATION
 # ==============================================================================
@@ -172,12 +174,38 @@ WSGI_APPLICATION = "config.wsgi.application"
 # ==============================================================================
 # 4. DATABASE CONFIGURATION
 # ==============================================================================
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+# PostgreSQL (ADR-0009), picked in this order:
+#   1. DATABASE_URL, if set (e.g. a managed Postgres later)
+#   2. POSTGRES_HOST + POSTGRES_* (docker-compose.yml sets POSTGRES_HOST=db; the rest is in .env)
+#   3. SQLite backend/db.sqlite3 (e.g. `uv run manage.py …` on the host)
+# 0 = close connections after each request: the API runs under ASGI (uvicorn), where
+# Django advises against persistent connections.
+DB_CONN_MAX_AGE = int(os.getenv("DB_CONN_MAX_AGE", "0"))
+
+if os.getenv("DATABASE_URL"):
+    DATABASES = {
+        "default": dj_database_url.config(conn_max_age=DB_CONN_MAX_AGE, conn_health_checks=True)
     }
-}
+elif os.getenv("POSTGRES_HOST"):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "HOST": os.getenv("POSTGRES_HOST"),
+            "PORT": os.getenv("POSTGRES_PORT", "5432"),
+            "NAME": os.getenv("POSTGRES_DB", "drpython"),
+            "USER": os.getenv("POSTGRES_USER", "drpython"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD"),
+            "CONN_MAX_AGE": DB_CONN_MAX_AGE,
+            "CONN_HEALTH_CHECKS": True,
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 # ==============================================================================
 # 5. AUTHENTICATION & PASSWORD VALIDATION

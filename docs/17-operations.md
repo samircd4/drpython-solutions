@@ -38,7 +38,7 @@ Severity: **SEV1** for a site or payments outage (respond right away), **SEV2** 
 
 ## 4. Backups & restore
 
-**What to back up:** the database (`backend/db.sqlite3`, or the Postgres dump once migrated), `backend/media/`, and `.env` (encrypted, stored off-site).
+**What to back up:** the PostgreSQL database (a `pg_dump` of the `db` container), `backend/media/`, and `.env` (encrypted, stored off-site). Keep the last SQLite file from before the move (`~/backups/db-pre-postgres-*.sqlite3`) until Postgres has run for a while.
 
 ```bash
 #!/usr/bin/env bash
@@ -47,17 +47,18 @@ set -euo pipefail
 TS=$(date +%F)
 DEST=/backups/drpython/$TS
 mkdir -p "$DEST"
-sqlite3 /path/to/drpython-solutons/backend/db.sqlite3 ".backup '$DEST/db.sqlite3'"   # consistent online copy
+cd /path/to/drpython-solutons
+docker compose exec -T db pg_dump -U drpython --clean --if-exists drpython | gzip > "$DEST/db.sql.gz"   # consistent online dump
 tar czf "$DEST/media.tgz" -C /path/to/drpython-solutons/backend media
 find /backups/drpython -maxdepth 1 -mtime +14 -exec rm -rf {} +
 # then sync /backups to off-site storage (S3, B2, rsync)
 ```
-PostgreSQL (once migrated): `docker compose exec -T db pg_dump -U <user> <db> | gzip > "$DEST/db.sql.gz"`.
+Use your `POSTGRES_USER` / `POSTGRES_DB` if you changed them from the default `drpython`. `--clean --if-exists` makes the dump drop and recreate tables, so it restores over an existing database.
 
 **Restore**
 ```bash
 docker compose stop drpython_backend
-cp /backups/drpython/<date>/db.sqlite3 backend/db.sqlite3
+gunzip -c /backups/drpython/<date>/db.sql.gz | docker compose exec -T db psql -U drpython -d drpython -v ON_ERROR_STOP=1
 tar xzf /backups/drpython/<date>/media.tgz -C backend
 docker compose start drpython_backend
 ```

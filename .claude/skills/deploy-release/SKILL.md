@@ -23,13 +23,15 @@ Then:
 - [ ] `docs/CHANGELOG.md` has a section for this release.
 
 ## 2. Hand the user this block (fill in the placeholders)
+**First release with the `db` service?** Use the one-time cutover in `docs/15-deployment.md` §7 instead of this block: it dumps SQLite before pulling, then loads the data into Postgres.
+
 ```bash
 ssh <vps>
 cd <project-path>
 # (if destructive migrations) backup first:
 /path/to/backup.sh
 git fetch && git checkout master && git pull origin master      # expect <SHA>
-docker compose up -d --build
+docker compose up -d --build -V   # -V: fresh /app/.venv when dependencies changed
 docker compose exec drpython_backend uv run manage.py migrate
 docker compose exec drpython_backend uv run manage.py collectstatic --noinput
 sudo nginx -t && sudo systemctl reload nginx

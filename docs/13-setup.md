@@ -19,6 +19,7 @@ Fill in the values (see [14-configuration.md](14-configuration.md)). For local w
 ```env
 DJANGO_DEBUG=True
 DJANGO_SECRET_KEY=dev-only-change-me
+POSTGRES_PASSWORD=<any value, e.g. from: openssl rand -base64 24>
 FRONTEND_BASE_URL=http://localhost:3000
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 STRIPE_SECRET_KEY=sk_test_...
@@ -57,7 +58,10 @@ docker compose down
 ```
 
 How it behaves:
-- `./backend` is mounted into the API container, so code edits reload uvicorn and `db.sqlite3` / `media/` are your local files.
+- `./backend` is mounted into the API container, so code edits reload uvicorn and `media/` holds your local files. The database is PostgreSQL in the `db` container (data in the `pgdata` volume; `docker compose down -v` deletes it).
+- `.env` needs `POSTGRES_PASSWORD` (any value locally); Without it the `db` container can't initialise and the API keeps restarting. Pick it before the first `docker compose up`: Postgres only reads it when it creates the volume.
+- After a dependency change (`uv add`), rebuild with `docker compose up -d --build -V drpython_backend`. `-V` replaces the anonymous `/app/.venv` volume, which otherwise keeps the old packages.
+- Git Bash on Windows rewrites `/app/...` paths in `docker compose exec` arguments. Prefix with `MSYS_NO_PATHCONV=1` (e.g. for `loaddata /app/data.json`).
 - The frontend container runs a **production build**. UI edits need a rebuild. For hot reload, run the frontend locally (Option B) or use `frontend/Dockerfile.dev`.
 - `backend/.dockerignore` and `frontend/.dockerignore` keep the host's `.venv` and `node_modules` out of the images. Windows-built modules break inside Linux containers.
 - The backend image uses `python:3.13-slim` with `UV_PYTHON_DOWNLOADS=never`, because `pyproject.toml` requires Python ≥ 3.13. With 3.12, uv downloads a newer Python and the `rpds-py` build fails.
