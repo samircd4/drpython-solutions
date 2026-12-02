@@ -1,41 +1,28 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import ServiceForm from '@/components/services/ServiceForm';
-import { api } from '@/lib/api';
-import { Loader2 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/admin/PageState';
+import { useAdminService } from '@/hooks/useAdminServices';
 
 export default function AdminEditServicePage() {
     const { id } = useParams() || {};
-    const [service, setService] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const { data: service, isPending, isError, error, refetch } = useAdminService(id);
 
-    useEffect(() => {
-        if (!id) return;
-        async function fetchService() {
-            try {
-                const data = await api.getAdminServiceDetail(id);
-                setService(data);
-            } catch (err) {
-                console.error('Failed to load service detail:', err);
-            } finally {
-                setLoading(false);
-            }
-        }
-        fetchService();
-    }, [id]);
-
-    if (loading) {
+    if (isPending) {
         return (
-            <div className="flex min-h-[50vh] items-center justify-center text-white">
-                <Loader2 size={32} className="animate-spin text-brand-teal" />
+            <div className="space-y-4" aria-busy="true" aria-label="Loading service">
+                <Skeleton className="h-10 w-64" />
+                <Skeleton className="h-96" />
             </div>
         );
     }
+    if (isError) return <ErrorState title="Could not load this service" error={error} onRetry={refetch} />;
 
+    // ServiceForm is redesigned in phase 4 (seller dashboard); it still sets its own styles.
     return (
-        <div className="text-white">
+        <div className="text-foreground">
             <ServiceForm initialData={service} isSeller={false} backUrl="/admin/services" />
         </div>
     );
