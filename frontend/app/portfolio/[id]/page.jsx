@@ -16,7 +16,7 @@ export async function generateMetadata({ params }) {
         const description = plain(project.description || project.challenge || project.content_markdown);
         const canonical = `/portfolio/${encodeURIComponent(project.slug || project.id)}`;
         // Only absolute URLs: relative /media paths live on the API host, not metadataBase.
-        const image = [project.image, project.cover_image_url].find((u) => /^https?:\/\//.test(u || ''));
+        const image = [project.cover_url, project.image, project.cover_image_url].find((u) => /^https?:\/\//.test(u || ''));
         return {
             title: project.title,
             description: description || undefined,

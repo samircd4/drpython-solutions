@@ -15,7 +15,9 @@ import Section from '@/components/site/Section';
 import SectionHeading from '@/components/site/SectionHeading';
 import ShareModal from '@/components/ShareModal';
 import NextStep from '@/components/public/NextStep';
+import ImageGallery from '@/components/content/ImageGallery';
 import ProjectCard from './ProjectCard';
+import { contentImages } from '@/lib/content-images';
 import { usePublicPortfolio, usePublicPortfolioItem } from '@/hooks/usePublicPortfolio';
 import {
     categoryLabel,
@@ -100,6 +102,7 @@ export default function ProjectDetailView({ idOrSlug }) {
 
     const tags = projectTags(project);
     const cover = projectCover(project, getFullMediaUrl);
+    const images = contentImages(project, getFullMediaUrl);
     const published = monthYear(project.created_at);
     const facts = [
         project.client_name && { label: 'Client', value: project.client_name },
@@ -245,7 +248,13 @@ export default function ProjectDetailView({ idOrSlug }) {
                     </Button>
                 </div>
 
-                <Cover src={cover} title={project.title} />
+                {images.length > 1 ? (
+                    <div className="mt-12">
+                        <ImageGallery images={images} title={project.title} aspect="aspect-[16/9] md:aspect-[16/8]" />
+                    </div>
+                ) : (
+                    <Cover src={cover} title={project.title} />
+                )}
             </Section>
 
             {sections.map((s, i) => (

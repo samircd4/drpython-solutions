@@ -99,8 +99,8 @@ erDiagram
 | Model | Key fields |
 |---|---|
 | `TechTag` | name (unique) |
-| `PortfolioItem` | `id` `PF-NNN`, title, slug, category (`web_scraping`, `ecommerce`, `api_automation`), client_name, author, description, challenge, solution, content_markdown, image or URL, `technologies` (JSON), tags, impact_metric, live_url, github_url, is_published |
-| `BlogPost` | `id` `BLG-NNN`, title, slug, content_markdown, featured_image, author, `published`, published_at, views_count, likes_count, tags |
+| `PortfolioItem` | `id` `PF-NNN`, title, slug, category (`web_scraping`, `ecommerce`, `api_automation`), client_name, author, description, challenge, solution, content_markdown, image (upload) or cover_image_url, `gallery` (JSON list of up to 12 image URLs, `cms.0004`), `technologies` (JSON), tags, impact_metric, live_url, github_url, is_published. The API adds `cover_url` (upload first, then the URL) |
+| `BlogPost` | `id` `BLG-NNN`, title, slug, content_markdown, featured_image (upload), cover_image_url and `gallery` (JSON list of up to 12 image URLs; both `cms.0004`), author, `published`, published_at, views_count, likes_count, tags. The API adds `cover_url` (featured_image first, then cover_image_url) |
 | `BlogComment` | post, `parent` (self, for threads), author_name, author_email, content, is_approved |
 
 ### leads

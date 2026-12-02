@@ -1,16 +1,22 @@
-from django.db.models import Q, F
+from django.db.models import Count, F, Q
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.permissions import IsStaffUser
 from .models import TechTag, PortfolioItem, BlogPost, BlogComment
+from . import services
 from .serializers import (
+    AdminBlogCommentSerializer,
+    AdminBlogPostSerializer,
+    AdminTechTagSerializer,
     TechTagSerializer,
     PortfolioItemSerializer,
     PortfolioItemWriteSerializer,
@@ -166,20 +172,87 @@ class PublicBlogCommentListView(APIView):
 
 # ─── Admin CMS Endpoints ──────────────────────────────────────────────────────
 
+def _tags_with_counts():
+    return TechTag.objects.annotate(
+        portfolio_count=Count("portfolio_items", distinct=True),
+        blog_count=Count("blog_posts", distinct=True),
+    )
+
+
 class AdminTechTagListCreateView(generics.ListCreateAPIView):
-    """GET/POST /admin/cms/tags/"""
+    """GET/POST /admin/cms/tags/ (GET includes portfolio_count and blog_count)"""
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    serializer_class = TechTagSerializer
-    queryset = TechTag.objects.all().order_by("name")
+    serializer_class = AdminTechTagSerializer
+
+    def get_queryset(self):
+        return _tags_with_counts().order_by("name")
 
 
 class AdminTechTagDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /admin/cms/tags/<pk>/"""
+    """GET/PATCH/DELETE /admin/cms/tags/<pk>/ (rename refuses case-insensitive duplicates)"""
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    serializer_class = TechTagSerializer
-    queryset = TechTag.objects.all()
+    serializer_class = AdminTechTagSerializer
+
+    def get_queryset(self):
+        return _tags_with_counts()
+
+
+class AdminTechTagMergeView(APIView):
+    """POST /admin/cms/tags/<pk>/merge/ {"into": <tag id>} — retag everything, delete this tag."""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def post(self, request, pk):
+        source = get_object_or_404(TechTag, pk=pk)
+        into = request.data.get("into")
+        if not str(into or "").isdigit():
+            return Response({"into": ["Pick the tag to merge into."]}, status=status.HTTP_400_BAD_REQUEST)
+        target = get_object_or_404(TechTag, pk=int(into))
+        services.merge_tags(source, target)
+        return Response(AdminTechTagSerializer(_tags_with_counts().get(pk=target.pk)).data)
+
+
+class AdminCmsImageUploadView(APIView):
+    """POST /admin/cms/upload-image/ (multipart `file`). JPEG/PNG/WebP/GIF up to 5 MB."""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        file_url = services.save_cms_image(request.FILES.get("file") or request.FILES.get("image"))
+        abs_url = request.build_absolute_uri(file_url)
+        # Same keys as the old shared upload view, so existing callers keep working.
+        return Response(
+            {"url": file_url, "file_url": file_url, "path": file_url, "image_url": abs_url, "abs_url": abs_url},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminBlogCommentListView(generics.ListAPIView):
+    """GET /admin/cms/blog/<id>/comments/ — every comment on the post, hidden ones included."""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = AdminBlogCommentSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        post = get_object_or_404(BlogPost, id=self.kwargs["id"])
+        return post.comments.all().order_by("-created_at")
+
+
+class AdminBlogCommentDetailView(generics.UpdateAPIView, generics.DestroyAPIView):
+    """PATCH /admin/cms/comments/<pk>/ {"is_approved": bool} · DELETE (replies go with it)"""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = AdminBlogCommentSerializer
+    queryset = BlogComment.objects.all()
+    http_method_names = ["patch", "delete", "options"]
+
+    def perform_update(self, serializer):
+        approved = serializer.validated_data.get("is_approved", serializer.instance.is_approved)
+        services.set_comment_approved(serializer.instance, approved)
 
 
 class AdminPortfolioListCreateView(generics.ListCreateAPIView):
@@ -213,14 +286,22 @@ class AdminBlogListCreateView(generics.ListCreateAPIView):
     """GET/POST /admin/cms/blog/"""
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    queryset = BlogPost.objects.prefetch_related("tags").select_related("author").all().order_by("-created_at")
+    queryset = (
+        BlogPost.objects.prefetch_related("tags")
+        .select_related("author")
+        .annotate(
+            comments_total=Count("comments", distinct=True),
+            comments_hidden=Count("comments", filter=Q(comments__is_approved=False), distinct=True),
+        )
+        .order_by("-created_at")
+    )
     search_fields = ["title"]
     filterset_fields = ["published"]
 
     def get_serializer_class(self):
         if self.request.method == "POST":
             return BlogPostWriteSerializer
-        return BlogPostSerializer
+        return AdminBlogPostSerializer
 
     def perform_create(self, serializer):
         post = serializer.save(author=self.request.user)
@@ -240,7 +321,7 @@ class AdminBlogDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_serializer_class(self):
         if self.request.method in ("PATCH", "PUT"):
             return BlogPostWriteSerializer
-        return BlogPostSerializer
+        return AdminBlogPostSerializer
 
     def perform_update(self, serializer):
         post = serializer.save()

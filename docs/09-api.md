@@ -355,10 +355,13 @@ All admin billing endpoints are 🛡️.
 | GET                         | `/public/blog/{id-or-slug}/`          | 🌐   | Post (increments views)                                         |
 | POST                        | `/public/blog/{id-or-slug}/like/`     | 🌐   | Like                                                            |
 | GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}`. POST throttled 10/hour (`blog_comment`); GET is not |
-| GET POST · GET PATCH DELETE | `/admin/cms/tags/` · `/{pk}/`         | 🛡️   | Tech tags                                                       |
-| GET POST · GET PATCH DELETE | `/admin/cms/portfolio/` · `/{id}/`    | 🛡️   | Portfolio                                                       |
-| GET POST · GET PATCH DELETE | `/admin/cms/blog/` · `/{id}/`         | 🛡️   | Blog                                                            |
-| POST                        | `/admin/cms/upload-image/`            | 🛡️   | Image upload                                                    |
+| GET POST · GET PATCH DELETE | `/admin/cms/tags/` · `/{pk}/`         | 🛡️   | Tech tags. Responses include `portfolio_count` and `blog_count`. A rename that matches another tag case-insensitively → 400 |
+| POST                        | `/admin/cms/tags/{pk}/merge/`         | 🛡️   | `{"into": <tag id>}`: moves every case study and post to that tag, deletes this one, returns the target with counts. Same tag → 400 |
+| GET POST · GET PATCH DELETE | `/admin/cms/portfolio/` · `/{id}/`    | 🛡️   | Portfolio. Write accepts `gallery` (≤ 12 http(s) URLs); read adds `gallery` and `cover_url` |
+| GET POST · GET PATCH DELETE | `/admin/cms/blog/` · `/{id}/`         | 🛡️   | Blog. Write accepts `cover_image_url` and `gallery` (≤ 12); read adds `gallery`, `cover_url`, `comments_total`, `comments_hidden` |
+| GET                         | `/admin/cms/blog/{id}/comments/`      | 🛡️   | Every comment on the post, hidden ones included (flat, newest first, with `parent` and `is_approved`) |
+| PATCH DELETE                | `/admin/cms/comments/{pk}/`           | 🛡️   | Moderation: PATCH accepts only `{"is_approved": bool}` (hidden comments disappear from the public post). DELETE removes the comment and its replies |
+| POST                        | `/admin/cms/upload-image/`            | 🛡️   | Multipart `file`. JPEG, PNG, WebP or GIF (detected from the bytes by Pillow), ≤ 5 MB, stored as `cms/YYYY/MM/<uuid>.<ext>`. Returns `url` (relative) and `image_url` (absolute; use this for URL fields). Bad type or size → 400 |
 
 ---
 

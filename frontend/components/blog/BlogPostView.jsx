@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import ImageGallery from '@/components/content/ImageGallery';
 import Markdown from '@/components/content/Markdown';
 import PublicPage from '@/components/site/PublicPage';
 import Reveal from '@/components/site/Reveal';
@@ -21,6 +22,7 @@ import CommentThread from './CommentThread';
 import PostCard from './PostCard';
 import { usePostReactions, usePublicBlogPost, usePublicBlogPosts } from '@/hooks/usePublicBlog';
 import { formatPostDate, postTags } from '@/lib/blog-utils';
+import { contentCover, contentGallery } from '@/lib/content-images';
 
 function PostSkeleton() {
     return (
@@ -73,7 +75,8 @@ export default function BlogPostView({ slug, initialPost }) {
     if (isError || !post) return <NotFound notFound={error?.status === 404 || !post} />;
 
     const tags = postTags(post);
-    const image = post.featured_image ? getFullMediaUrl(post.featured_image) : '';
+    const image = contentCover(post, getFullMediaUrl);
+    const gallery = contentGallery(post, getFullMediaUrl, image);
     const date = formatPostDate(post.published_at || post.created_at);
     const author = post.author_username || 'Dr Python';
 
@@ -162,6 +165,15 @@ export default function BlogPostView({ slug, initialPost }) {
                     <Markdown className="mx-auto mt-12 max-w-3xl" pageTitle={post.title}>
                         {post.content_markdown}
                     </Markdown>
+
+                    {gallery.length ? (
+                        <section aria-labelledby="post-gallery" className="mx-auto mt-16 max-w-3xl">
+                            <h2 id="post-gallery" className="mb-4 text-2xl font-semibold tracking-tight text-foreground">
+                                Gallery
+                            </h2>
+                            <ImageGallery images={gallery} title={post.title} />
+                        </section>
+                    ) : null}
                 </Section>
             </article>
 

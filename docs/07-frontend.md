@@ -62,7 +62,7 @@ Path alias: `@/*` → `./*` (`jsconfig.json`).
 | Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack` |
 | Auth | `/admin/login`, `/admin/register` |
 | Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`, `seller-projects`, `seller-services`, `seller-portfolio`, `seller-blog`), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit` |
-| Admin | `/admin`, `/admin/projects`, `/admin/projects/[id]`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]/edit`, `/admin/billing`, `/admin/clients`, `/admin/leads`, `/admin/communications`, `/admin/reviews`, `/admin/cms`, `/admin/settings` |
+| Admin | `/admin`, `/admin/projects`, `/admin/projects/[id]`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]/edit`, `/admin/billing`, `/admin/clients`, `/admin/leads`, `/admin/communications`, `/admin/reviews`, `/admin/cms`, `/admin/cms/[kind]/new`, `/admin/cms/[kind]/[id]/edit` (`kind` = `portfolio` or `blog`), `/admin/settings` |
 
 What each route does: [05-features.md](05-features.md).
 
@@ -101,6 +101,7 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAdminClients`, `useAdminClientProjects` | Admin clients, and one client's projects (`/admin/projects/?client=`) |
 | `useAdminReviews`, `useDeleteReview` | Admin reviews |
 | `useAdminServices`, `useAdminService`, `useToggleServicePublished` (optimistic), `useDeleteService` | Admin services |
+| `useAdminCmsList(kind)`, `useAdminCmsEntry(kind, id)`, `useAdminTags`, `useSaveCmsEntry(kind)` (creates missing tags first), `useToggleCmsPublished(kind)` (optimistic), `useDeleteCmsEntry(kind)`, `useUploadCmsImage` — `kind` is `portfolio` or `blog` | Admin CMS (`hooks/useAdminCms.js`) |
 | `useBillingStats`, `useAdminInvoices`, `useAdminProposals`, `useAdminPayments`, `useInvoiceAction` (send, mark paid or unpaid), `useCreateInvoice`, `useAddInvoiceItem`, `useDeleteInvoiceItem`, `useDeleteInvoice`, `useSendProposal` | Admin billing (`/admin/invoices/…`, `/admin/proposals/…`, `/admin/payments/`, `/admin/billing/stats/`). Changes refetch every `['admin', 'billing']` query and the dashboard stats |
 | `useBuyerCommsUnread` | Client unread badge counter |
 | `useMe` | Current user via TanStack Query (`queryKeys.me`). Only fetches when an access token is stored. Used by the navbar |

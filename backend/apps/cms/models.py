@@ -63,6 +63,11 @@ class PortfolioItem(models.Model):
     
     # Keeping both options for asset handling flexibility
     cover_image_url = models.URLField(max_length=500, blank=True)
+    gallery = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Ordered list of extra image URLs shown after the cover.",
+    )
     image = models.ImageField(
         upload_to='portfolio/', 
         blank=True, 
@@ -140,6 +145,13 @@ class BlogPost(models.Model):
         blank=True, 
         null=True,
         help_text="Upload your featured article banner or image asset directly"
+    )
+    # Set from the admin editor (an uploaded or pasted URL). featured_image wins when both exist.
+    cover_image_url = models.URLField(max_length=500, blank=True)
+    gallery = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Ordered list of extra image URLs shown below the article.",
     )
     
     author = models.ForeignKey(
