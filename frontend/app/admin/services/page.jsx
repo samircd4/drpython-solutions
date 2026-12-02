@@ -234,7 +234,7 @@ function FaqEditor({ faqs = [], onChange, disabled }) {
 
             {faqs.length === 0 && (
                 <p className="text-xs text-slate-600 py-4 text-center border border-dashed border-white/10 rounded-xl">
-                    No FAQs yet — click "Add FAQ" to get started.
+                    No FAQs yet — click &ldquo;Add FAQ&rdquo; to get started.
                 </p>
             )}
 
@@ -305,7 +305,7 @@ function RoadmapEditor({ roadmap = [], onChange, disabled }) {
 
             {roadmap.length === 0 && (
                 <p className="text-xs text-slate-600 py-4 text-center border border-dashed border-white/10 rounded-xl">
-                    No roadmap steps — click "Add Step" to describe your delivery process.
+                    No roadmap steps — click &ldquo;Add Step&rdquo; to describe your delivery process.
                 </p>
             )}
 
@@ -1002,7 +1002,7 @@ export default function AdminServicesPage() {
                                             disabled={saving}
                                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-teal/10 border border-brand-teal/20 text-brand-teal text-[10px] font-black uppercase tracking-widest hover:bg-brand-teal/20 transition-all shrink-0 self-start sm:self-auto disabled:opacity-40"
                                         >
-                                            <Plus size={11} /> Add "Dr. Support" to All Tiers
+                                            <Plus size={11} /> Add &ldquo;Dr. Support&rdquo; to All Tiers
                                         </button>
                                     </div>
                                     {['basic', 'standard', 'premium'].map(tierKey => (

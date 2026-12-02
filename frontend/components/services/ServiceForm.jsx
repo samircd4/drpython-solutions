@@ -798,7 +798,7 @@ export default function ServiceForm({ initialData = null, isSeller = false, back
 
                 {activeTab === 'tiers' && (
                     <div className="space-y-4">
-                        <p className="text-xs text-slate-400">Configure pricing, delivery timelines, and revision limits for each tier package. Use the Feature Checklist to define what's shown on each pricing card.</p>
+                        <p className="text-xs text-slate-400">Configure pricing, delivery timelines, and revision limits for each tier package. Use the Feature Checklist to define what&apos;s shown on each pricing card.</p>
                         {['basic', 'standard', 'premium'].map(tierKey => (
                             <TierEditor
                                 key={tierKey}
