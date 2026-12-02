@@ -87,6 +87,15 @@ Full list: [09-api.md](09-api.md).
 ### Services layer (decided, [ADR-0011](adr/0011-services-layer.md))
 New and touched code puts business rules in `apps/<app>/services.py` as plain keyword-argument functions, using `transaction.atomic` when they write more than one record and computing amounts server-side in cents. Views keep only the permission, an owner-filtered queryset, serializer validation and the service call. Admin, seller and client views share the same functions. Template: `.claude/skills/fullstack-feature/templates.md`.
 
+**Project lifecycle** (`apps/projects/services.py`). `stage` is the board column; `status` is the lifecycle. Every staff and seller PATCH goes through `save_project_update`, and client cancels go through `cancel_project_by_client`:
+- **Staff** can move any project to any stage and set any status. **Sellers** can't change the stage of a completed or cancelled project (400 on `stage`); resending the same stage is fine.
+- Stage `Complete` and status `completed` change together, whichever one the request sets. `completed_at` is stamped by `Project.save()` and cleared when the project is reopened.
+- Reopening: dragging a completed project out of Complete makes it active; setting a completed project's status back to active or on hold moves it to QA.
+- Each stage or status change writes an ActivityLog line such as `Stage: QA → Dev.`.
+- `progress` is read-only on write; milestones drive it.
+- `GET /admin/stats/` `active_projects` counts `status` active or on hold, the same definition as the projects page.
+- Clients may only send `{"status": "cancelled"}`. Sellers may send `stage`, `status` and the deliverable image (see R12 in 10-auth-security).
+
 ### Database (decided, [ADR-0009](adr/0009-postgresql.md))
 **Implemented 2026-12-02.** PostgreSQL 16 (psycopg 3). Local Docker and production run on the `db` Compose service (Django connects with `POSTGRES_HOST` (Compose sets `db`) plus `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` from `.env`; `DATABASE_URL` overrides that if set). `uv run manage.py …` on the host with neither set still uses SQLite. Production cutover: [15-deployment.md §7](15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql). Migration rules: `.claude/skills/db-migrations/SKILL.md`.
 

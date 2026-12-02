@@ -810,6 +810,14 @@ export const api = {
         });
     },
 
+    /** Cancel = PATCH status "cancelled" (ProjectAdminWriteSerializer accepts status). */
+    async cancelAdminProject(id) {
+        return request(`/admin/projects/${id}/`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "cancelled" }),
+        });
+    },
+
     async completeAdminProject(id, extraData = {}) {
         return request(`/admin/projects/${id}/`, {
             method: "PATCH",

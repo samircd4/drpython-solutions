@@ -62,12 +62,12 @@ stateDiagram-v2
     Analysis --> Architecture
     Architecture --> Dev
     Dev --> QA
-    QA --> Staging
-    Staging --> Complete: client marks complete / admin completes
+    QA --> Complete: seller or admin completes (seller confirms first)
+    Complete --> QA: admin reopens
     Complete --> [*]
     note right of Dev: milestones ticked → progress %\nfiles uploaded → Vault\nnotes → activity log
 ```
-`status` runs alongside the stage: `active`, `on_hold`, `cancelled` or `completed`. Once the project is completed, the client can submit a **review** (3 ratings + comment + portfolio consent). The admin moderates it in `/admin/reviews` and can turn the project into a portfolio item in `/admin/cms`.
+`status` runs alongside the stage: `active`, `on_hold`, `cancelled` or `completed`. Stage `Complete` and status `completed` always change together. Admins can move any project to any stage and set any status (a completed card dragged out of Complete reopens as active); sellers can't move a closed project. Once the project is completed, the client can submit a **review** (3 ratings + comment + portfolio consent). The admin moderates it in `/admin/reviews` and can turn the project into a portfolio item in `/admin/cms`.
 
 ## 5. Real-time chat (client ↔ admin)
 

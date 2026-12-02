@@ -36,16 +36,21 @@ function LiveTotal({ control }) {
     );
 }
 
-/** "New invoice": project, due date, notes and line items. Creates a draft. */
-export default function CreateInvoiceDialog({ open, onOpenChange }) {
-    const projects = useAdminProjectOptions({ enabled: open });
+/**
+ * "New invoice": project, due date, notes and line items. Creates a draft.
+ * Pass `project` ({ id, title }) to fix the project (from a project page); the picker is hidden.
+ */
+export default function CreateInvoiceDialog({ open, onOpenChange, project }) {
+    const fixed = Boolean(project);
+    const defaults = fixed ? { ...DEFAULTS, project: String(project.id) } : DEFAULTS;
+    const projects = useAdminProjectOptions({ enabled: open && !fixed });
     const create = useCreateInvoice();
-    const form = useForm({ resolver: zodResolver(invoiceSchema), defaultValues: DEFAULTS });
+    const form = useForm({ resolver: zodResolver(invoiceSchema), defaultValues: defaults });
     const items = useFieldArray({ control: form.control, name: 'items' });
 
     function close(next) {
         if (create.isPending) return;
-        if (!next) form.reset(DEFAULTS);
+        if (!next) form.reset(defaults);
         onOpenChange(next);
     }
 
@@ -65,35 +70,49 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
             <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>New invoice</DialogTitle>
-                    <DialogDescription>It&apos;s saved as a draft. Send it from the invoice list when it&apos;s ready.</DialogDescription>
+                    <DialogDescription>
+                        {fixed ? `For ${project.title}. ` : ''}It&apos;s saved as a draft. Send it when it&apos;s ready.
+                    </DialogDescription>
                 </DialogHeader>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <FormField
-                                control={form.control}
-                                name="project"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Project</FormLabel>
-                                        <Select value={field.value} onValueChange={field.onChange} disabled={projects.isPending}>
-                                            <FormControl>
-                                                <SelectTrigger className="h-9 w-full">
-                                                    <SelectValue placeholder={projects.isPending ? 'Loading projects…' : 'Pick a project'} />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                {(projects.data ?? []).map((p) => (
-                                                    <SelectItem key={p.id} value={String(p.id)}>
-                                                        {p.title} · {p.client_name || p.id}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
+                            {!fixed && (
+                                <FormField
+                                    control={form.control}
+                                    name="project"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Project</FormLabel>
+                                            <Select
+                                                value={field.value}
+                                                onValueChange={field.onChange}
+                                                disabled={projects.isPending}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger className="h-9 w-full">
+                                                        <SelectValue
+                                                            placeholder={
+                                                                projects.isPending
+                                                                    ? 'Loading projects…'
+                                                                    : 'Pick a project'
+                                                            }
+                                                        />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {(projects.data ?? []).map((p) => (
+                                                        <SelectItem key={p.id} value={String(p.id)}>
+                                                            {p.title} · {p.client_name || p.id}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
                             <FormField
                                 control={form.control}
                                 name="due_date"
@@ -101,7 +120,11 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                                     <FormItem>
                                         <FormLabel>Due date (optional)</FormLabel>
                                         <FormControl>
-                                            <DateField value={field.value} onChange={field.onChange} placeholder="No due date" />
+                                            <DateField
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                                placeholder="No due date"
+                                            />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -133,7 +156,14 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                                             <FormItem>
                                                 <FormLabel className="sr-only">Quantity, line {index + 1}</FormLabel>
                                                 <FormControl>
-                                                    <Input type="number" inputMode="numeric" min={1} step={1} className="h-9" {...field} />
+                                                    <Input
+                                                        type="number"
+                                                        inputMode="numeric"
+                                                        min={1}
+                                                        step={1}
+                                                        className="h-9"
+                                                        {...field}
+                                                    />
                                                 </FormControl>
                                                 <FormMessage />
                                             </FormItem>
@@ -144,7 +174,9 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                                         name={`items.${index}.price`}
                                         render={({ field }) => (
                                             <FormItem>
-                                                <FormLabel className="sr-only">Unit price in dollars, line {index + 1}</FormLabel>
+                                                <FormLabel className="sr-only">
+                                                    Unit price in dollars, line {index + 1}
+                                                </FormLabel>
                                                 <FormControl>
                                                     <Input
                                                         type="number"
@@ -179,7 +211,12 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                                 </p>
                             ) : null}
                             <div className="flex items-center justify-between">
-                                <Button type="button" variant="outline" size="sm" onClick={() => items.append(emptyInvoiceItem)}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => items.append(emptyInvoiceItem)}
+                                >
                                     <Plus />
                                     Add line
                                 </Button>
@@ -202,7 +239,12 @@ export default function CreateInvoiceDialog({ open, onOpenChange }) {
                         />
 
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => close(false)} disabled={create.isPending}>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => close(false)}
+                                disabled={create.isPending}
+                            >
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={create.isPending}>

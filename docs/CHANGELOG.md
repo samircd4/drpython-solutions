@@ -4,11 +4,31 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Security
+- **R12:** clients could PATCH their own project's `value`, `stage`, `progress`, `status` and `client` through `/client/projects/<id>/`, and assigned sellers could do the same through `/seller/projects/<id>/`. Clients can now only cancel an open project. Sellers can only change stage, status and the deliverable image.
+
 ### Fixed
+- The project page countdown and the admin board disagreed by the viewer's UTC offset (6 hours in Dhaka). The page used `new Date("2026-12-03")`, which is midnight **UTC**. Both now use `deadlineMoment()` in `lib/project-meta.js`, and the seller projects list shows the due date without a UTC shift.
+- **Project stage and status stay in step.** Moving a card to Complete marks the project completed (and stamps `completed_at`). Completing a project moves it to the Complete column. Reopening a completed project clears `completed_at`. Sellers can't change the stage of a completed or cancelled project; the lock used to exist only in the admin UI. `progress` can't be typed in any more, because milestones drive it. The dashboard's "active projects" now counts by status, so it matches the projects page.
+- Stage and status changes are logged as `Stage: QA → Dev.`, instead of "details updated".
+- The Board/List tabs and "Show closed" on `/admin/projects` no longer stick. They used `router.replace()`, which re-requested the page through the auth proxy on every click; they now use `history.replaceState(null, …)`. The state must be `null`: passing the current `history.state` (which carries Next's `__NA` marker) makes Next skip the `useSearchParams` update, so the controls stuck after the first navigation.
 - Form errors, invalid-field labels and error alerts on the dark dashboards were `#D60000` on navy, about 3.4:1 (fails WCAG AA). They now use red-400 there; public pages are unchanged. Found in the admin UI review.
 - The admin leads table no longer scrolls sideways at desktop widths, because long "Type" values now wrap.
 
 ### Changed
+- **Admin projects list** (`/admin/projects?view=list`): status (Active, On hold, Completed, Cancelled) has its own sortable column. Before, it was a badge inside the Stage cell and was hidden for active projects.
+- **Project stages:** the `Staging` stage is removed; the pipeline is Analysis → Architecture → Dev → QA → Complete. Migrations `projects.0004` (moves Staging projects to QA) and `projects.0005` (choices).
+- **Admin project board:**
+  - admins can drag any card, completed and cancelled ones included, to any column; dragging a completed card out of Complete reopens it;
+  - each card and list row has "Move to stage" and "Set status" menus, so cancelled → active or completed → active takes one click (the details card has a Status select too);
+  - the board is full width, with the five stages sharing the row (it scrolls sideways below about 60rem);
+  - completed and cancelled projects are hidden unless "Show closed" is on, in both the board and the list;
+  - the card and row menu items show a pointer cursor;
+  - deadlines count down to the **end** of the deadline date in local time, and switch to hours, then minutes, in the last day (e.g. "10 hours left" instead of "1 day left"). A project is overdue only once its deadline day is over, which matches the backend's `is_overdue`.
+  - cards are sorted by priority, then deadline;
+  - column totals count open projects only;
+  - toasts use stage names ("moved to Development") and show the server's reason when a move is refused;
+  - on touch screens the drag grip is hidden and cards move through their menu.
 - **Admin redesign, phase 2 slice 4: billing** (`/admin/billing`):
   - **Layout:** stat cards and shadcn `Tabs` for invoices, proposals and payments. Each tab is a `DataTable` with search, a status filter and a row menu.
   - **New invoice:** a `Dialog` built with `Form` + zod (`lib/schemas/billing.js`). It has a project `Select`, a due date on Popover + Calendar (`DateField`) and line items via `useFieldArray`. Prices are entered **in dollars** with a live total and sent as integer cents; the old form asked for raw cents. An invoice now needs at least one line item. If a line item fails after the invoice is created, the error says the draft exists.

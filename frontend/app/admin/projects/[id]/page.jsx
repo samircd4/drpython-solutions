@@ -20,14 +20,13 @@ import {
     FileText, DollarSign, Calendar, User, X, GripVertical
 } from 'lucide-react';
 
-const STAGES = ['Analysis', 'Architecture', 'Dev', 'QA', 'Staging', 'Complete'];
+const STAGES = ['Analysis', 'Architecture', 'Dev', 'QA', 'Complete'];
 const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'];
 const STAGE_META = {
     'Analysis': { color: 'text-yellow-400', bg: 'bg-yellow-400/10', border: 'border-yellow-400/20' },
     'Architecture': { color: 'text-brand-indigo', bg: 'bg-brand-indigo/10', border: 'border-brand-indigo/20' },
     'Dev': { color: 'text-brand-teal', bg: 'bg-brand-teal/10', border: 'border-brand-teal/20' },
     'QA': { color: 'text-orange-400', bg: 'bg-orange-400/10', border: 'border-orange-400/20' },
-    'Staging': { color: 'text-brand-blue', bg: 'bg-brand-blue/10', border: 'border-brand-blue/20' },
     'Complete': { color: 'text-emerald-400', bg: 'bg-emerald-400/10', border: 'border-emerald-400/20' },
 };
 const PRIORITY_DOT = { Critical: 'bg-brand-red', High: 'bg-orange-400', Medium: 'bg-yellow-400', Low: 'bg-slate-600' };
