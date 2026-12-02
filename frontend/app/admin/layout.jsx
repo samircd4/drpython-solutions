@@ -1,72 +1,60 @@
 'use client';
 
-import React from 'react';
-import { AnimatePresence } from 'framer-motion';
-import useAdminDashboard from '@/hooks/useAdminDashboard';
-import AdminSidebar from '@/components/admin/Sidebar';
-import AdminTopbar from '@/components/admin/Topbar';
+import { usePathname } from 'next/navigation';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Toaster } from '@/components/ui/sonner';
+import AppSidebar from '@/components/admin/AppSidebar';
+import AdminTopbar from '@/components/admin/AdminTopbar';
+import { useAdminSession } from '@/hooks/useAdminSession';
+import { useAdminUnread } from '@/hooks/useAdminUnread';
 
-export default function AdminLayout({ children }) {
-    const {
-        pathname,
-        sidebarOpen,
-        setSidebarOpen,
-        mounted,
-        searchQuery,
-        setSearchQuery,
-        currentUser,
-        loading,
-        handleLogout,
-        hasUnreadComms,
-        hasUnreadLeads,
-        hasUnreadReviews,
-    } = useAdminDashboard();
+const PUBLIC_ADMIN_ROUTES = new Set(['/admin/login', '/admin/register']);
 
-    if (pathname === '/admin/login' || pathname === '/admin/register') {
-        return <>{children}</>;
-    }
-
-    if (loading || !mounted) {
-        return null;
-    }
-
+function ShellSkeleton() {
     return (
-        <div className="min-h-screen bg-[#020617] text-slate-300 font-sans">
-            <AnimatePresence>
-                {sidebarOpen && (
-                    <div
-                        className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] lg:hidden"
-                        onClick={() => setSidebarOpen(false)}
-                    />
-                )}
-            </AnimatePresence>
-
-            <AdminSidebar
-                sidebarOpen={sidebarOpen}
-                setSidebarOpen={setSidebarOpen}
-                handleLogout={handleLogout}
-                hasUnreadComms={hasUnreadComms}
-                hasUnreadLeads={hasUnreadLeads}
-                hasUnreadReviews={hasUnreadReviews}
-            />
-
-            {/* Fixed Topbar */}
-            <div className="fixed top-0 right-0 left-0 lg:left-[256px] z-30 bg-[#020617] px-3 lg:px-6 py-3">
-                <AdminTopbar
-                    setSidebarOpen={setSidebarOpen}
-                    searchQuery={searchQuery}
-                    setSearchQuery={setSearchQuery}
-                    currentUser={currentUser}
-                    handleLogout={handleLogout}
-                />
+        <div className="theme-admin flex min-h-svh bg-background" aria-busy="true" aria-label="Loading admin">
+            <div className="hidden w-64 shrink-0 space-y-2 border-r border-border bg-sidebar p-3 lg:block">
+                <Skeleton className="h-10 w-full" />
+                {Array.from({ length: 10 }, (_, i) => (
+                    <Skeleton key={i} className="h-8 w-full" />
+                ))}
             </div>
-
-            {/* Main Content with Padding for Fixed Topbar */}
-            <main className="lg:pl-[256px] min-h-screen flex flex-col p-0 lg:p-0 pt-[88px] lg:pt-[96px]">
-                <div className="flex-grow px-3 lg:px-6 pb-3 lg:pb-6">
-                    {children}
+            <div className="flex-1">
+                <div className="flex h-14 items-center gap-2 border-b border-border px-4 md:px-6">
+                    <Skeleton className="h-9 w-64" />
+                    <Skeleton className="ml-auto size-9 rounded-full" />
                 </div>
-            </main>
+                <div className="grid gap-4 p-4 md:grid-cols-4 md:p-6">
+                    {Array.from({ length: 4 }, (_, i) => (
+                        <Skeleton key={i} className="h-24" />
+                    ))}
+                </div>
+            </div>
         </div>
     );
+}
+
+function AdminShell({ children }) {
+    const { user, isLoading, logout } = useAdminSession();
+    const unread = useAdminUnread({ enabled: Boolean(user) });
+
+    if (isLoading) return <ShellSkeleton />;
+
+    return (
+        <SidebarProvider className="theme-admin bg-background text-foreground">
+            <AppSidebar unread={unread} onLogout={logout} />
+            <SidebarInset className="min-w-0">
+                <AdminTopbar user={user} unread={unread} onLogout={logout} />
+                <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
+            </SidebarInset>
+            <Toaster position="bottom-right" richColors closeButton />
+        </SidebarProvider>
+    );
+}
+
+export default function AdminLayout({ children }) {
+    const pathname = usePathname();
+    if (PUBLIC_ADMIN_ROUTES.has(pathname)) return children;
+    return <AdminShell>{children}</AdminShell>;
 }

@@ -28,14 +28,14 @@ export default function AdminEditServicePage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#060814] flex items-center justify-center text-white">
+            <div className="flex min-h-[50vh] items-center justify-center text-white">
                 <Loader2 size={32} className="animate-spin text-brand-teal" />
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-[#060814] text-white p-6 pt-24">
+        <div className="text-white">
             <ServiceForm initialData={service} isSeller={false} backUrl="/admin/services" />
         </div>
     );

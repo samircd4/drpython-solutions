@@ -281,7 +281,7 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `scroll-area` | Chat bodies, long lists |
 | `skeleton` | `DashboardLoadingState.jsx` and loading states |
 | `chart` | Wraps the existing **recharts** admin charts with themed colors (`--chart-*`) |
-| `sidebar` | Admin and dashboard sidebars (`components/admin/Sidebar.jsx`, `components/dashboard/Sidebar.jsx`) |
+| `sidebar` | Admin sidebar (`components/admin/AppSidebar.jsx`, done in phase 2) and the dashboard sidebar (`components/dashboard/Sidebar.jsx`, phase 3). Collapses to an icon rail on desktop and becomes a `Sheet` below `lg` |
 | `command` | Admin global search (optional) |
 | `navigation-menu` | Public `Navbar.jsx` (desktop). `sheet` is used for the mobile menu |
 | `carousel` | Service gallery, testimonials |

@@ -981,7 +981,7 @@ export default function AdminCommunications() {
     };
 
     return (
-        <div className="absolute top-20 bottom-0 left-0 lg:left-64 right-0 flex flex-col bg-[#060814] text-white overflow-hidden">
+        <div className="-m-4 md:-m-6 flex h-[calc(100svh-3.5rem)] flex-col overflow-hidden bg-[#060814] text-white">
 
             {/* Tab Bar */}
             <div className="flex-shrink-0 flex items-center gap-1 px-4 pt-3 pb-0 border-b border-white/8">
