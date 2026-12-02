@@ -112,17 +112,8 @@ export default function ReviewSection({ projectId, projectStage, projectStatus, 
                 setSubmitted(true);
             }
         } catch (err) {
-            const mockReview = {
-                id: 'rev_' + Date.now(),
-                project: projectId,
-                rating_communication: form.rating_communication,
-                rating_quality: form.rating_quality,
-                rating_timeliness: form.rating_timeliness,
-                comment: form.comment.trim(),
-                created_at: new Date().toISOString()
-            };
-            setExistingReview(mockReview);
-            setSubmitted(true);
+            // Show the server's reason (not completed yet, already reviewed…) instead of pretending it worked.
+            setError(err?.data?.detail || err?.message || 'Could not send your review. Please try again.');
         } finally {
             setSubmitting(false);
         }

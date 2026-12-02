@@ -12,12 +12,16 @@ export const queryKeys = {
         blogComments: (slug) => ['public', 'blog-comments', String(slug)],
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
     },
+    seller: {
+        projectReview: (id) => ['seller', 'project-review', String(id)],
+    },
     admin: {
         stats: ['admin', 'stats'],
         activity: ['admin', 'activity'],
         leads: ['admin', 'leads'],
         reviews: ['admin', 'reviews'],
         clients: ['admin', 'clients'],
+        sellers: ['admin', 'sellers'],
         guestSessions: ['admin', 'guest-sessions'],
         billing: {
             all: ['admin', 'billing'],

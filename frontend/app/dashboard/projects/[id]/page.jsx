@@ -24,6 +24,7 @@ import ProjectDetailFooter from '@/components/dashboard/project-detail/ProjectDe
 import ProjectCancelModal from '@/components/dashboard/project-detail/ProjectCancelModal';
 import ProjectCompleteModal from '@/components/dashboard/project-detail/ProjectCompleteModal';
 import ReviewSection from '@/components/dashboard/project-detail/ReviewSection';
+import SellerReviewSection from '@/components/dashboard/project-detail/SellerReviewSection';
 
 export default function ClientProjectDetail() {
     const { id } = useParams();
@@ -567,6 +568,9 @@ export default function ClientProjectDetail() {
                                     {/* Tech stack + activity */}
                                     <ProjectTechStackSection tags={project.tags} />
                                     <ProjectActivityLogSection activities={activities} />
+
+                                    {/* Seller → client review, after the client's review of a completed project */}
+                                    <SellerReviewSection projectId={project.id} projectStatus={project.status} />
                                 </>
                             )}
                         </div>

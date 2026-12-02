@@ -300,9 +300,26 @@ function GuestChatWindow({
 
 // ─── Main Admin Communications Page ─────────────────────────────────────────
 
+/** `?client=CLT-…` or `?seller=SLR-…` from a deep link (e.g. the project page's Messages buttons). */
+function readDeepLink() {
+    if (typeof window === 'undefined') return { client: null, seller: null };
+    const sp = new URLSearchParams(window.location.search);
+    return { client: sp.get('client'), seller: sp.get('seller') };
+}
+
 export default function AdminCommunications() {
     const { currentUser: user } = useAuthAndUser();
+    // Read once on mount, then dropped from the URL so a refresh restores whatever chat is open then.
+    const [deepLink] = useState(readDeepLink);
+    useEffect(() => {
+        if (deepLink.client || deepLink.seller) {
+            // State must be null so Next does not treat the call as its own navigation.
+            window.history.replaceState(null, '', window.location.pathname);
+        }
+    }, [deepLink]);
     const [activeTab, setActiveTab] = useState(() => {
+        if (deepLink.seller) return 'sellers';
+        if (deepLink.client) return 'clients';
         if (typeof window !== 'undefined') {
             return sessionStorage.getItem('admin_active_tab') || 'clients';
         }
@@ -324,6 +341,8 @@ export default function AdminCommunications() {
 
     // Track the persisted client ID for restore-on-refresh
     const [pendingClientId, setPendingClientId] = useState(() => {
+        if (deepLink.seller) return null; // the sellers fetch picks the linked seller instead
+        if (deepLink.client) return deepLink.client;
         if (typeof window !== 'undefined') {
             return sessionStorage.getItem('admin_selected_client_id') || null;
         }
@@ -368,6 +387,10 @@ export default function AdminCommunications() {
                 const data = await api.getAdminSellers();
                 const sellerList = Array.isArray(data) ? data : data.results || [];
                 setSellers(sellerList);
+                if (deepLink.seller) {
+                    const linked = sellerList.find((s) => String(s.id) === String(deepLink.seller));
+                    if (linked) setSelectedClient(linked);
+                }
             } catch (err) {
                 console.error('Failed to fetch sellers:', err);
             } finally {
@@ -375,7 +398,7 @@ export default function AdminCommunications() {
             }
         }
         fetchSellers();
-    }, []);
+    }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- deepLink is read once on mount
 
     useEffect(() => {
         const total = sellers.reduce((sum, s) => sum + (s.unread_count || 0), 0);
