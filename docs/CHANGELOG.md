@@ -5,6 +5,14 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Admin redesign, phase 2 slice 4: billing** (`/admin/billing`):
+  - **Layout:** stat cards and shadcn `Tabs` for invoices, proposals and payments. Each tab is a `DataTable` with search, a status filter and a row menu.
+  - **New invoice:** a `Dialog` built with `Form` + zod (`lib/schemas/billing.js`). It has a project `Select`, a due date on Popover + Calendar (`DateField`) and line items via `useFieldArray`. Prices are entered **in dollars** with a live total and sent as integer cents; the old form asked for raw cents. An invoice now needs at least one line item. If a line item fails after the invoice is created, the error says the draft exists.
+  - **Invoice sheet:** add and remove line items while it's a draft, send (needs at least one line), mark paid or unpaid, print.
+  - **Proposal preview:** renders the Markdown body with `react-markdown`, which escapes raw HTML. It used to show raw text.
+  - **Delete:** an `AlertDialog` with the real amount and project. The old modal got the wrong props and always showed placeholder text.
+  - **Removed:** `alert()` (replaced by toasts), the copied `getApiBaseUrl` (the page uses `API_BASE_URL` from `lib/api`), and framer-motion.
+  - **Unchanged:** the print link still passes `?token=` (logged as a follow-up).
 - **Admin redesign, phase 2 slice 3: leads, clients, reviews and services tables.** All four pages use a shared `components/admin/DataTable` (search, filter, sort, pages), `StatusBadge` and a row `DropdownMenu`. Data loads through TanStack Query hooks, and every page has loading, empty and error-with-Retry states. Toasts replace `alert()`, and `ConfirmDialog` (`AlertDialog`) replaces `confirm()`.
   - **Leads:** the detail view is a `Sheet`. It offers every status except Converted; before, only New, Reviewed and Quote Sent could be picked.
   - **Clients:** the detail `Sheet` lists that client's projects, loaded from `/admin/projects/?client=`. This replaces "View projects" and "Send message", which had no handlers. `api.getAdminProjects` now accepts `client`.

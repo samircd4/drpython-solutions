@@ -18,7 +18,6 @@ const eslintConfig = defineConfig([
   // migrated; every other file (and every new file) still gets the error.
   {
     files: [
-      "app/admin/billing/page.jsx",
       "app/admin/cms/page.jsx",
       "app/admin/communications/page.jsx",
       "app/admin/projects/page.jsx",
