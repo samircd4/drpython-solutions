@@ -117,7 +117,7 @@ export default function ProjectCompleteModal({ open, onClose, loading, onConfirm
                                 </button>
                                 {!imageUrl && (
                                     <div className="absolute bottom-0 left-0 right-0 p-2 bg-yellow-500/20 border-t border-yellow-500/30">
-                                        <p className="text-[10px] text-yellow-400 font-bold text-center">⚠ Upload failed — local preview only. Image won't be saved.</p>
+                                        <p className="text-[10px] text-yellow-400 font-bold text-center">⚠ Upload failed — local preview only. Image won&apos;t be saved.</p>
                                     </div>
                                 )}
                             </motion.div>

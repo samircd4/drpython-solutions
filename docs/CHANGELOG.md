@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - Backups and restore now use `pg_dump` / `psql` ([17-operations.md](17-operations.md#4-backups--restore)). Releases use `docker compose up -d --build -V` so new Python packages replace the old `/app/.venv` volume.
 
 ### Fixed
+- `npm run lint` passes again (65 errors → 0). Fixed: unescaped quotes in JSX text (14), `ClientMap` reading `containerRef` during render (the tooltip now takes the container size from the mouse handler), and a `useMemo` in `ProjectSidebar` that recomputed every second anyway. The 49 remaining `react-hooks/set-state-in-effect` hits are fetch-in-`useEffect` code in the admin and dashboard screens that redesign phases 2–4 replace with TanStack Query; `eslint.config.mjs` lists those 29 files and warns there instead of failing. Remove a file from the list when it's migrated.
 - Turning on 2FA would have failed on PostgreSQL: `CustomUser.otp_secret` was 16 characters but pyotp makes 32-character secrets (SQLite never enforced the limit). Widened to 64 (`users.0004_widen_otp_secret`), with a regression test.
 
 ### Security

@@ -48,3 +48,6 @@ cd frontend && npm install @tanstack/react-query @tanstack/react-query-devtools 
 
 ## Server components
 Public read-only pages (blog, portfolio, service detail) can fetch on the server for SEO. This is the one exception to "no raw fetch": use `fetch(`${API_BASE_URL}/public/...`)` with Next caching options, because `request()` reads `localStorage` and `document` and is meant for the browser (check the Next 16 docs in `node_modules/next/dist/docs/`). TanStack Query is only for client components.
+
+## Lint legacy list
+`frontend/eslint.config.mjs` downgrades `react-hooks/set-state-in-effect` to a warning for the old fetch-in-`useEffect` files. When you migrate one of them to TanStack Query, remove it from that list in the same change, and `npm run lint` must still pass with 0 errors.

@@ -14,6 +14,16 @@ function formatBytes(bytes) {
 }
 
 // --- SUB-COMPONENTS ---
+const TIME_OPTIONS = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true };
+
+function formatClientTime(date, timeZone) {
+    if (timeZone) {
+        try { return date.toLocaleTimeString([], { ...TIME_OPTIONS, timeZone }); }
+        catch { console.error("Invalid timezone layout string provided:", timeZone); }
+    }
+    return date.toLocaleTimeString([], TIME_OPTIONS);
+}
+
 function ClientInformation({ project, isAdmin }) {
     const client = project?.client;
 
@@ -24,14 +34,8 @@ function ClientInformation({ project, isAdmin }) {
         return () => clearInterval(timer);
     }, []);
 
-    const timeString = useMemo(() => {
-        const options = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true };
-        if (isAdmin && client?.timezone) {
-            try { return currentTime.toLocaleTimeString([], { ...options, timeZone: client.timezone }); }
-            catch (e) { console.error("Invalid timezone layout string provided:", client.timezone); }
-        }
-        return currentTime.toLocaleTimeString([], options);
-    }, [currentTime, isAdmin, client?.timezone]);
+    // currentTime changes every second, so memoizing this would never hit.
+    const timeString = formatClientTime(currentTime, isAdmin ? client?.timezone : null);
 
     if (!client) return null;
 

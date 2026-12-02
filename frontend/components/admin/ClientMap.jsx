@@ -132,7 +132,7 @@ const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 const ClientMap = ({ data: dataProp }) => {
     const [tooltipData, setTooltipData] = useState(null);
     // mousePos is relative to the outer container div
-    const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+    const [mousePos, setMousePos] = useState({ x: 0, y: 0, w: 800, h: 580 });
     const [hoveredClientId, setHoveredClientId] = useState(null);
     const [position, setPosition] = useState({ coordinates: [0, 0], zoom: 1 });
     const containerRef = useRef(null);
@@ -160,7 +160,8 @@ const ClientMap = ({ data: dataProp }) => {
     const handleMouseMove = useCallback((e) => {
         const rect = containerRef.current?.getBoundingClientRect();
         if (rect) {
-            setMousePos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+            // Container size is read here (not during render) for the tooltip edge flip.
+            setMousePos({ x: e.clientX - rect.left, y: e.clientY - rect.top, w: rect.width, h: rect.height });
         }
     }, []);
 
@@ -329,8 +330,8 @@ const ClientMap = ({ data: dataProp }) => {
                 // Offset so the card doesn't sit under the cursor
                 const OFFSET_X = 14;
                 const OFFSET_Y = 14;
-                const containerW = containerRef.current?.offsetWidth ?? 800;
-                const containerH = containerRef.current?.offsetHeight ?? 580;
+                const containerW = mousePos.w;
+                const containerH = mousePos.h;
 
                 // Approximate card dimensions to flip when near an edge
                 const cardW = tooltipData.type === 'client' ? 200 : 180;
