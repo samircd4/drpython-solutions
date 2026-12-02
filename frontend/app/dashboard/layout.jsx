@@ -4,6 +4,7 @@ import React, { Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { DashboardProvider } from '@/hooks/useDashboard';
 import useDashboard from '@/hooks/useDashboard';
+import { useReportTimezone } from '@/hooks/useReportTimezone';
 import DashboardSidebar from '@/components/dashboard/Sidebar';
 import DashboardTopbar from '@/components/dashboard/Topbar';
 
@@ -18,6 +19,7 @@ function DashboardLayoutInner({ children }) {
         pendingProposalCount,
         hasUnreadComms,
     } = useDashboard();
+    useReportTimezone(currentUser);
 
     return (
         <div className="min-h-screen bg-[#020617] text-slate-300 font-sans">

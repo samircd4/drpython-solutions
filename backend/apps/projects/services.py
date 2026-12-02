@@ -6,20 +6,33 @@
 - Staff can move any project to any stage and set any status. For sellers a completed or
   cancelled project is locked: its stage cannot change until staff reopen it.
 - Every stage or status change is written to the activity log.
+- When a project becomes completed, the client gets a chat message from whoever completed it.
+- Reviews: the project's client reviews it once it is completed; the assigned seller reviews the
+  client after that. Each side reviews once.
 """
+
+import logging
 
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
-from .models import ActivityLog, Project
+from .models import ActivityLog, Project, ProjectReview, SellerReview
 
 COMPLETE_STAGE = "Complete"
 REOPEN_STAGE = "QA"  # where a reopened project lands when only its status changed (last working column)
 CLOSED_STATUSES = ("completed", "cancelled")
 OPEN_STATUSES = ("active", "on_hold")
 
+logger = logging.getLogger(__name__)
+
 _STAGE_LABELS = dict(Project.STAGE_CHOICES)
 _STATUS_LABELS = dict(Project.STATUS_CHOICES)
+
+
+def _person(user):
+    if user is None:
+        return "Unassigned"
+    return user.get_full_name() or user.username
 
 
 def _log(project, text):
@@ -41,8 +54,32 @@ def check_stage_change(project, new_stage=None, new_status=None):
         )
 
 
-def sync_stage_and_status(project, old_stage, old_status):
-    """After a save: keep stage "Complete" and status "completed" together, then log what changed."""
+def _notify_client_completed(project, actor):
+    """Post a fixed completion message into the client's chat thread once the update commits."""
+    from apps.chat.models import ChatThread
+    from apps.chat.services import create_chat_message
+
+    client_user = getattr(project.client, "user", None)
+    if not client_user:
+        return
+    text = (
+        f'Good news: your project "{project.title}" ({project.id}) is complete. '
+        "You can see the final deliverables and leave a review from your dashboard."
+    )
+
+    def send():
+        try:
+            thread, _ = ChatThread.objects.get_or_create(client=client_user)
+            create_chat_message(thread, actor, text)
+        except Exception:  # the project is already saved; a failed notice must not turn it into a 500
+            logger.exception("Could not send the completion message for project %s", project.id)
+
+    transaction.on_commit(send)
+
+
+def sync_stage_and_status(project, old_stage, old_status, actor=None):
+    """After a save: keep stage "Complete" and status "completed" together, log what changed,
+    and tell the client in chat when the project has just been completed."""
     stage_moved = project.stage != old_stage
     status_changed = project.status != old_status
     if project.status == "completed" and status_changed and project.stage != COMPLETE_STAGE:
@@ -61,21 +98,27 @@ def sync_stage_and_status(project, old_stage, old_status):
         _log(project, f"Stage: {_STAGE_LABELS.get(old_stage, old_stage)} → {_STAGE_LABELS.get(project.stage, project.stage)}.")
     if project.status != old_status:
         _log(project, f"Status: {_STATUS_LABELS.get(old_status, old_status)} → {_STATUS_LABELS.get(project.status, project.status)}.")
+    if actor is not None and old_status != "completed" and project.status == "completed":
+        _notify_client_completed(project, actor)
 
 
 @transaction.atomic
-def save_project_update(serializer, *, staff):
+def save_project_update(serializer, *, staff, actor=None):
     """Save a staff or seller PATCH (ProjectAdminWriteSerializer or its seller subset) under the lifecycle rules."""
     project = serializer.instance
     old_stage, old_status = project.stage, project.status
+    old_seller = project.assigned_to
     data = serializer.validated_data
     if not staff:
         check_stage_change(project, data.get("stage"), data.get("status"))
 
     project = serializer.save()
-    sync_stage_and_status(project, old_stage, old_status)
+    sync_stage_and_status(project, old_stage, old_status, actor=actor)
 
-    other = set(data) - {"stage", "status"}
+    if "assigned_to" in data and project.assigned_to != old_seller:
+        _log(project, f"Seller: {_person(old_seller)} → {_person(project.assigned_to)}.")
+
+    other = set(data) - {"stage", "status", "assigned_to"}
     if other:
         _log(project, f"Project '{project.title}' details updated.")
     return project
@@ -91,3 +134,32 @@ def cancel_project_by_client(project):
     project.save(update_fields=["status", "updated_at"])
     _log(project, f"Status: {_STATUS_LABELS[old_status]} → Cancelled (by the client).")
     return project
+
+
+@transaction.atomic
+def submit_client_review(project, user, validated):
+    """The project's own client reviews it, once, after it is completed."""
+    if project.status != "completed":
+        raise ValidationError({"detail": "You can review this project once it is completed."})
+    if ProjectReview.objects.filter(project=project).exists():
+        raise ValidationError({"detail": "You have already reviewed this project."})
+    review = ProjectReview.objects.create(project=project, **validated)
+    if project.service:
+        try:
+            project.service.update_rating_and_reviews_count()
+        except Exception:
+            logger.exception("Could not refresh the rating of service %s", project.service_id)
+    _log(project, f"Client submitted review ({review.average_rating}★).")
+    return review
+
+
+@transaction.atomic
+def submit_seller_review(project, user, validated):
+    """The assigned seller reviews the client, once, after the client has reviewed the project."""
+    if not ProjectReview.objects.filter(project=project).exists():
+        raise ValidationError({"detail": "You can review the client once they have reviewed this project."})
+    if SellerReview.objects.filter(project=project).exists():
+        raise ValidationError({"detail": "You have already reviewed this client."})
+    review = SellerReview.objects.create(project=project, seller=user, **validated)
+    _log(project, f"Seller reviewed the client ({review.average_rating}★).")
+    return review

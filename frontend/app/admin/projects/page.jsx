@@ -18,6 +18,7 @@ import ProjectBoard from '@/components/admin/projects/ProjectBoard';
 import ProjectQuickActions from '@/components/admin/projects/ProjectQuickActions';
 import { DeadlineText, PriorityLabel, ProgressMeter, ProjectStatusBadge, StageBadge } from '@/components/admin/projects/ProjectBits';
 import { useAdminClients } from '@/hooks/useAdminClients';
+import { useAdminSellers } from '@/hooks/useAdminSellers';
 import { useAdminProjects, useQuickProjectPatch } from '@/hooks/useAdminProjects';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Label } from '@/components/ui/label';
@@ -171,6 +172,7 @@ const makeColumns = (onPatch) => [
 
 function ProjectsView() {
     const [clientId, setClientId] = useFilterParam('client');
+    const [sellerId, setSellerId] = useFilterParam('seller'); // the assigned seller's user id
     const [stage, setStage] = useFilterParam('stage');
     const [priority, setPriority] = useFilterParam('priority');
     const [view, setView] = useFilterParam('view');
@@ -180,8 +182,13 @@ function ProjectsView() {
     const isSmall = useMediaQuery('(max-width: 639px)');
     const effectiveView = view || (isSmall ? 'list' : 'board');
 
-    const { data, isPending, isError, error, refetch } = useAdminProjects(clientId ? { client: clientId } : {});
+    const serverFilters = useMemo(
+        () => ({ ...(clientId && { client: clientId }), ...(sellerId && { assigned_to: sellerId }) }),
+        [clientId, sellerId],
+    );
+    const { data, isPending, isError, error, refetch } = useAdminProjects(serverFilters);
     const clients = useAdminClients();
+    const sellers = useAdminSellers();
     const { mutate: quickPatch } = useQuickProjectPatch();
     const onPatch = useCallback((id, patch) => quickPatch({ id, patch }), [quickPatch]);
     const columns = useMemo(() => makeColumns(onPatch), [onPatch]);
@@ -204,7 +211,13 @@ function ProjectsView() {
     const closedCount = filtered.filter(isLocked).length;
 
     const clientName = clients.data?.find((c) => String(c.id) === clientId)?.full_name;
-    const hasFilters = Boolean(stage || priority || clientId || search);
+    const seller = sellers.data?.find((s) => String(s.user_id) === sellerId);
+    const sellerName = seller?.display_name || seller?.full_name || seller?.username;
+    const hasFilters = Boolean(stage || priority || clientId || sellerId || search);
+    const scope = [
+        clientId && `for ${clientName || clientId}`,
+        sellerId && `assigned to ${sellerName || `seller ${sellerId}`}`,
+    ].filter(Boolean);
     // View and "Show closed" are display settings, not filters, so they survive.
     const clearAll = () => {
         setSearch('');
@@ -217,7 +230,7 @@ function ProjectsView() {
         <div className="space-y-4">
             <PageHeader
                 title="Projects"
-                description={clientId ? `Projects for ${clientName || clientId}.` : 'Every client project, by stage.'}
+                description={scope.length ? `Projects ${scope.join(', ')}.` : 'Every client project, by stage.'}
                 actions={
                     <Tabs value={effectiveView} onValueChange={setView}>
                         <TabsList aria-label="View">
@@ -277,6 +290,19 @@ function ProjectsView() {
                                         value: String(c.id),
                                         label: c.full_name || c.company_name || c.username || c.id,
                                     }))}
+                                />
+                            </div>
+                            <div className="col-span-2 sm:col-span-1">
+                                <FilterSelect
+                                    label="Sellers"
+                                    value={sellerId}
+                                    onChange={setSellerId}
+                                    options={(sellers.data ?? [])
+                                        .filter((s) => s.user_id != null)
+                                        .map((s) => ({
+                                            value: String(s.user_id),
+                                            label: s.display_name || s.full_name || s.username || s.id,
+                                        }))}
                                 />
                             </div>
                         </div>

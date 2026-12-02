@@ -93,3 +93,21 @@ export function formatBytes(bytes) {
     const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
     return `${(n / 1024 ** i).toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
 }
+
+/**
+ * Live countdown pieces to deadlineMoment(): { days, hours, minutes, seconds, overdue }, null without a deadline.
+ * Overdue projects count up from the deadline.
+ */
+export function countdownParts(deadline, now = new Date()) {
+    const due = deadlineMoment(deadline);
+    if (!due) return null;
+    const diff = due - now;
+    const total = Math.floor(Math.abs(diff) / 1000);
+    return {
+        days: Math.floor(total / 86400),
+        hours: Math.floor((total % 86400) / 3600),
+        minutes: Math.floor((total % 3600) / 60),
+        seconds: total % 60,
+        overdue: diff <= 0,
+    };
+}

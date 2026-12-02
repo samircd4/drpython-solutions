@@ -10,8 +10,9 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.chat.models import ChatMessage, ChatThread
 from apps.projects.models import Milestone, Project, ProjectReview
-from apps.users.models import ClientProfile
+from apps.users.models import ClientProfile, SellerProfile
 
 User = get_user_model()
 
@@ -48,6 +49,12 @@ class AdminProjectListTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         data = res.data["results"] if isinstance(res.data, dict) else res.data
         return {row["id"]: row for row in data}
+
+    def test_filter_by_assigned_seller(self):
+        seller = make_user("filterseller")
+        SellerProfile.objects.create(user=seller)
+        Project.objects.filter(id=self.project.id).update(assigned_to=seller)
+        self.assertEqual(set(self.rows(assigned_to=seller.id)), {self.project.id})
 
     def test_rows_include_status_and_milestone_counts(self):
         rows = self.rows()
@@ -233,6 +240,62 @@ class ProjectLifecycleTests(TestCase):
         self.patch({"stage": "Complete"})
         self.assertEqual(self.project.status, "completed")
 
+    def messages(self):
+        return ChatMessage.objects.filter(thread__client=self.project.client.user)
+
+    def test_completing_sends_the_client_a_chat_message(self):
+        self.assertFalse(ChatThread.objects.filter(client=self.project.client.user).exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.patch({"status": "completed"}).status_code, status.HTTP_200_OK)
+        msgs = list(self.messages())
+        self.assertEqual(len(msgs), 1)
+        self.assertEqual(msgs[0].sender, self.staff)
+        self.assertIn(self.project.id, msgs[0].text)
+        self.assertIn("is complete", msgs[0].text)
+
+    def test_dropping_on_complete_also_sends_the_message(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.patch({"stage": "Complete"})
+        self.assertEqual(self.messages().count(), 1)
+
+    def test_no_message_for_other_changes(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.patch({"status": "completed"})
+            self.patch({"priority": "High"})  # already completed: no second message
+            self.patch({"status": "cancelled"})
+        self.assertEqual(self.messages().count(), 1)
+
+    def test_staff_can_replace_and_unassign_the_seller(self):
+        first = make_user("seller1", first_name="Ann", last_name="Lee")
+        SellerProfile.objects.create(user=first)
+        second = make_user("seller2")
+        SellerProfile.objects.create(user=second)
+        self.assertEqual(self.patch({"assigned_to": first.id}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.patch({"assigned_to": second.id}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.project.assigned_to, second)
+        self.assertTrue(self.project.activities.filter(action_text="Seller: Ann Lee → seller2.").exists())
+        self.assertEqual(self.patch({"assigned_to": None}).status_code, status.HTTP_200_OK)
+        self.assertIsNone(self.project.assigned_to)
+        res = self.api.get(self.url)
+        self.assertIn("assigned_to", res.data)
+
+    def test_only_sellers_or_staff_can_be_assigned(self):
+        plain = make_user("plainbuyer")
+        self.assertEqual(self.patch({"assigned_to": plain.id}).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIsNone(self.project.assigned_to)
+
+    def test_a_seller_cannot_reassign_their_project(self):
+        seller = make_user("seller3")
+        SellerProfile.objects.create(user=seller)
+        other = make_user("seller4")
+        SellerProfile.objects.create(user=other)
+        Project.objects.filter(id=self.project.id).update(assigned_to=seller)
+        self.api.force_authenticate(seller)
+        url = reverse("seller_project_detail", kwargs={"id": self.project.id})
+        self.api.patch(url, {"assigned_to": other.id}, format="json")
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.assigned_to, seller)
+
     def test_edit_form_resending_the_same_stage_changes_nothing(self):
         Project.objects.filter(id=self.project.id).update(status="cancelled")
         self.assertEqual(self.patch({"title": "Renamed", "stage": "QA"}).status_code, status.HTTP_200_OK)
@@ -285,3 +348,81 @@ class SellerProjectPatchTests(TestCase):
         self.api.force_authenticate(make_user("seller2", user_role="seller"))
         res = self.api.patch(self.url, {"status": "cancelled"}, format="json")
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class ProjectReviewFlowTests(TestCase):
+    """Client reviews a completed project once; then the assigned seller reviews the client once."""
+
+    def setUp(self):
+        self.api = APIClient()
+        self.owner = make_user("owner")
+        self.other_client = make_user("stranger")
+        ClientProfile.objects.create(user=self.other_client)
+        self.seller = make_user("seller")
+        SellerProfile.objects.create(user=self.seller)
+        self.other_seller = make_user("otherseller")
+        SellerProfile.objects.create(user=self.other_seller)
+        self.project = Project.objects.create(
+            client=ClientProfile.objects.create(user=self.owner), title="Scraper", stage="QA", assigned_to=self.seller,
+        )
+        self.client_url = reverse("client_project_review", kwargs={"project_id": self.project.id})
+        self.seller_url = reverse("seller_project_review", kwargs={"id": self.project.id})
+        self.client_body = {"rating_communication": 5, "rating_quality": 4, "rating_timeliness": 5, "comment": "Great"}
+        self.seller_body = {"rating_communication": 5, "rating_requirements": 4, "rating_payment": 5, "comment": "Clear brief"}
+
+    def complete(self):
+        Project.objects.filter(id=self.project.id).update(status="completed", stage="Complete")
+
+    def post_as(self, user, url, body):
+        self.api.force_authenticate(user)
+        return self.api.post(url, body, format="json")
+
+    def test_client_cannot_review_before_completion(self):
+        self.assertEqual(self.post_as(self.owner, self.client_url, self.client_body).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(ProjectReview.objects.exists())
+
+    def test_only_the_projects_client_can_review(self):
+        self.complete()
+        self.assertEqual(self.post_as(self.other_client, self.client_url, self.client_body).status_code, status.HTTP_404_NOT_FOUND)
+        self.api.force_authenticate(None)
+        self.assertIn(self.api.post(self.client_url, self.client_body, format="json").status_code,
+                      (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+        self.assertFalse(ProjectReview.objects.exists())
+
+    def test_client_reviews_once_with_valid_ratings(self):
+        self.complete()
+        bad = dict(self.client_body, rating_quality=9)
+        self.assertEqual(self.post_as(self.owner, self.client_url, bad).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.post_as(self.owner, self.client_url, self.client_body).status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.post_as(self.owner, self.client_url, self.client_body).status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_client_cannot_set_the_completion_image(self):
+        self.complete()
+        self.post_as(self.owner, self.client_url, dict(self.client_body, completion_image_url="https://evil.test/x.png"))
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.completion_image_url or "", "")
+
+    def test_seller_reviews_only_after_the_client(self):
+        self.complete()
+        self.assertEqual(self.post_as(self.seller, self.seller_url, self.seller_body).status_code, status.HTTP_400_BAD_REQUEST)
+        self.post_as(self.owner, self.client_url, self.client_body)
+        res = self.post_as(self.seller, self.seller_url, self.seller_body)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data["seller"], self.seller.id)
+        self.assertEqual(self.post_as(self.seller, self.seller_url, self.seller_body).status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_only_the_assigned_seller_can_review(self):
+        self.complete()
+        self.post_as(self.owner, self.client_url, self.client_body)
+        self.assertEqual(self.post_as(self.other_seller, self.seller_url, self.seller_body).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.post_as(self.owner, self.seller_url, self.seller_body).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_detail_includes_both_reviews(self):
+        self.complete()
+        self.post_as(self.owner, self.client_url, self.client_body)
+        self.post_as(self.seller, self.seller_url, self.seller_body)
+        staff = make_user("boss", is_staff=True)
+        self.api.force_authenticate(staff)
+        data = self.api.get(reverse("admin_project_detail", kwargs={"id": self.project.id})).data
+        self.assertEqual(data["client_review"]["rating_quality"], 4)
+        self.assertEqual(data["seller_review"]["rating_requirements"], 4)

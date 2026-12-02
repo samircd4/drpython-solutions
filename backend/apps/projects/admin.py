@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.db.models import Q
 from apps.users.models import CustomUser
-from .models import Project, Milestone, ProjectFile, ActivityLog, ProjectReview
+from .models import Project, Milestone, ProjectFile, ActivityLog, ProjectReview, SellerReview
 
 
 class MilestoneInline(admin.TabularInline):
@@ -52,3 +52,8 @@ admin.site.register(Milestone)
 admin.site.register(ProjectFile)
 admin.site.register(ActivityLog, ActivityLogAdmin)
 admin.site.register(ProjectReview, ProjectReviewAdmin)
+
+
+@admin.register(SellerReview)
+class SellerReviewAdmin(admin.ModelAdmin):
+    list_display = ("project", "seller", "rating_communication", "rating_requirements", "rating_payment", "created_at")

@@ -5,9 +5,11 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Security
+- `POST /client/projects/{id}/review/` had no ownership or status check: any signed-in user could review any project at any time and overwrite its `completion_image_url`. It is now limited to the project's own client, only once the project is completed, once per project, with ratings checked to be 1–5, and it ignores `completion_image_url`. The client review form and `api.submitProjectReview` no longer fake success when the request fails.
 - **R12:** clients could PATCH their own project's `value`, `stage`, `progress`, `status` and `client` through `/client/projects/<id>/`, and assigned sellers could do the same through `/seller/projects/<id>/`. Clients can now only cancel an open project. Sellers can only change stage, status and the deliverable image.
 
 ### Fixed
+- **Pointer cursor on every clickable element.** The old global rule covered only `button` and `a`, and forced a pointer even on disabled buttons. It now also covers ARIA roles (options, menu items, tabs, switches, checkboxes, radios, comboboxes), cmdk rows, collapsible triggers, labels and draggable cards, with `not-allowed` on disabled controls. The shadcn `select`, `dropdown-menu` and `command` items use `cursor-pointer` instead of `cursor-default`. Rules are in `docs/06-design.md` › Interaction rules.
 - The project page countdown and the admin board disagreed by the viewer's UTC offset (6 hours in Dhaka). The page used `new Date("2026-12-03")`, which is midnight **UTC**. Both now use `deadlineMoment()` in `lib/project-meta.js`, and the seller projects list shows the due date without a UTC shift.
 - **Project stage and status stay in step.** Moving a card to Complete marks the project completed (and stamps `completed_at`). Completing a project moves it to the Complete column. Reopening a completed project clears `completed_at`. Sellers can't change the stage of a completed or cancelled project; the lock used to exist only in the admin UI. `progress` can't be typed in any more, because milestones drive it. The dashboard's "active projects" now counts by status, so it matches the projects page.
 - Stage and status changes are logged as `Stage: QA → Dev.`, instead of "details updated".
@@ -16,6 +18,25 @@ All notable changes to this project are recorded here. The format is based on [K
 - The admin leads table no longer scrolls sideways at desktop widths, because long "Type" values now wrap.
 
 ### Changed
+- **Admin project detail** (`/admin/projects/[id]`) rebuilt on shadcn, finishing phase 2 slice 5. It is now built from `components/admin/projects/*` over `useAdminProject`, with one request instead of three. It has a header with Edit, Mark complete and Cancel project, a stage stepper, and Milestones / Files / Billing / Activity tabs, plus a details aside where status, stage and priority can be changed inline. Also:
+  - closed projects are read-only until set back to Active;
+  - a not-found state for unknown IDs;
+  - Sonner toasts replace the hand-rolled toast;
+  - `AdminModal`, `ConfirmDangerModal` and framer-motion are no longer used on this page.
+  - completing a project (Mark complete, the Status select or a board drag onto Complete, by staff or seller) posts a chat message to the client, creating their thread if needed. It is sent after the update commits (`projects/services.py`);
+  - proposals have their own **Proposals** tab (`ProposalsPanel`); Billing shows invoices only;
+  - the **Service** row is a select of all services plus "Custom project";
+  - the deadline shows a live countdown (days, hours, minutes, seconds) while the project is open;
+  - the client card's **Messages** button opens that client's conversation (`/admin/communications?client=…`).
+  - the seller card matches the client card (ID, level, email, Messages) and has **Replace** / **Assign seller**. `PATCH /admin/projects/{id}/` now accepts `assigned_to` (a seller's or staff member's user id, or `null`), the project detail returns `assigned_to`, and a reassignment is logged as "Seller: A → B." Sellers still cannot change it through `/seller/projects/{id}/`.
+  - the Project Brief, Workspace (tabs) and new Reviews cards are collapsible and always start open;
+  - the seller picker has a search box;
+  - client and seller cards show the person's **local time** and how far it is from yours. The dashboard reports each signed-in user's browser timezone once per session (`POST /auth/timezone/`, new `SellerProfile.timezone` in `users.0005`); until then the card says it's unknown;
+  - the seller card has **All projects**, which opens the projects list filtered by that seller. `/admin/projects/` accepts `assigned_to`, and the page has a Sellers filter (`?seller=`);
+  - a collapsible card now toggles from anywhere on its header, not only the chevron;
+  - a **Reviews** card shows the client's review and the seller's review in two tabs, with why each is still missing.
+- **Seller reviews of clients:** new `SellerReview` model (`projects.0006`) and `GET/POST /seller/projects/{id}/review/`. The assigned seller can review the client once, after the client has reviewed the project. Sellers see a "Review the client" card on completed projects.
+  - **Removed:** `components/dashboard/ProjectBrief`, `ProjectMilestones`, `ProjectTags`, `ProjectActivityLog` and `ProjectProtocolFooter`, which only this page used.
 - **Admin projects list** (`/admin/projects?view=list`): status (Active, On hold, Completed, Cancelled) has its own sortable column. Before, it was a badge inside the Stage cell and was hidden for active projects.
 - **Project stages:** the `Staging` stage is removed; the pipeline is Analysis → Architecture → Dev → QA → Complete. Migrations `projects.0004` (moves Staging projects to QA) and `projects.0005` (choices).
 - **Admin project board:**

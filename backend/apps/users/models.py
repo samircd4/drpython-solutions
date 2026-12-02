@@ -158,6 +158,7 @@ class SellerProfile(models.Model):
     reviews_count   = models.IntegerField(default=0)
     hourly_rate     = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     status          = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    timezone        = models.CharField(max_length=50, blank=True, help_text='IANA name, e.g. "Asia/Dhaka"; reported by the browser')
     joined_at       = models.DateTimeField(auto_now_add=True)
     updated_at      = models.DateTimeField(auto_now=True)
 

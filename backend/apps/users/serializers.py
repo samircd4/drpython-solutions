@@ -37,10 +37,11 @@ class SellerProfileSerializer(serializers.ModelSerializer):
         fields = [
             "id", "user_id", "username", "email", "full_name", "avatar", "name",
             "display_name", "title_headline", "bio", "skills", "seller_level",
-            "rating", "reviews_count", "hourly_rate", "status", "joined_at", "updated_at",
+            "rating", "reviews_count", "hourly_rate", "status", "timezone", "joined_at", "updated_at",
             "chat_thread_id", "unread_count", "last_message", "is_online"
         ]
-        read_only_fields = ["id", "joined_at", "updated_at", "rating", "reviews_count"]
+        # timezone is set only through POST /auth/timezone/ (validated IANA name).
+        read_only_fields = ["id", "joined_at", "updated_at", "rating", "reviews_count", "timezone"]
 
     def get_full_name(self, obj):
         if obj.user:
@@ -167,8 +168,8 @@ class ClientProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClientProfile
-        fields = ["id", "user_id", "username", "email", "full_name", "avatar", "name", "company_name", "country", "lifetime_value", "joined_at", "chat_thread_id", "unread_count", "last_message", "is_online"]
-        read_only_fields = ["id", "joined_at"]
+        fields = ["id", "user_id", "username", "email", "full_name", "avatar", "name", "company_name", "country", "timezone", "lifetime_value", "joined_at", "chat_thread_id", "unread_count", "last_message", "is_online"]
+        read_only_fields = ["id", "joined_at", "timezone"]
 
     def get_full_name(self, obj):
         if obj.user:

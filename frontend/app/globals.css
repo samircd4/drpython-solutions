@@ -239,10 +239,48 @@
         text-rendering: optimizeLegibility;
     }
 
-    /* Global Cursor Pointer */
+    /*
+     * Pointer cursor on everything clickable. Tailwind v4 no longer gives buttons one, and Radix/cmdk
+     * render options, menu items, tabs and switches as divs/spans with ARIA roles, so cover those too.
+     */
+    a[href],
     button,
-    a {
-        cursor: pointer !important;
+    summary,
+    select,
+    label[for],
+    label:has(input:not([type="text"], [type="email"], [type="password"], [type="search"], [type="number"], [type="tel"], [type="url"])),
+    label:has(button[role]),
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="file"],
+    input[type="submit"],
+    input[type="button"],
+    input[type="reset"],
+    input[type="range"],
+    input[type="color"],
+    [role="button"],
+    [role="link"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="switch"],
+    [role="combobox"],
+    [role="slider"],
+    [cmdk-item],
+    [data-slot="collapsible-trigger"],
+    [draggable="true"] {
+        cursor: pointer;
+    }
+
+    /* …except when disabled. Radix marks disabled items with data-disabled (cmdk writes "false" when enabled). */
+    :disabled,
+    [aria-disabled="true"],
+    [data-disabled]:not([data-disabled="false"]) {
+        cursor: not-allowed;
     }
 
     html {
