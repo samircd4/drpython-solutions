@@ -34,7 +34,7 @@ class CustomUser(AbstractUser):
     )
 
     # Two-Factor Authentication fields
-    otp_secret = models.CharField(max_length=16, blank=True, null=True)  # Base32 encoded secret
+    otp_secret = models.CharField(max_length=64, blank=True, null=True)  # Base32 secret (pyotp.random_base32() makes 32 chars)
     otp_enabled = models.BooleanField(default=False)
     otp_verified = models.BooleanField(default=False)
 
