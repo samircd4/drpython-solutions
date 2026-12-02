@@ -45,3 +45,9 @@ Thumbs.db
 
 # ── Claude Code (personal) ────────────────────────────────
 .claude/settings.local.json
+
+# Local Compose overrides (e.g. publishing the db port for pgAdmin)
+docker-compose.override.yml
+
+# Playwright MCP screenshots (UI reviews)
+.playwright-mcp/
