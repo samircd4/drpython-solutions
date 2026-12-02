@@ -214,7 +214,7 @@ export default function AdminReviewsPage() {
                                         {/* Comment + Deliverable Image */}
                                         <td className="px-4 py-4 max-w-[240px]">
                                             {review.comment ? (
-                                                <p className="text-xs text-text-muted italic line-clamp-3 mb-1.5">"{review.comment}"</p>
+                                                <p className="text-xs text-text-muted italic line-clamp-3 mb-1.5">&ldquo;{review.comment}&rdquo;</p>
                                             ) : (
                                                 <span className="text-text-dim text-xs block mb-1.5">No comment</span>
                                             )}

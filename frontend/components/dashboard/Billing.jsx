@@ -999,7 +999,7 @@ export default function DashboardView() {
                                                 <h4 className="text-[8px] font-black text-slate-600 uppercase tracking-widest mb-2 flex items-center gap-2">
                                                     <Terminal size={11} className="text-brand-teal" /> Project Brief
                                                 </h4>
-                                                <p className="text-slate-300 text-sm leading-relaxed italic">"{selectedMission.description || 'No detailed brief provided.'}"</p>
+                                                <p className="text-slate-300 text-sm leading-relaxed italic">&ldquo;{selectedMission.description || 'No detailed brief provided.'}&rdquo;</p>
                                             </section>
 
                                             {/* Milestones */}

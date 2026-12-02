@@ -169,7 +169,7 @@ export default function ReviewSection({ projectId, projectStage, projectStatus, 
                             ))}
                         </div>
                         {existingReview.comment && (
-                            <p className="text-xs text-text-muted italic">"{existingReview.comment}"</p>
+                            <p className="text-xs text-text-muted italic">&ldquo;{existingReview.comment}&rdquo;</p>
                         )}
                         <div className="mt-2 flex items-center gap-1.5">
                             <Star size={12} className="fill-brand-teal text-brand-teal" />
