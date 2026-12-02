@@ -11,6 +11,11 @@ All notable changes to this project are recorded here. The format is based on [K
 - **R12:** clients could PATCH their own project's `value`, `stage`, `progress`, `status` and `client` through `/client/projects/<id>/`, and assigned sellers could do the same through `/seller/projects/<id>/`. Clients can now only cancel an open project. Sellers can only change stage, status and the deliverable image.
 
 ### Fixed
+- **Deleting a seller's conversation** from the inbox failed with a 400: it sent the seller profile id (`SLR-…`), which the server looked up as a username. Threads are now deleted by their thread id. Deleting a client's conversation also no longer removes the client from the list until a reload; the row stays, without messages.
+- Admin chat URLs (`api.getChatMessages`, `api.sendChatMessage`) now URL-encode the thread target, because the inbox can pass a username there to start a new thread.
+- Inbox rows no longer read the avatar initials aloud before the name ("AL Ada Lovelace").
+- **Focus returns to the ⋯ button when a confirm dialog opened from a row menu closes** (admin inbox, CMS, leads and every other row menu). `lib/use-return-focus.js` captured the menu item as the opener, but the item unmounts with the menu, so focus fell to `<body>`. It now returns to the button that opened the menu.
+- Admin sockets (inbox, sidebar unread) no longer log "WebSocket is closed before the connection is established" when the page unmounts mid-connect: a socket still connecting is closed once it opens (`lib/close-socket.js`).
 - **CMS Markdown preview** used a regex that built HTML and passed it to `dangerouslySetInnerHTML`, so a post body could inject markup into the admin page. The preview now renders through `components/content/Markdown.jsx` (react-markdown, raw HTML escaped).
 - **CMS cover uploads** saved the relative `/media/…` path into `cover_image_url`, which is a `URLField`, so the save was rejected. The absolute URL from the upload response is saved instead. A failed upload no longer leaves a local preview that doesn't match the saved value.
 - **Focus returns to the opener when a dialog, alert or sheet closes.** Radix modals focus their own trigger on close; ours are opened from state with no trigger, so focus fell to the page and keyboard users lost their place. `DialogContent`, `AlertDialogContent` and `SheetContent` now remember what opened them (`lib/use-return-focus.js`).
@@ -26,6 +31,17 @@ All notable changes to this project are recorded here. The format is based on [K
 - The admin leads table no longer scrolls sideways at desktop widths, because long "Type" values now wrap.
 
 ### Changed
+- **Admin Messages inbox** (`/admin/communications`) rebuilt on shadcn, phase 2 slice 6b. It is built from `components/admin/inbox/*` over `hooks/useAdminInbox.js` (TanStack Query), with no framer-motion, hard-coded colours or hand-built modal:
+  - **Tabs** for Clients, Sellers and Visitors, each with an unread total. Every tab has search, `Skeleton` loading rows, an empty state and an error state with Retry.
+  - **Rows** show an online dot, a relative time ("Yesterday", weekday, date), an unread badge, live typing and read ticks. Delete is in a row menu any keyboard can reach (it used to appear only on hover), and asks through `ConfirmDialog`.
+  - **Conversations** use the shared `ChatMessageList` and `ChatComposer`, so messages are grouped by day under date separators, like the public widget.
+  - **Attachments:** admins can now send a file to clients and sellers (`api.sendAdminChatMessageWithAttachment`). The paperclip button used to do nothing.
+  - **Sending** to clients and sellers goes over REST (which saves and broadcasts), with an optimistic bubble and Retry if it fails. A client or seller with no thread yet can now be messaged; the first message starts the thread.
+  - **URL:** the selection lives in the URL (`?tab=…&id=…`) instead of `sessionStorage`. Old `?client=` / `?seller=` links still work.
+  - **Order:** conversations are sorted by their latest message (newest first); people with no messages go last.
+  - **Live updates** from `ws/guest-watch/` are written into the query cache by pure reducers (`lib/admin-inbox.js`), and a "typing" that never ends clears itself after 4 s.
+  - Removed: `components/admin/{ChatWindow,ChatBody,ChatFooter,ChatHeader,ClientListPanel,ClientRow,SearchInput,EmptyChatState}.jsx`.
+- `ChatComposer` takes `attach` (`'on' | 'signin' | 'off'`), `inputId` and `placeholder`. The widget's notification sound, message normaliser and error text moved to `lib/chat-messages.js`, and `useNow` to `hooks/useNow.js`, so the widget and the inbox share them.
 - **Admin CMS** (`/admin/cms`) rebuilt on shadcn, phase 2 slice 6a. It is built from `components/admin/cms/*` over `hooks/useAdminCms.js` (TanStack Query), with no framer-motion, `AdminModal`, `alert()` or `confirm()`:
   - **Tables:** Portfolio and Journal `Tabs`, each a `DataTable` with search, a status filter and a row menu (edit, view on site, delete through `ConfirmDialog`). Loading, empty and error-with-Retry states.
   - **Publishing:** a Published `Switch` on both tabs that updates optimistically and rolls back on error. Case studies used to show a fixed "Live" badge, and their `is_published` couldn't be changed here.

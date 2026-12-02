@@ -30,6 +30,13 @@ describe('ChatComposer', () => {
         expect(screen.queryByTestId('chat-file-input')).not.toBeInTheDocument();
     });
 
+    it('attach="off" shows neither the picker nor the sign-in link (admin replying to a visitor)', () => {
+        render(<Harness attach="off" inputId="admin-chat-input" />);
+        expect(screen.queryByRole('link', { name: /sign in/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Attach a file' })).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Message')).toHaveAttribute('id', 'admin-chat-input');
+    });
+
     it('Enter sends, Shift+Enter adds a new line', async () => {
         const user = userEvent.setup();
         const onSend = vi.fn().mockResolvedValue(true);

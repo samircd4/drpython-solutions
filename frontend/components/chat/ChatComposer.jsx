@@ -13,8 +13,11 @@ import {
 } from '@/lib/chat-attachments';
 
 /**
- * Message box for the chat widget: text (Enter sends, Shift+Enter adds a line)
- * and, for signed-in visitors, one attachment per message.
+ * Message box for the chat widget and the admin inbox: text (Enter sends,
+ * Shift+Enter adds a line) and optionally one attachment per message.
+ *
+ * `attach`: 'on' shows the file picker, 'signin' links to sign-in (anonymous
+ * widget visitors), 'off' hides it. Defaults from the older `canAttach` flag.
  *
  * `onSend({ text, file })` returns true when the message was handed off, so
  * the picked file can be cleared. The text itself is controlled by the parent
@@ -26,7 +29,10 @@ export default function ChatComposer({
     onSend,
     disabled = false,
     canAttach = false,
+    attach = canAttach ? 'on' : 'signin',
     sending = false,
+    inputId = 'chatbot-message-input',
+    placeholder = 'Write a message…',
 }) {
     const fileInputRef = useRef(null);
     const [file, setFile] = useState(null);
@@ -67,7 +73,7 @@ export default function ChatComposer({
     };
 
     const handlePaste = (e) => {
-        if (!canAttach) return;
+        if (attach !== 'on') return;
         const pasted = e.clipboardData?.files?.[0];
         if (pasted) {
             e.preventDefault();
@@ -105,7 +111,7 @@ export default function ChatComposer({
             )}
 
             <div className="flex items-end gap-2">
-                {canAttach ? (
+                {attach === 'on' && (
                     <>
                         <input
                             ref={fileInputRef}
@@ -130,7 +136,8 @@ export default function ChatComposer({
                             <Paperclip className="size-5" />
                         </Button>
                     </>
-                ) : (
+                )}
+                {attach === 'signin' && (
                     <Button
                         asChild
                         variant="ghost"
@@ -143,11 +150,11 @@ export default function ChatComposer({
                     </Button>
                 )}
 
-                <label htmlFor="chatbot-message-input" className="sr-only">
+                <label htmlFor={inputId} className="sr-only">
                     Message
                 </label>
                 <Textarea
-                    id="chatbot-message-input"
+                    id={inputId}
                     rows={1}
                     value={value}
                     onChange={onChange}
@@ -155,7 +162,7 @@ export default function ChatComposer({
                     onPaste={handlePaste}
                     disabled={disabled}
                     maxLength={5000}
-                    placeholder={disabled ? 'Connecting…' : 'Write a message…'}
+                    placeholder={disabled ? 'Connecting…' : placeholder}
                     className="max-h-32 min-h-11 resize-none bg-background py-2.5 text-sm md:text-sm"
                 />
 

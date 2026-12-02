@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useSyncExternalStore } from 'react';
+import { api } from '@/lib/api';
+import { renderAdmin } from '@/test/admin-utils';
+import AdminCommunicationsPage from './page';
+
+// useSearchParams that follows history.pushState / replaceState, like Next does.
+const listeners = new Set();
+const notify = () => listeners.forEach((fn) => fn());
+vi.mock('next/navigation', () => ({
+    useSearchParams: () =>
+        new URLSearchParams(
+            useSyncExternalStore(
+                (fn) => {
+                    listeners.add(fn);
+                    return () => listeners.delete(fn);
+                },
+                () => window.location.search,
+            ),
+        ),
+}));
+vi.mock('@/lib/api', () => ({
+    api: {
+        getMe: vi.fn(),
+        getAdminClients: vi.fn(),
+        getAdminSellers: vi.fn(),
+        getGuestSessions: vi.fn(),
+        getGuestSessionDetail: vi.fn(),
+        getChatMessages: vi.fn(),
+        sendChatMessage: vi.fn(),
+        sendAdminChatMessageWithAttachment: vi.fn(),
+        sendGuestReply: vi.fn(),
+        markGuestSessionRead: vi.fn(),
+        deleteAdminChatThread: vi.fn(),
+        deleteGuestSession: vi.fn(),
+    },
+    getWebSocketUrl: (id) => `ws://test/ws/chat/${id}/`,
+    getGuestWatchWebSocketUrl: () => 'ws://test/ws/guest-watch/',
+    getFullMediaUrl: (u) => u,
+}));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/chat-messages', async (orig) => ({ ...(await orig()), playNotificationSound: vi.fn() }));
+
+class FakeSocket {
+    static OPEN = 1;
+    static instances = [];
+    constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        this.sent = [];
+        this.send = (data) => this.sent.push(JSON.parse(data));
+        this.close = vi.fn();
+        FakeSocket.instances.push(this);
+    }
+    /** Deliver a server frame. */
+    emit(payload) {
+        act(() => this.onmessage?.({ data: JSON.stringify(payload) }));
+    }
+}
+const watchSocket = () => FakeSocket.instances.findLast((s) => s.url.includes('guest-watch'));
+
+const today = new Date();
+const yesterday = new Date(Date.now() - 86_400_000);
+
+const client = (over) => ({
+    id: 'CLT-001',
+    user_id: 7,
+    chat_thread_id: 11,
+    full_name: 'Ada Lovelace',
+    email: 'ada@example.test',
+    unread_count: 0,
+    is_online: true,
+    last_message: { text: 'See you', timestamp: today.toISOString(), from_client: true, is_read: true },
+    ...over,
+});
+
+function go(query) {
+    window.history.replaceState(null, '', `/admin/communications${query}`);
+}
+
+describe('admin communications inbox', () => {
+    const { pushState, replaceState } = window.history;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        FakeSocket.instances = [];
+        vi.stubGlobal('WebSocket', FakeSocket);
+        localStorage.setItem('access_token', 'tok');
+        window.history.pushState = (...args) => {
+            pushState.apply(window.history, args);
+            notify();
+        };
+        window.history.replaceState = (...args) => {
+            replaceState.apply(window.history, args);
+            notify();
+        };
+        go('');
+        api.getMe.mockResolvedValue({ id: 1, is_staff: true });
+        api.getAdminClients.mockResolvedValue([
+            client(),
+            client({ id: 'CLT-002', user_id: 8, chat_thread_id: 12, full_name: 'Grace Hopper', last_message: null }),
+        ]);
+        api.getAdminSellers.mockResolvedValue([
+            client({ id: 'SLR-001', user_id: 9, chat_thread_id: 13, full_name: 'Linus Seller' }),
+        ]);
+        api.getGuestSessions.mockResolvedValue([
+            { id: 'aaaa1111-2222', name: 'Guest', email: null, is_online: true, unread_count: 2, last_message: null },
+        ]);
+        api.getChatMessages.mockResolvedValue([
+            { id: 1, text: 'Hello from yesterday', from_client: true, is_read: true, timestamp: yesterday.toISOString() },
+            { id: 2, text: 'And today', from_client: true, is_read: true, timestamp: today.toISOString() },
+        ]);
+    });
+
+    afterEach(() => {
+        window.history.pushState = pushState;
+        window.history.replaceState = replaceState;
+        vi.unstubAllGlobals();
+    });
+
+    it('lists clients and filters them by search', async () => {
+        renderAdmin(<AdminCommunicationsPage />);
+        expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+        expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
+        await userEvent.type(screen.getByRole('searchbox', { name: /search clients/i }), 'grace');
+        expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
+        expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
+    });
+
+    it('opens a conversation from the list, with a separator for each day', async () => {
+        renderAdmin(<AdminCommunicationsPage />);
+        await userEvent.click(await screen.findByRole('button', { name: /^Ada Lovelace/ }));
+        expect(window.location.search).toBe('?tab=clients&id=CLT-001');
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        expect(await within(pane).findByText('Hello from yesterday')).toBeInTheDocument();
+        expect(within(pane).getByText('Yesterday')).toBeInTheDocument();
+        expect(within(pane).getByText('Today')).toBeInTheDocument();
+        expect(api.getChatMessages).toHaveBeenCalledWith(11, true);
+    });
+
+    it('opens the old ?seller= deep link on the Sellers tab and rewrites the URL', async () => {
+        go('?seller=SLR-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        expect(await screen.findByRole('region', { name: 'Conversation with Linus Seller' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /sellers/i })).toHaveAttribute('aria-selected', 'true');
+        await waitFor(() => expect(window.location.search).toBe('?tab=sellers&id=SLR-001'));
+    });
+
+    it('updates a row live when a client message arrives on the watch socket', async () => {
+        renderAdmin(<AdminCommunicationsPage />);
+        await screen.findByText('Grace Hopper');
+        await waitFor(() => expect(watchSocket()).toBeDefined());
+        watchSocket().emit({
+            type: 'client_message',
+            client_id: 8,
+            message: { id: 50, text: 'Are you there?', from_client: true, is_read: false, timestamp: today.toISOString() },
+        });
+        // Query notifications are batched, so wait for the re-render.
+        expect(await screen.findByText('Are you there?')).toBeInTheDocument();
+        const row = screen.getByRole('button', { name: /^Grace Hopper/ });
+        expect(within(row).getByText('Are you there?')).toBeInTheDocument();
+        expect(within(row).getByText((_, el) => el.textContent === '1 unread')).toBeInTheDocument();
+        // Moved to the top of the list.
+        expect(screen.getAllByRole('button', { name: /^(Grace Hopper|Ada Lovelace)/ })[0]).toBe(row);
+    });
+
+    it('sends a reply to a client over REST', async () => {
+        api.sendChatMessage.mockResolvedValue({
+            id: 3,
+            text: 'Hi Ada',
+            from_client: false,
+            is_read: false,
+            timestamp: today.toISOString(),
+        });
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        await within(pane).findByText('And today');
+        await userEvent.type(within(pane).getByRole('textbox', { name: 'Message' }), 'Hi Ada{Enter}');
+        await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalledWith(11, 'Hi Ada', true));
+        expect(await within(pane).findByText('Hi Ada')).toBeInTheDocument();
+    });
+
+    it('replies to a visitor', async () => {
+        api.getGuestSessionDetail.mockResolvedValue({
+            id: 'aaaa1111-2222',
+            messages: [{ id: 9, text: 'Do you scrape Amazon?', from_guest: true, is_read: false, timestamp: today.toISOString() }],
+        });
+        api.sendGuestReply.mockResolvedValue({ id: 10, text: 'We do', from_guest: false, is_read: false, timestamp: today.toISOString() });
+        go('?tab=visitors&id=aaaa1111-2222');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Visitor aaaa1111' });
+        await within(pane).findByText('Do you scrape Amazon?');
+        // No file picker for visitors.
+        expect(within(pane).queryByRole('button', { name: /attach/i })).not.toBeInTheDocument();
+        await userEvent.type(within(pane).getByRole('textbox', { name: 'Message' }), 'We do{Enter}');
+        await waitFor(() => expect(api.sendGuestReply).toHaveBeenCalledWith('aaaa1111-2222', 'We do'));
+        // Opening the session told the visitor it was read.
+        expect(watchSocket().sent).toContainEqual({ type: 'read_receipt', session_id: 'aaaa1111-2222' });
+    });
+
+    it('deletes a client thread by its thread id after confirming', async () => {
+        api.deleteAdminChatThread.mockResolvedValue({ deleted: true });
+        renderAdmin(<AdminCommunicationsPage />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Actions for Ada Lovelace' }));
+        await userEvent.click(await screen.findByRole('menuitem', { name: /delete conversation/i }));
+        const dialog = await screen.findByRole('alertdialog');
+        await userEvent.click(within(dialog).getByRole('button', { name: /delete conversation/i }));
+        await waitFor(() => expect(api.deleteAdminChatThread).toHaveBeenCalledWith(11));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        // The client stays in the list, now without a conversation (and so without a Delete menu).
+        expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Actions for Ada Lovelace' })).not.toBeInTheDocument();
+    });
+
+    it('shows the error state with Retry', async () => {
+        api.getAdminClients.mockRejectedValue(new Error('Boom'));
+        renderAdmin(<AdminCommunicationsPage />);
+        expect(await screen.findByText('Boom')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    });
+});

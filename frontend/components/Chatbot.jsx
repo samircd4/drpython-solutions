@@ -8,6 +8,7 @@ import ChatWidgetWindow, { STATUS } from '@/components/chat/ChatWidgetWindow';
 import ChatMessageList from '@/components/chat/ChatMessageList';
 import ChatComposer from '@/components/chat/ChatComposer';
 import ChatToggle from '@/components/chat/ChatToggle';
+import { playNotificationSound, sendErrorMessage, toChatMessage } from '@/lib/chat-messages';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -29,70 +30,6 @@ function getOrCreateGuestSessionId() {
 function getCurrentPage() {
     if (typeof window === 'undefined') return '';
     return window.location.pathname;
-}
-
-// ─── Play Notification Sound ──────────────────────────────────────────────────
-function playNotificationSound() {
-    try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return;
-        const ctx = new AudioContextClass();
-        if (ctx.state === 'suspended') {
-            ctx.resume();
-        }
-        const now = ctx.currentTime;
-        const osc1 = ctx.createOscillator();
-        const gain1 = ctx.createGain();
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(783.99, now); // G5
-        gain1.gain.setValueAtTime(0.08, now);
-        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-        osc1.connect(gain1);
-        gain1.connect(ctx.destination);
-        
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(1046.50, now + 0.08); // C6
-        gain2.gain.setValueAtTime(0.08, now + 0.08);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-        osc2.connect(gain2);
-        gain2.connect(ctx.destination);
-        
-        osc1.start(now);
-        osc1.stop(now + 0.3);
-        osc2.start(now + 0.08);
-        osc2.stop(now + 0.38);
-    } catch (e) {
-        console.warn('Could not play notification sound:', e);
-    }
-}
-
-/** Normalise an API / WebSocket message into the widget's shape. */
-function toWidgetMessage(m, fromMe) {
-    return {
-        id: m.id,
-        text: m.text,
-        fromMe,
-        timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
-        is_read: m.is_read,
-        attachment: m.attachment || null,
-        attachment_name: m.attachment_name || null,
-        attachment_size: m.attachment_size ?? null,
-    };
-}
-
-/** Pull a readable message out of an API error. */
-function uploadErrorMessage(err) {
-    const data = err?.data;
-    const first = (v) => (Array.isArray(v) ? v[0] : v);
-    return (
-        first(data?.attachment) ||
-        first(data?.text) ||
-        first(data?.detail) ||
-        first(data?.error) ||
-        "Couldn't send. Check your connection and try again."
-    );
 }
 
 // ─── Main Chatbot component ───────────────────────────────────────────────────
@@ -152,7 +89,7 @@ export default function Chatbot() {
         if (userIsAuth && threadId) {
             api.getChatMessages(threadId, false)
                 .then(chatLog => {
-                    const history = (chatLog || []).map(m => toWidgetMessage(m, m.from_client));
+                    const history = (chatLog || []).map(m => toChatMessage(m, m.from_client));
                     setMessages(history);
                 })
                 .catch(err => console.error('[Chatbot] Failed to load history:', err));
@@ -216,7 +153,7 @@ export default function Chatbot() {
             if (data.type === 'history') {
                 // Full message history received on connect
                 const history = (data.messages || []).map(m =>
-                    toWidgetMessage(m, userIsAuth ? m.from_client : m.from_guest)
+                    toChatMessage(m, userIsAuth ? m.from_client : m.from_guest)
                 );
                 setMessages(history);
                 return;
@@ -232,7 +169,7 @@ export default function Chatbot() {
                     ? raw.from_client === true
                     : raw.from_guest === true;
 
-                const msg = toWidgetMessage({ ...raw, id: raw.id || Date.now() }, isFromMe);
+                const msg = toChatMessage({ ...raw, id: raw.id || Date.now() }, isFromMe);
 
                 setMessages(prev => {
                     // Deduplicate by id
@@ -402,14 +339,14 @@ export default function Chatbot() {
 
         try {
             const saved = await uploadMutation.mutateAsync({ text, file });
-            const msg = toWidgetMessage(saved, true);
+            const msg = toChatMessage(saved, true);
             setMessages(prev => {
                 const rest = prev.filter(m => m.id !== tempId);
                 return rest.some(m => m.id === msg.id) ? rest : [...rest, msg];
             });
         } catch (err) {
             setMessages(prev => prev.map(m =>
-                m.id === tempId ? { ...m, status: 'failed', error: uploadErrorMessage(err) } : m
+                m.id === tempId ? { ...m, status: 'failed', error: sendErrorMessage(err) } : m
             ));
         }
     };
