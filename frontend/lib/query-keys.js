@@ -30,6 +30,13 @@ export const queryKeys = {
             proposals: ['admin', 'billing', 'proposals'],
             payments: ['admin', 'billing', 'payments'],
         },
+        cms: {
+            all: ['admin', 'cms'],
+            portfolio: ['admin', 'cms', 'portfolio'],
+            blog: ['admin', 'cms', 'blog'],
+            tags: ['admin', 'cms', 'tags'],
+            comments: (postId) => ['admin', 'cms', 'comments', String(postId)],
+        },
         services: ['admin', 'services'],
         service: (id) => ['admin', 'services', String(id)],
         projects: (filters = {}) => ['admin', 'projects', filters],

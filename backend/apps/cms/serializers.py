@@ -1,6 +1,38 @@
 from rest_framework import serializers
 from apps.users.models import CustomUser
 from .models import TechTag, PortfolioItem, BlogPost, BlogComment
+from .services import MAX_GALLERY_IMAGES
+
+
+def _abs_url(url, request=None):
+    """Stored URL → absolute URL. Absolute URLs pass through; /media/… paths get the API host."""
+    if not url or not isinstance(url, str):
+        return None
+    url = url.strip()
+    if not url or url.startswith("blob:"):
+        return None
+    if url.startswith(("http://", "https://")):
+        return url
+    if url.startswith("/") and request is not None:
+        return request.build_absolute_uri(url)
+    return url
+
+
+class GalleryMixin:
+    """Read: `gallery` as absolute URLs, blanks and blob: previews dropped."""
+
+    def get_gallery(self, obj):
+        request = self.context.get("request")
+        return [u for u in (_abs_url(x, request) for x in (obj.gallery or [])) if u]
+
+
+def gallery_write_field():
+    return serializers.ListField(
+        child=serializers.URLField(max_length=500),
+        max_length=MAX_GALLERY_IMAGES,
+        required=False,
+        error_messages={"max_length": f"Add at most {MAX_GALLERY_IMAGES} gallery images."},
+    )
 
 
 class TechTagSerializer(serializers.ModelSerializer):
@@ -9,9 +41,31 @@ class TechTagSerializer(serializers.ModelSerializer):
         fields = ["id", "name"]
         read_only_fields = ["id"]
 
+    def validate_name(self, value):
+        name = value.strip()
+        if not name:
+            raise serializers.ValidationError("Enter a tag name.")
+        clash = TechTag.objects.filter(name__iexact=name)
+        if self.instance is not None:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError(f'A tag named "{clash.first().name}" already exists. Merge into it instead.')
+        return name
 
-class PortfolioItemSerializer(serializers.ModelSerializer):
+
+class AdminTechTagSerializer(TechTagSerializer):
+    """Tag with usage counts (annotated on the admin list queryset)."""
+    portfolio_count = serializers.IntegerField(read_only=True, default=0)
+    blog_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta(TechTagSerializer.Meta):
+        fields = ["id", "name", "portfolio_count", "blog_count"]
+
+
+class PortfolioItemSerializer(GalleryMixin, serializers.ModelSerializer):
     tags = TechTagSerializer(many=True, read_only=True)
+    gallery = serializers.SerializerMethodField()
+    cover_url = serializers.SerializerMethodField()
     # use_url=True outputs an absolute URL string for Next.js image handling
     image = serializers.ImageField(use_url=True, allow_null=True, required=False)
     author_username = serializers.CharField(source="author.username", read_only=True)
@@ -25,9 +79,16 @@ class PortfolioItemSerializer(serializers.ModelSerializer):
             "author_full_name", "author_avatar_url", "description", "challenge", 
             "solution", "content_markdown", "cover_image_url", "image", 
             "technologies", "tags", "impact_metric", "live_url", "github_url", 
-            "created_at", "is_published",
+            "created_at", "is_published", "gallery", "cover_url",
         ]
         read_only_fields = ["id", "created_at"]
+
+    def get_cover_url(self, obj):
+        """Uploaded file first, then the URL set in the editor."""
+        request = self.context.get("request")
+        if obj.image:
+            return _abs_url(obj.image.url, request)
+        return _abs_url(obj.cover_image_url, request)
 
     def get_author_full_name(self, obj):
         if obj.author:
@@ -47,6 +108,7 @@ class PortfolioItemWriteSerializer(serializers.ModelSerializer):
         many=True, slug_field="name",
         queryset=TechTag.objects.all(), required=False,
     )
+    gallery = gallery_write_field()
 
     class Meta:
         model = PortfolioItem
@@ -54,7 +116,7 @@ class PortfolioItemWriteSerializer(serializers.ModelSerializer):
             "title", "slug", "category", "client_name", 
             "description", "challenge", "solution", "content_markdown", 
             "cover_image_url", "image", "technologies", "tags", 
-            "impact_metric", "live_url", "github_url", "is_published",
+            "impact_metric", "live_url", "github_url", "is_published", "gallery",
         ]
 
 
@@ -81,8 +143,10 @@ class BlogCommentSerializer(serializers.ModelSerializer):
         return f"https://ui-avatars.com/api/?name={name}&background=0d9488&color=fff&bold=true"
 
 
-class BlogPostSerializer(serializers.ModelSerializer):
+class BlogPostSerializer(GalleryMixin, serializers.ModelSerializer):
     tags = TechTagSerializer(many=True, read_only=True)
+    gallery = serializers.SerializerMethodField()
+    cover_url = serializers.SerializerMethodField()
     author_username = serializers.CharField(source="author.username", read_only=True)
     author_avatar_url = serializers.SerializerMethodField()
     featured_image = serializers.ImageField(use_url=True, allow_null=True, required=False)
@@ -93,6 +157,7 @@ class BlogPostSerializer(serializers.ModelSerializer):
         model = BlogPost
         fields = [
             "id", "title", "slug", "content_markdown", "featured_image",
+            "cover_image_url", "cover_url", "gallery",
             "author_username", "author_avatar_url", "published", "published_at",
             "tags", "created_at", "read_time_minutes", "views_count",
             "likes_count", "comments_count"
@@ -106,6 +171,13 @@ class BlogPostSerializer(serializers.ModelSerializer):
         if not name:
             name = obj.author.username if obj.author else "Dr Python"
         return f"https://ui-avatars.com/api/?name={name}&background=0d9488&color=fff&bold=true"
+
+    def get_cover_url(self, obj):
+        """Uploaded featured_image first, then the URL set in the editor."""
+        request = self.context.get("request")
+        if obj.featured_image:
+            return _abs_url(obj.featured_image.url, request)
+        return _abs_url(obj.cover_image_url, request)
 
     def get_read_time_minutes(self, obj):
         text = obj.content_markdown or ""
@@ -121,10 +193,37 @@ class BlogPostWriteSerializer(serializers.ModelSerializer):
         many=True, slug_field="name",
         queryset=TechTag.objects.all(), required=False,
     )
+    gallery = gallery_write_field()
 
     class Meta:
         model = BlogPost
         fields = [
             "title", "slug", "content_markdown", "featured_image",
+            "cover_image_url", "gallery",
             "published", "published_at", "tags",
         ]
+
+class AdminBlogPostSerializer(BlogPostSerializer):
+    """Admin list/detail: adds moderation counts (annotated on the admin queryset when listing)."""
+    comments_total = serializers.SerializerMethodField()
+    comments_hidden = serializers.SerializerMethodField()
+
+    class Meta(BlogPostSerializer.Meta):
+        fields = BlogPostSerializer.Meta.fields + ["comments_total", "comments_hidden"]
+
+    def get_comments_total(self, obj):
+        value = getattr(obj, "comments_total", None)
+        return value if value is not None else obj.comments.count()
+
+    def get_comments_hidden(self, obj):
+        value = getattr(obj, "comments_hidden", None)
+        return value if value is not None else obj.comments.filter(is_approved=False).count()
+
+
+class AdminBlogCommentSerializer(serializers.ModelSerializer):
+    """Flat comment for moderation. Only `is_approved` can be changed."""
+
+    class Meta:
+        model = BlogComment
+        fields = ["id", "post", "parent", "author_name", "author_email", "content", "is_approved", "created_at"]
+        read_only_fields = ["id", "post", "parent", "author_name", "author_email", "content", "created_at"]

@@ -1,0 +1,262 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query-keys';
+import { toList } from '@/lib/to-list';
+
+/**
+ * Admin CMS: portfolio case studies and journal (blog) posts.
+ * `kind` is 'portfolio' or 'blog'. The two differ in endpoint and in the name of the
+ * published flag (`is_published` vs `published`).
+ */
+export const CMS = {
+    portfolio: {
+        key: queryKeys.admin.cms.portfolio,
+        list: () => api.getAdminPortfolioItems(),
+        get: (id) => api.getAdminPortfolioItem(id),
+        create: (data) => api.createAdminPortfolioItem(data),
+        update: (id, data) => api.updateAdminPortfolioItem(id, data),
+        remove: (id) => api.deleteAdminPortfolioItem(id),
+        publishedField: 'is_published',
+        noun: 'Case study',
+        tab: 'portfolio',
+        publicPath: (item) => `/portfolio/${item.slug || item.id}`,
+    },
+    blog: {
+        key: queryKeys.admin.cms.blog,
+        list: () => api.getAdminBlogPosts(),
+        get: (id) => api.getAdminBlogPost(id),
+        create: (data) => api.createAdminBlogPost(data),
+        update: (id, data) => api.updateAdminBlogPost(id, data),
+        remove: (id) => api.deleteAdminBlogPost(id),
+        publishedField: 'published',
+        noun: 'Post',
+        tab: 'journal',
+        publicPath: (item) => `/blog/${item.slug || item.id}`,
+    },
+};
+
+export function useAdminCmsList(kind) {
+    const cfg = CMS[kind];
+    return useQuery({ queryKey: cfg.key, queryFn: cfg.list, select: toList });
+}
+
+/** The list page URL that shows this kind's tab. */
+export const cmsListHref = (kind) => (kind === 'blog' ? '/admin/cms?tab=journal' : '/admin/cms');
+export const cmsNewHref = (kind) => `/admin/cms/${kind}/new`;
+export const cmsEditHref = (kind, id) => `/admin/cms/${kind}/${encodeURIComponent(id)}/edit`;
+
+/** One entry for the edit page. Keyed under the list key, so list invalidations refresh it too. */
+export function useAdminCmsEntry(kind, id) {
+    const cfg = CMS[kind];
+    return useQuery({
+        queryKey: [...(cfg?.key ?? ['admin', 'cms', 'unknown']), String(id)],
+        queryFn: () => cfg.get(id),
+        enabled: Boolean(cfg && id),
+    });
+}
+
+export function useAdminTags() {
+    return useQuery({ queryKey: queryKeys.admin.cms.tags, queryFn: () => api.getAdminTags(), select: toList });
+}
+
+/**
+ * Tags are sent by name and must already exist (SlugRelatedField). Create the missing ones
+ * first, matching existing names case-insensitively so "django" reuses "Django".
+ */
+async function resolveTags(names, existing) {
+    const byLower = new Map(existing.map((t) => [t.name.toLowerCase(), t.name]));
+    const out = [];
+    for (const raw of names) {
+        const name = raw.trim();
+        if (!name) continue;
+        const found = byLower.get(name.toLowerCase());
+        if (found) {
+            if (!out.includes(found)) out.push(found);
+            continue;
+        }
+        const created = await api.createAdminTag(name);
+        byLower.set(created.name.toLowerCase(), created.name);
+        out.push(created.name);
+    }
+    return out;
+}
+
+/** Create (`id` empty) or update an entry. `payload.tags` holds tag names, new ones included. */
+export function useSaveCmsEntry(kind) {
+    const qc = useQueryClient();
+    const cfg = CMS[kind];
+    return useMutation({
+        mutationFn: async ({ id, payload }) => {
+            const existing = toList(await qc.ensureQueryData({ queryKey: queryKeys.admin.cms.tags, queryFn: () => api.getAdminTags() }));
+            const tags = await resolveTags(payload.tags ?? [], existing);
+            const body = { ...payload, tags };
+            return id ? cfg.update(id, body) : cfg.create(body);
+        },
+        onSuccess: (_data, { id }) => {
+            toast.success(id ? `${cfg.noun} saved` : `${cfg.noun} created`);
+        },
+        onSettled: () => {
+            // Tags may have been created even when the entry failed to save.
+            qc.invalidateQueries({ queryKey: cfg.key });
+            qc.invalidateQueries({ queryKey: queryKeys.admin.cms.tags });
+        },
+    });
+}
+
+/** Publish / unpublish from the table, updated optimistically and rolled back on error. */
+export function useToggleCmsPublished(kind) {
+    const qc = useQueryClient();
+    const cfg = CMS[kind];
+    const field = cfg.publishedField;
+    return useMutation({
+        mutationFn: ({ id, value }) => cfg.update(id, { [field]: value }),
+        onMutate: async ({ id, value }) => {
+            await qc.cancelQueries({ queryKey: cfg.key });
+            const previous = qc.getQueryData(cfg.key);
+            qc.setQueryData(cfg.key, (old) => {
+                if (!old) return old;
+                const patch = (list) => list.map((e) => (e.id === id ? { ...e, [field]: value } : e));
+                return Array.isArray(old) ? patch(old) : { ...old, results: patch(old.results ?? []) };
+            });
+            return { previous };
+        },
+        onError: (err, _vars, ctx) => {
+            qc.setQueryData(cfg.key, ctx?.previous);
+            toast.error(err?.message || 'Could not change the status');
+        },
+        onSuccess: (_d, { value }) => toast.success(value ? `${cfg.noun} published` : `${cfg.noun} moved to draft`),
+        onSettled: () => qc.invalidateQueries({ queryKey: cfg.key }),
+    });
+}
+
+export function useDeleteCmsEntry(kind) {
+    const qc = useQueryClient();
+    const cfg = CMS[kind];
+    return useMutation({
+        mutationFn: (id) => cfg.remove(id),
+        onSuccess: () => {
+            toast.success(`${cfg.noun} deleted`);
+            qc.invalidateQueries({ queryKey: cfg.key });
+        },
+        onError: (err) => toast.error(err?.message || `Could not delete the ${cfg.noun.toLowerCase()}`),
+    });
+}
+
+/**
+ * Upload an image and resolve to its absolute URL. `cover_image_url` is a URLField, so the
+ * relative `/media/...` path the endpoint also returns would be rejected on save.
+ */
+export function useUploadCmsImage() {
+    return useMutation({
+        mutationFn: async (file) => {
+            const res = await api.uploadCMSImage(file);
+            const url = res?.image_url || res?.abs_url || res?.url || res?.file_url;
+            if (!url) throw new Error('The server did not return an image URL.');
+            return url;
+        },
+        onError: (err) => toast.error(err?.message || 'Upload failed'),
+    });
+}
+
+// ─── Comment moderation ─────────────────────────────────────────────────────────
+
+/** Every comment on a blog post (hidden ones included). Pass null to skip. */
+export function useAdminComments(postId) {
+    return useQuery({
+        queryKey: queryKeys.admin.cms.comments(postId),
+        queryFn: () => api.getAdminBlogComments(postId),
+        select: toList,
+        enabled: Boolean(postId),
+    });
+}
+
+/** Hide / show a comment, updated optimistically. Refreshes the Journal counts afterwards. */
+export function useSetCommentApproved(postId) {
+    const qc = useQueryClient();
+    const key = queryKeys.admin.cms.comments(postId);
+    return useMutation({
+        mutationFn: ({ id, is_approved }) => api.updateAdminComment(id, { is_approved }),
+        onMutate: async ({ id, is_approved }) => {
+            await qc.cancelQueries({ queryKey: key });
+            const previous = qc.getQueryData(key);
+            qc.setQueryData(key, (old) => {
+                const list = toList(old);
+                return list.map((c) => (c.id === id ? { ...c, is_approved } : c));
+            });
+            return { previous };
+        },
+        onError: (err, _vars, ctx) => {
+            qc.setQueryData(key, ctx?.previous);
+            toast.error(err?.message || 'Could not update the comment');
+        },
+        onSuccess: (_d, { is_approved }) => toast.success(is_approved ? 'Comment shown' : 'Comment hidden'),
+        onSettled: () => {
+            qc.invalidateQueries({ queryKey: key });
+            qc.invalidateQueries({ queryKey: queryKeys.admin.cms.blog, exact: true });
+        },
+    });
+}
+
+export function useDeleteComment(postId) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id) => api.deleteAdminComment(id),
+        onSuccess: () => {
+            toast.success('Comment deleted');
+            qc.invalidateQueries({ queryKey: queryKeys.admin.cms.comments(postId) });
+            qc.invalidateQueries({ queryKey: queryKeys.admin.cms.blog, exact: true });
+        },
+        onError: (err) => toast.error(err?.message || 'Could not delete the comment'),
+    });
+}
+
+// ─── Tag management ─────────────────────────────────────────────────────────────
+
+/** Tags change what both lists show, so refresh tags and both lists. */
+function invalidateTagged(qc) {
+    qc.invalidateQueries({ queryKey: queryKeys.admin.cms.tags });
+    qc.invalidateQueries({ queryKey: queryKeys.admin.cms.portfolio });
+    qc.invalidateQueries({ queryKey: queryKeys.admin.cms.blog });
+}
+
+export function useRenameTag() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, name }) => api.updateAdminTag(id, { name }),
+        onSuccess: (tag) => {
+            toast.success(`Renamed to "${tag?.name}"`);
+            invalidateTagged(qc);
+        },
+        // Field errors (duplicate name) are shown in the form; only toast other failures.
+        onError: (err) => {
+            if (!err?.data?.name) toast.error(err?.message || 'Could not rename the tag');
+        },
+    });
+}
+
+export function useMergeTag() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, into }) => api.mergeAdminTag(id, into),
+        onSuccess: (tag) => {
+            toast.success(`Merged into "${tag?.name}"`);
+            invalidateTagged(qc);
+        },
+        onError: (err) => toast.error(err?.message || 'Could not merge the tags'),
+    });
+}
+
+export function useDeleteTag() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id) => api.deleteAdminTag(id),
+        onSuccess: () => {
+            toast.success('Tag deleted');
+            invalidateTagged(qc);
+        },
+        onError: (err) => toast.error(err?.message || 'Could not delete the tag'),
+    });
+}

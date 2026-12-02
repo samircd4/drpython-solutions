@@ -17,7 +17,7 @@ router.register(r'admin/services', AdminServiceViewSet, basename='admin-services
 
 urlpatterns = [
     path('admin/services/upload-image/', AdminServiceUploadImageView.as_view(), name='admin-services-upload-image'),
-    path('admin/cms/upload-image/', AdminServiceUploadImageView.as_view(), name='admin-cms-upload-image'),
+    # /admin/cms/upload-image/ lives in apps/cms (validated, CMS-only storage path).
     path('public/categories/', PublicCategoryListView.as_view(), name='public-categories'),
     path('public/services/categories/', PublicCategoryListView.as_view(), name='public-services-categories'),
     path('public/services/', PublicServiceListView.as_view(), name='public-services-list'),
