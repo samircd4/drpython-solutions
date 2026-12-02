@@ -18,13 +18,13 @@ export default function CollapsibleCard({ title, action, className, children }) 
                     <CollapsibleTrigger asChild>
                         <button
                             type="button"
-                            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-6 py-5 text-left outline-none transition-colors duration-150 hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none"
+                            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-6 py-5 text-left outline-none transition-colors duration-150 hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
                             aria-label={`${open ? 'Collapse' : 'Expand'} ${title}`}
                         >
                             <CardTitle className="text-sm">{title}</CardTitle>
                             <ChevronDown
                                 className={cn(
-                                    'ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+                                    'ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
                                     !open && '-rotate-90',
                                 )}
                                 aria-hidden

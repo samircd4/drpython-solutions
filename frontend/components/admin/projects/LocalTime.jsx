@@ -55,9 +55,12 @@ export default function LocalTime({ timeZone, className }) {
 
     if (!timeZone || !isValidZone(timeZone)) {
         return (
-            <p className={cn('flex items-center gap-2 text-sm text-muted-foreground', className)}>
+            <p
+                className={cn('flex items-center gap-2 text-sm text-muted-foreground', className)}
+                title="Shown after they next open their dashboard"
+            >
                 <Clock className="size-4 shrink-0" aria-hidden />
-                Local time unknown until they next sign in
+                Local time not known yet
             </p>
         );
     }

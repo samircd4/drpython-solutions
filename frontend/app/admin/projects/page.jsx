@@ -84,7 +84,7 @@ function SummaryCards({ projects, isPending }) {
 function FilterSelect({ label, value, onChange, options }) {
     return (
         <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? '' : v)}>
-            <SelectTrigger className="h-9 w-full sm:w-40" aria-label={label}>
+            <SelectTrigger className="h-9 w-full sm:w-36" aria-label={label}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -253,8 +253,9 @@ function ProjectsView() {
                 <>
                     <SummaryCards projects={all} isPending={isPending} />
 
-                    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-                        <div className="relative w-full lg:max-w-xs">
+                    {/* Five filters plus search don't fit one row at laptop widths: let the row wrap. */}
+                    <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+                        <div className="relative w-full lg:w-72 lg:shrink-0">
                             <Search
                                 className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
                                 aria-hidden
@@ -268,7 +269,7 @@ function ProjectsView() {
                                 className="h-9 pl-8"
                             />
                         </div>
-                        <div className="grid grid-cols-2 gap-2 sm:flex">
+                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                             <FilterSelect
                                 label="Stages"
                                 value={stage}
@@ -320,7 +321,7 @@ function ProjectsView() {
                                     checked={showClosed}
                                     onCheckedChange={(on) => setClosed(on ? '1' : '')}
                                 />
-                                <Label htmlFor="show-closed" className="cursor-pointer text-sm font-normal text-muted-foreground">
+                                <Label htmlFor="show-closed" className="cursor-pointer whitespace-nowrap text-sm font-normal text-muted-foreground">
                                     Show closed{closedCount > 0 && <span className="tabular-nums"> ({closedCount})</span>}
                                 </Label>
                             </div>
