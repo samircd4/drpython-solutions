@@ -75,7 +75,9 @@ Users with `user_role` of `seller` or `both` switch with `POST /auth/switch-role
 | `/admin/cms` | Portfolio items, blog posts, tech tags, image upload | `/admin/cms/portfolio/…`, `/admin/cms/blog/…`, `/admin/cms/tags/…`, `/admin/cms/upload-image/` |
 | `/admin/settings` | The admin's own profile, password and 2FA | `/auth/me/`, `/auth/otp/*` |
 
-Unread counters in the admin sidebar come from `hooks/useAdminCommsUnread.js`, `useAdminLeadsUnread.js` and `useAdminReviewsUnread.js`.
+**Admin shell** (`app/admin/layout.jsx`, redesign phase 2): a collapsible shadcn `Sidebar` (icon rail on desktop, a `Sheet` below `lg`) and a top bar with a sidebar toggle, a **Ctrl/⌘ K command palette** that jumps to any admin page, a **notifications menu** and an account menu (settings, marketplace, log out). Toasts use Sonner.
+
+Unread counts come from `hooks/useAdminUnread.js` (TanStack Query). New leads and reviews are counted against a per-browser "seen" number in `localStorage` (`admin_seen_lead_count`, `admin_seen_review_count`), which is updated when you open that page; leads and reviews are re-checked every 30 s. Unread messages are the sum of `unread_count` over clients and guest sessions, refreshed when the `ws/guest-watch/` socket reports a new message. The sidebar shows the counts as badges and the notifications menu links to each page.
 
 ---
 
@@ -84,7 +86,7 @@ Unread counters in the admin sidebar come from `hooks/useAdminCommsUnread.js`, `
 | Feature | Notes |
 |---|---|
 | Live chat widget | `components/Chatbot.jsx` + `components/chat/` (public design system v1: paper window, teal header). Anonymous guests use `ws/guest/`, logged-in clients use their thread. Shows the visitor's local date and time in the header, a day separator (Today / Yesterday / `Mon 30 Nov 2026`) and a time on every message (full date and time on hover). Signed-in clients can attach one file per message (images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB; images preview inline); guests get a "Sign in to send files" link. Enter sends, Shift+Enter adds a line, Esc closes |
-| Notifications dropdown | `components/NotificationDropdown.jsx` |
+| Notifications dropdown | Client and seller dashboards: `components/NotificationDropdown.jsx` (placeholder items until phase 3). Admin: real unread counts in `components/admin/AdminTopbar.jsx` |
 | Share modal | `components/ShareModal.jsx` (shadcn `Dialog`, light palette) for services, posts and portfolio: X, LinkedIn, Facebook, WhatsApp, native share, copy link |
 | SEO | `components/JsonLd.jsx` structured data, slugs, server-rendered public pages |
 | Scroll reveal | `components/ScrollReveal.jsx` (legacy pages), `components/site/Reveal.jsx` (home; instant under reduced motion). The custom cursor was removed: no mouse-following effects on the public site |

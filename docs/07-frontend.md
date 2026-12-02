@@ -93,8 +93,10 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAuthAndUser` | Current user, role, redirects |
 | `useDashboard`, `useDashboardNavigation` | Tab state and URL sync for `/dashboard/[tab]` |
 | `useProjectsData`, `useBillingData`, `useSettings` | Client data loading and mutations |
-| `useAdminDashboard` | Admin stats and activity |
-| `useAdminCommsUnread`, `useAdminLeadsUnread`, `useAdminReviewsUnread`, `useBuyerCommsUnread` | Unread badge counters |
+| `useAdminSession` | Admin shell: signed-in staff user (`queryKeys.me`), redirects to `/admin/login` when the session is gone or not staff, `logout()` clears the query cache |
+| `useAdminUnread` | Admin unread counts (new leads, new reviews, unread messages) for the sidebar badges and notifications menu |
+| `useAdminSettings` | `/admin/settings` personal-info form: debounced username check, `PATCH /auth/me/`, writes the result to `queryKeys.me` |
+| `useBuyerCommsUnread` | Client unread badge counter |
 | `useMe` | Current user via TanStack Query (`queryKeys.me`). Only fetches when an access token is stored. Used by the navbar |
 | `usePublicPortfolio`, `usePublicPortfolioItem`, `usePublicReviews` | TanStack Query hooks for the public pages (`GET /public/portfolio/`, `GET /public/portfolio/{id-or-slug}/`, `GET /public/reviews/`) |
 | `usePublicBlogPosts`, `usePublicBlogPost`, `useBlogComments`, `useCreateBlogComment`, `usePostReactions` | Journal list, post (accepts server `initialData`), comments and likes/bookmarks |
@@ -114,7 +116,8 @@ shadcn/ui is the standard for UI primitives in **all four areas**: the public si
 **Folders**
 - `components/ui/` holds **only** shadcn-generated primitives (`button.jsx`, `dialog.jsx`, …), in lowercase kebab-case as the CLI writes them.
 - Feature components (`components/admin`, `components/dashboard`, …) **compose** primitives and never re-implement them.
-- Installed primitives: `accordion`, `alert`, `avatar`, `badge`, `button`, `calendar`, `card`, `carousel`, `dialog`, `form`, `input`, `label`, `popover`, `radio-group`, `select`, `separator`, `sheet`, `skeleton`, `tabs`, `textarea`. Local edits: `carousel` (lint suppression), `sheet` and `dialog` (z-[200] so they sit above the fixed header, 44px close button), `select` and `popover` content (z-[210] so they open inside a dialog or sheet).
+- Installed primitives: `accordion`, `alert`, `alert-dialog`, `avatar`, `badge`, `button`, `calendar`, `card`, `carousel`, `chart`, `checkbox`, `command`, `dialog`, `dropdown-menu`, `form`, `input`, `label`, `popover`, `radio-group`, `scroll-area`, `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `tooltip`. Local edits: `carousel` (lint suppression), `sheet`, `dialog` and `alert-dialog` (z-[200] so they sit above the fixed header, 44px close button on sheet and dialog), `select`, `popover`, `dropdown-menu` and `tooltip` content (z-[210] so they open inside a dialog or sheet), `sidebar` + `hooks/use-mobile.js` (desktop layout from `lg`, not `md`; `useSyncExternalStore`; no `Math.random()` in the menu skeleton), `sonner` (always `theme="dark"`, no `next-themes`).
+- **Adding primitives:** `components.json` points `utils` at `@/lib/utils`, which is a folder. The shadcn CLI has resolved that to an npm package called `cn` (and installed it); check new files import `cn` from `@/lib/utils`, and answer **no** when it asks to overwrite existing primitives (they carry the local edits above).
 - **Portaled content on public pages:** dialogs, sheets, select and popover content render under `<body>`, outside `<PublicPage>`, so give the content `className="theme-light"`. `<html>` always has `.dark`; the `dark:` variant skips `.theme-light` subtrees (see `app/globals.css`).
 - **Controlled dialogs** (opened from a plain button, not `DialogTrigger`) don't return focus on close. Spread `useReturnFocus()` (`hooks/useReturnFocus.js`) on `DialogContent`.
 - **Detail endpoints that count views** (`/public/services/{id}/`, `/public/blog/{id}/`): fetch once in the server page with React `cache()` (shared by `generateMetadata` and the page) and pass it to the client hook as `initialData`, so a visit counts once.

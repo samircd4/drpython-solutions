@@ -5,6 +5,24 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Admin redesign, phase 2 slice 1: the shell.** `app/admin/layout.jsx` now uses a shadcn `Sidebar` (`components/admin/AppSidebar.jsx`: collapsible to icons, a `Sheet` below `lg`) and `components/admin/AdminTopbar.jsx`, a sticky top bar with these parts:
+  - a Ctrl/⌘ K command palette that jumps to any admin page (it replaces the search box, which filtered nothing);
+  - a notifications menu built from the real unread counts (no more placeholder items);
+  - a `DropdownMenu` account menu, whose Settings item now opens `/admin/settings`.
+
+  Other changes:
+  - **Removed:** the fake "System: Uptime 99.9% / Ping 14 ms" card and the message button, which did nothing.
+  - **Toasts:** Sonner is mounted in the admin layout.
+  - **Settings:** `/admin/settings` uses shadcn `Tabs`.
+  - **Page fixes:** pages render inside the new content area. Communications no longer positions itself absolutely, and the service new/edit pages dropped their extra top padding.
+- **Admin data moved to TanStack Query:**
+  - `useAdminSession` handles the staff user and logout. Logout now also clears the query cache.
+  - `useAdminUnread` replaces `useAdminCommsUnread`, `useAdminLeadsUnread` and `useAdminReviewsUnread`. It opens one guest-watch socket instead of one per hook instance.
+  - `useAdminSettings` holds the settings form state.
+
+  `useAdminDashboard` is gone. Settings used to call it a second time, which repeated `getMe`, the 30 s polling and the WebSocket. Failed saves now show a toast instead of `alert()`. Admin query keys live under `queryKeys.admin.*`.
+- **New shadcn primitives:** `sidebar`, `alert-dialog`, `dropdown-menu`, `table`, `sonner`, `chart`, `tooltip`, `command`, `switch`, `checkbox` and `scroll-area`, with the local edits listed in [07-frontend §6](07-frontend.md#6-shadcnui-conventions).
+- **New dependencies:** `sonner`, `cmdk`, and `@tanstack/react-table` (headless; used for the admin data tables in the next slices).
 - **PostgreSQL 16 is the database** ([ADR-0009](adr/0009-postgresql.md)). New `db` service in `docker-compose.yml` (`postgres:16-alpine`, named volume `pgdata`, no published port, `pg_isready` healthcheck; the API waits for it). `DATABASES` uses PostgreSQL when `POSTGRES_HOST` is set (Compose sets `db`; `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` come from `.env`), or `DATABASE_URL` via `dj-database-url` when set. Host runs with neither still fall back to `backend/db.sqlite3`. `DB_CONN_MAX_AGE` defaults to 0 (ASGI). Dependencies: `psycopg[binary]` 3, `dj-database-url`.
 - Local data moved with `dumpdata` / `loaddata` (212 objects, counts match for every model). Production needs the one-time cutover in [15-deployment.md §7](15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql).
 - Backups and restore now use `pg_dump` / `psql` ([17-operations.md](17-operations.md#4-backups--restore)). Releases use `docker compose up -d --build -V` so new Python packages replace the old `/app/.venv` volume.
