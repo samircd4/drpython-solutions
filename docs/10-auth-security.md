@@ -69,7 +69,9 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 
 | Setting | Production value |
 |---|---|
-| HTTPS | Terminated at the reverse proxy. Set `SECURE_SSL_REDIRECT=True` if Django sees HTTPS |
+| HTTPS | Terminated at Nginx, which also redirects HTTP to HTTPS. Keep `SECURE_SSL_REDIRECT=False`: the Next.js server calls the API over plain HTTP inside Docker (`API_INTERNAL_URL`), and a redirect there breaks the `/admin` guard |
+| Published ports | `docker-compose.yml` binds Redis, the API and the frontend to `127.0.0.1` only (Docker's port rules bypass `ufw`). The database publishes no port |
+| Demo data | `manage.py seed` creates accounts with known passwords and refuses to run when `DEBUG=False` |
 | HSTS | `SECURE_HSTS_SECONDS=31536000` once HTTPS is stable |
 | Cookies | `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True` |
 | CORS | `CORS_ALLOWED_ORIGINS=[FRONTEND_BASE_URL, …]`, credentials allowed. DEBUG allows all origins, so **never run production with DEBUG on** |
@@ -102,6 +104,7 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 | R7 | Medium | Blog comments are auto-approved (`is_approved=True`) | `cms.BlogComment` | Moderation queue or spam filter |
 | R8 | Low | Refresh tokens aren't rotated | `SIMPLE_JWT` | `ROTATE_REFRESH_TOKENS=True` + blacklist |
 | R9 | Low | Media is served by Django without access control. Project files are reachable by anyone with the URL | `config/urls.py` | Serve private files through an authenticated view or signed URLs |
+| R11 | ✅ Fixed (2026-12-02) | Redis (no password), uvicorn and Next.js were published on all interfaces. Docker bypasses `ufw`, so they were reachable from the internet; and `seed` could create `admin`/known-password accounts on a production database | `docker-compose.yml`, `cms/management/commands/seed.py` | Ports bound to `127.0.0.1`; `seed` raises `CommandError` unless `DEBUG=True` |
 | R10 | ✅ Fixed (2026-12-02) | `/auth/register/` didn't run `AUTH_PASSWORD_VALIDATORS`, so any password (even 1 character) was accepted | `UserRegisterSerializer`, `PasswordChangeSerializer` | Both serializers call `validate_password` (with the user, for the similarity check) and return its messages as field errors. A `PasswordCompositionValidator` mirrors the sign-up checklist on the server |
 
 ## 11. Security checklist for PRs

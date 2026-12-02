@@ -6,7 +6,10 @@ services:
     image: redis:7-alpine
     container_name: agency_redis
     ports:
-      - "6379:6379"
+      # 127.0.0.1 only: Docker skips the host firewall (ufw) for published ports, so a
+      # bare "6379:6379" would expose Redis (no password) to the internet. The API
+      # reaches it over the Compose network; this mapping is only for local tools.
+      - "127.0.0.1:6379:6379"
     restart: always
 
   # ============================================================================
@@ -38,7 +41,8 @@ services:
     build: ./backend       
     container_name: agency_api
     ports:
-      - "8000:8000"
+      # 127.0.0.1 only: Nginx on the host proxies to it; never expose uvicorn directly.
+      - "127.0.0.1:8000:8000"
     volumes:
       # Mount your local backend folder into /app for instant code reloads
       - ./backend:/app
@@ -75,7 +79,8 @@ services:
         - NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
     container_name: agency_frontend
     ports:
-      - "3000:3000"
+      # 127.0.0.1 only: Nginx on the host proxies to it.
+      - "127.0.0.1:3000:3000"
     env_file:
       - .env
     environment:

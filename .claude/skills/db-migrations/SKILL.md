@@ -28,7 +28,7 @@ docker compose exec drpython_backend uv run manage.py makemigrations --check --d
 - Docker runs PostgreSQL 16 (`db` service, volume `pgdata`). Compose sets `POSTGRES_HOST=db`; `.env` must set `POSTGRES_PASSWORD`. Never write a password value, a fallback message inside the password variable, or a connection URL containing a password into tracked files (tests included): GitGuardian flags them.
 - Tests run on Postgres too (Django creates `test_drpython`). Always run migrations and tests in the container, not on the host: host `uv run manage.py …` without `DATABASE_URL` falls back to SQLite and hides Postgres errors.
 - Gotchas met during the move: SQLite ignores `max_length` (Postgres doesn't; `otp_secret` had to be widened); `dumpdata` on Windows needs `PYTHONUTF8=1`; Git Bash needs `MSYS_NO_PATHCONV=1` for `/app/...` paths; after `uv add`, rebuild with `docker compose up -d --build -V drpython_backend`.
-- **Production cutover** (still to run on the VPS): [docs/15 §7](../../../docs/15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql). Before `loaddata`, scan the dump for values longer than their column (see the history of that section).
+- **Production cutover** (not planned: production is being rebuilt as a fresh install, docs/15 §10; keep this only for moving an old SQLite server): [docs/15 §7](../../../docs/15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql). Before `loaddata`, scan the dump for values longer than their column (see the history of that section).
 
 ## SQLite → PostgreSQL (one-time; done locally 2026-12-02, reference for production)
 1. `uv add "psycopg[binary]" dj-database-url`.
