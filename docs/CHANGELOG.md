@@ -19,6 +19,8 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ### Added
 - `.env` needs `POSTGRES_PASSWORD` (without it the `db` container can't initialise). Optional `POSTGRES_USER`, `POSTGRES_DB` (default `drpython`) and `DB_CONN_MAX_AGE`.
+- [13-setup.md](13-setup.md#connect-a-database-client-pgadmin-4-psql-dbeaver): how to connect pgAdmin 4, psql or DBeaver to the local database through a git-ignored `docker-compose.override.yml` that publishes the port on `127.0.0.1` only. `.gitignore` now also ignores `docker-compose.override.yml` and `.playwright-mcp/`.
+- The SQLite-to-PostgreSQL cutover in [15-deployment.md §7](15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql) is safer: it saves the row counts before pulling and checks them with `diff` afterwards, waits for the API's startup `migrate` before `loaddata` (before, the two could overlap), and adds `POSTGRES_PASSWORD` to `.env` only when it's missing, on its own line.
 
 ### Security
 - **R3 fixed:** the `/admin/*` guard in `proxy.js` no longer trusts any `admin_session` cookie. It sends the token to `GET /auth/me/` (`lib/admin-guard.js`) and lets only staff through. Signed-in non-staff go to `/dashboard`; no token, a bad or expired token, or an unreachable API go to `/admin/login?from=…` (fails closed). A forged token claiming `is_staff` is rejected.
