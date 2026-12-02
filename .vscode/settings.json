@@ -1,4 +1,4 @@
 {
-    "python.languageServer": "None",
-    "search.useGlobalIgnoreFiles": true
+  "python.languageServer": "Default",
+  "search.useGlobalIgnoreFiles": true
 }
