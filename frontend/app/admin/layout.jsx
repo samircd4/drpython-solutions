@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -38,6 +39,12 @@ function ShellSkeleton() {
 function AdminShell({ children }) {
     const { user, isLoading, logout } = useAdminSession();
     const unread = useAdminUnread({ enabled: Boolean(user) });
+
+    // Dialogs, sheets, menus and toasts portal into <body>, outside this tree: give them the admin theme.
+    useEffect(() => {
+        document.body.classList.add('theme-admin');
+        return () => document.body.classList.remove('theme-admin');
+    }, []);
 
     if (isLoading) return <ShellSkeleton />;
 

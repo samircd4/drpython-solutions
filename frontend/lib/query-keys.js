@@ -29,6 +29,7 @@ export const queryKeys = {
         services: ['admin', 'services'],
         service: (id) => ['admin', 'services', String(id)],
         projects: (filters = {}) => ['admin', 'projects', filters],
+        project: (id) => ['admin', 'project', String(id)],
         usernameCheck: (username) => ['admin', 'username-check', username],
     },
 };

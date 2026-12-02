@@ -8,10 +8,11 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Sum, Q, Count
 
 from apps.projects.models import Project, Milestone, ProjectFile, ActivityLog
+from apps.projects import services as project_services
 from apps.projects.serializers import (
     ProjectListSerializer,
     ProjectDetailSerializer,
-    ProjectAdminWriteSerializer,
+    SellerProjectWriteSerializer,
     MilestoneSerializer,
     ProjectFileSerializer,
 )
@@ -108,15 +109,12 @@ class SellerProjectDetailView(generics.RetrieveUpdateAPIView):
 
     def get_serializer_class(self):
         if self.request.method in ("PATCH", "PUT"):
-            return ProjectAdminWriteSerializer
+            return SellerProjectWriteSerializer
         return ProjectDetailSerializer
 
     def perform_update(self, serializer):
-        project = serializer.save()
-        ActivityLog.objects.create(
-            project=project,
-            action_text=f"Seller updated project '{project.title}' ({project.stage})."
-        )
+        # Same lifecycle rules as the admin board; for sellers a closed project keeps its stage.
+        project_services.save_project_update(serializer, staff=self.request.user.is_staff)
 
 
 # ─── Seller Milestones ───────────────────────────────────────────────────────

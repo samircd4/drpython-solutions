@@ -15,13 +15,16 @@ from apps.users.models import ClientProfile
 from .models import Project, Milestone, ProjectFile, ActivityLog, ProjectReview
 from .serializers import (
     ProjectListSerializer,
+    AdminProjectListSerializer,
     ProjectDetailSerializer,
     ProjectAdminWriteSerializer,
     MilestoneSerializer,
     ProjectFileSerializer,
     ActivityLogSerializer,
     ProjectReviewSerializer,
+    ClientProjectUpdateSerializer,
 )
+from . import services
 
 
 # ─── Admin Stats ─────────────────────────────────────────────────────────────
@@ -37,7 +40,8 @@ class AdminStatsView(APIView):
         from apps.leads.models import Lead
         from apps.billing.models import Invoice
 
-        active_projects = Project.objects.exclude(stage="Complete").count()
+        # Same definition as the projects page summary: open = active or on hold.
+        active_projects = Project.objects.filter(status__in=services.OPEN_STATUSES).count()
         total_clients = ClientProfile.objects.count()
         total_leads = Lead.objects.count()
         new_leads = Lead.objects.filter(status="New").count()
@@ -172,14 +176,21 @@ class AdminProjectListCreateView(generics.ListCreateAPIView):
     """GET/POST /admin/projects/"""
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    queryset = Project.objects.select_related("client__user").all().order_by("-created_at")
+    queryset = (
+        Project.objects.select_related("client__user")
+        .annotate(
+            milestones_total=Count("milestones", distinct=True),
+            milestones_done=Count("milestones", filter=Q(milestones__done=True), distinct=True),
+        )
+        .order_by("-created_at")
+    )
     filterset_fields = ["stage", "priority", "client"]
     search_fields = ["title", "id", "client__company_name"]
 
     def get_serializer_class(self):
         if self.request.method == "POST":
             return ProjectAdminWriteSerializer
-        return ProjectListSerializer
+        return AdminProjectListSerializer
 
     def perform_create(self, serializer):
         project = serializer.save()
@@ -213,11 +224,8 @@ class AdminProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
         return ProjectDetailSerializer
 
     def perform_update(self, serializer):
-        project = serializer.save()
-        ActivityLog.objects.create(
-            project=project,
-            action_text=f"Project '{project.title}' details updated.",
-        )
+        # Staff can move any project anywhere; Complete ↔ completed stay in step; changes are logged.
+        services.save_project_update(serializer, staff=True)
 
     def perform_destroy(self, instance):
         ActivityLog.objects.create(
@@ -357,15 +365,16 @@ class ClientProjectListView(generics.ListAPIView):
 
 
 class ClientProjectDetailView(generics.RetrieveUpdateAPIView):
-    """GET/PATCH /client/projects/<id>/"""
+    """GET/PATCH /client/projects/<id>/
+
+    PATCH accepts only {"status": "cancelled"}. Value, stage, progress and the rest are staff-only
+    (they used to go through the admin write serializer, so a client could reprice their own project).
+    """
     permission_classes = [IsOwnerOrStaff]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
     lookup_field = "id"
-
-    def get_serializer_class(self):
-        if self.request.method == "PATCH":
-            return ProjectAdminWriteSerializer
-        return ProjectDetailSerializer
+    http_method_names = ["get", "patch", "head", "options"]
+    serializer_class = ProjectDetailSerializer
 
     def get_queryset(self):
         user = self.request.user
@@ -380,12 +389,11 @@ class ClientProjectDetailView(generics.RetrieveUpdateAPIView):
                 queryset = Project.objects.none()
         return queryset
 
-    def perform_update(self, serializer):
-        project = serializer.save()
-        ActivityLog.objects.create(
-            project=project,
-            action_text=f"Project '{project.title}' details updated by client.",
-        )
+    def update(self, request, *args, **kwargs):
+        project = self.get_object()
+        ClientProjectUpdateSerializer(data=request.data).is_valid(raise_exception=True)
+        services.cancel_project_by_client(project)
+        return Response(ProjectDetailSerializer(project, context=self.get_serializer_context()).data)
 
 
 class ClientProjectFileDetailView(generics.RetrieveAPIView):
@@ -503,6 +511,7 @@ class AdminReviewListView(APIView):
 
             results.append({
                 "id": f"proj_{r.id}",
+                "project_id": r.project_id,
                 "client_name": c_name,
                 "name": c_name,
                 "avatar": c_avatar,

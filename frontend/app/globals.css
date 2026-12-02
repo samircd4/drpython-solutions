@@ -55,9 +55,12 @@
     --sidebar-primary: #2A9D8F;
 }
 
-/* Navy text on teal: #e2e8f0 on #2A9D8F is ~2.7:1 (fails AA); #020617 is ~6.5:1. */
-.theme-public {
+/* Navy text on teal: #e2e8f0 on #2A9D8F is ~2.7:1 (fails AA); #020617 is ~6.5:1.
+   The admin shell also puts .theme-admin on <body> so portaled dialogs, menus and toasts match. */
+.theme-public,
+.theme-admin {
     --primary-foreground: #020617;
+    --sidebar-primary-foreground: #020617;
 }
 
 /* Teal that is safe for text on the current surface (see --color-brand-ink). */

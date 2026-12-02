@@ -41,7 +41,7 @@ This document turns the [PRD](01-prd.md) into technical requirements. Requiremen
 | FR-5 | A user can hold buyer, seller or both roles and switch the active role | `/auth/switch-role/`, `/auth/become-seller/` |
 | FR-6 | Public service catalogue with categories, tiers, FAQs, roadmap, reviews, favorites | `apps/services` |
 | FR-7 | Ordering a service creates a client (or reuses one), a project, 4 default milestones, an invoice and a Stripe Checkout session. Orders of $100 or more charge a 50% deposit | `PublicPaymentSessionCreateView` |
-| FR-8 | Projects move through stages Analysis → Architecture → Dev → QA → Staging → Complete, with milestones, files, notes and an activity log | `apps/projects` |
+| FR-8 | Projects move through stages Analysis → Architecture → Dev → QA → Complete, with milestones, files, notes and an activity log | `apps/projects` |
 | FR-9 | Proposals (draft → sent → accepted or rejected) and invoices (draft → sent → paid or void) with line items, print view and Stripe checkout | `apps/billing` |
 | FR-10 | The Stripe webhook marks payments succeeded or failed and invoices paid. A signal recalculates `Project.paid_amount` and `ClientProfile.lifetime_value` | `StripeWebhookView`, `billing/signals.py` |
 | FR-11 | Real-time chat between client and admin, with presence, typing and read receipts. Anonymous guest chat with admin watch | `apps/chat` |

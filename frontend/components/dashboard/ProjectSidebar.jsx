@@ -3,6 +3,7 @@ import { Zap, Download, MessageSquare, DollarSign, Clock, Upload, Trash2, Plus, 
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { api } from "@/lib/api";
+import { deadlineMoment } from "@/lib/project-meta";
 
 // --- HELPERS ---
 function formatBytes(bytes) {
@@ -245,8 +246,9 @@ function GeneralDetailsCard({ project, clientInvoices = [], clientProposals = []
             setTimeLeft(null);
             return;
         }
-        const deadlineDate = new Date(project.deadline);
-        if (isNaN(deadlineDate.getTime())) {
+        // Same moment as the admin board (end of the deadline day, local time). new Date(date) was midnight UTC.
+        const deadlineDate = deadlineMoment(project.deadline);
+        if (!deadlineDate) {
             setTimeLeft(null);
             return;
         }

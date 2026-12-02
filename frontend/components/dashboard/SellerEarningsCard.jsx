@@ -69,7 +69,7 @@ export default function SellerEarningsCard() {
                     <div className="text-2xl font-black text-white mt-1">
                         {loading ? '...' : stats.active_projects_count}
                     </div>
-                    <div className="text-[9px] font-bold text-amber-400/80 mt-1">In progress / QA / Staging</div>
+                    <div className="text-[9px] font-bold text-amber-400/80 mt-1">In progress / QA</div>
                 </div>
                 <div className="p-3 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
                     <Briefcase size={20} />

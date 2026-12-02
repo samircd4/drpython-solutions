@@ -69,6 +69,19 @@ class ProjectListSerializer(serializers.ModelSerializer):
         return obj.client.company_name if obj.client else ""
 
 
+class AdminProjectListSerializer(ProjectListSerializer):
+    """Admin board/list rows: adds status and milestone counts.
+
+    The counts come from queryset annotations (see AdminProjectListCreateView),
+    so the whole list is one query instead of one detail request per project.
+    """
+    milestones_total = serializers.IntegerField(read_only=True, default=0)
+    milestones_done = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta(ProjectListSerializer.Meta):
+        fields = ProjectListSerializer.Meta.fields + ["status", "milestones_total", "milestones_done"]
+
+
 class ProjectDetailSerializer(serializers.ModelSerializer):
     """Full detail representation including milestones, files, activities."""
     milestones = MilestoneSerializer(many=True, read_only=True)
@@ -205,6 +218,8 @@ class ProjectAdminWriteSerializer(serializers.ModelSerializer):
             "deadline", "progress", "stage", "status", "priority", "tags",
             "portfolio_image", "completion_image_url",
         ]
+        # Milestones drive progress (Project.recalculate_progress); a typed value would be overwritten.
+        read_only_fields = ["progress"]
 
     def to_representation(self, instance):
         """Return portfolio_image as an absolute URL in the response."""
@@ -217,6 +232,27 @@ class ProjectAdminWriteSerializer(serializers.ModelSerializer):
             data["completion_image_url"] = data.get(
                 "completion_image_url") or url
         return data
+
+
+class SellerProjectWriteSerializer(ProjectAdminWriteSerializer):
+    """PATCH /seller/projects/<id>/ — the assigned seller moves stage/status and sets the deliverable image.
+
+    Value, client, title and the rest stay staff-only; unknown keys are ignored.
+    """
+
+    class Meta(ProjectAdminWriteSerializer.Meta):
+        fields = ["stage", "status", "portfolio_image", "completion_image_url"]
+
+
+class ClientProjectUpdateSerializer(serializers.Serializer):
+    """PATCH /client/projects/<id>/ — a client can only cancel. Every other field is staff-only."""
+    status = serializers.ChoiceField(choices=["cancelled"])
+
+    def validate(self, attrs):
+        extra = set(self.initial_data) - {"status"}
+        if extra:
+            raise serializers.ValidationError({f: ["Clients cannot change this field."] for f in sorted(extra)})
+        return attrs
 
 
 class ProjectReviewSerializer(serializers.ModelSerializer):

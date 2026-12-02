@@ -8,7 +8,6 @@ class Project(models.Model):
         ("Architecture", "Architecture"),
         ("Dev",          "Dev"),
         ("QA",           "QA"),
-        ("Staging",      "Staging"),
         ("Complete",     "Complete"),
     ]
 
