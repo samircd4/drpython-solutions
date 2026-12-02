@@ -59,12 +59,22 @@ docker compose down
 
 How it behaves:
 - `./backend` is mounted into the API container, so code edits reload uvicorn and `media/` holds your local files. The database is PostgreSQL in the `db` container (data in the `pgdata` volume; `docker compose down -v` deletes it).
-- `.env` needs `POSTGRES_PASSWORD` (any value locally); Without it the `db` container can't initialise and the API keeps restarting. Pick it before the first `docker compose up`: Postgres only reads it when it creates the volume.
+- `.env` needs `POSTGRES_PASSWORD` (any value locally). Without it the `db` container can't initialise and the API keeps restarting. Pick it before the first `docker compose up`: Postgres only reads it when it creates the volume.
 - After a dependency change (`uv add`), rebuild with `docker compose up -d --build -V drpython_backend`. `-V` replaces the anonymous `/app/.venv` volume, which otherwise keeps the old packages.
 - Git Bash on Windows rewrites `/app/...` paths in `docker compose exec` arguments. Prefix with `MSYS_NO_PATHCONV=1` (e.g. for `loaddata /app/data.json`).
 - The frontend container runs a **production build**. UI edits need a rebuild. For hot reload, run the frontend locally (Option B) or use `frontend/Dockerfile.dev`.
 - `backend/.dockerignore` and `frontend/.dockerignore` keep the host's `.venv` and `node_modules` out of the images. Windows-built modules break inside Linux containers.
 - The backend image uses `python:3.13-slim` with `UV_PYTHON_DOWNLOADS=never`, because `pyproject.toml` requires Python ≥ 3.13. With 3.12, uv downloads a newer Python and the `rpds-py` build fails.
+
+### Connect a database client (pgAdmin 4, psql, DBeaver)
+`docker-compose.yml` publishes no database port. Locally, create a git-ignored `docker-compose.override.yml` in the project root (Compose merges it automatically):
+```yaml
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"   # this computer only
+```
+Then `docker compose up -d db` and register a server in pgAdmin: **Host** `localhost`, **Port** `5432`, **Maintenance database** `drpython`, **Username** `drpython` (or your `POSTGRES_DB` / `POSTGRES_USER`), **Password** your `POSTGRES_PASSWORD`. App tables are in the `public` schema (`users_customuser`, `projects_project`, …). If port 5432 is taken by a Postgres installed on your PC, use `"127.0.0.1:5433:5432"` and port 5433. Never add the override on the server: in production, open a SQL shell with `docker compose exec db psql -U drpython drpython` instead.
 
 ## 4. Option B — run locally without Docker
 
