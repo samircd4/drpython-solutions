@@ -6,12 +6,12 @@ import { browserTimezone } from '@/hooks/useReportTimezone';
 describe('LocalTime', () => {
     it('says the time is unknown without a timezone', () => {
         render(<LocalTime timeZone="" />);
-        expect(screen.getByText('Local time unknown until they next sign in')).toBeInTheDocument();
+        expect(screen.getByText('Local time not known yet')).toBeInTheDocument();
     });
 
     it('ignores a timezone the browser cannot render', () => {
         render(<LocalTime timeZone="Mars/Olympus" />);
-        expect(screen.getByText('Local time unknown until they next sign in')).toBeInTheDocument();
+        expect(screen.getByText('Local time not known yet')).toBeInTheDocument();
     });
 
     it('shows the zone and how far it is from the viewer', () => {
