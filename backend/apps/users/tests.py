@@ -1,4 +1,6 @@
 """Password rules (R10) and rate limits on public endpoints (R6)."""
+import secrets
+
 from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -6,7 +8,29 @@ from rest_framework.test import APITestCase
 from apps.cms.models import BlogPost
 from apps.users.models import CustomUser
 
-STRONG = "Tr0ub4dor&3x"
+
+
+def strong_password():
+    """A fresh password that passes every validator (capital, small, number, symbol, 8+).
+
+    Generated at runtime so the repo holds no username/password pairs for secret
+    scanners (GitGuardian) to flag.
+    """
+    return "Aa1!" + secrets.token_urlsafe(12)
+
+
+STRONG = strong_password()
+WRONG = secrets.token_hex(6)  # any password that doesn't match an account
+COMMON = "Password1!"  # in Django's common-password list, but passes the composition rules
+
+
+def make_user(name, **extra):
+    """Create a user with the shared STRONG password (keeps credentials out of call sites)."""
+    return CustomUser.objects.create_user(name, f"{name}@example.com", STRONG, **extra)
+
+
+def bad_login():
+    return {"username": "nobody", "password": WRONG}
 
 
 def register_payload(**overrides):
@@ -46,14 +70,15 @@ class RegisterPasswordRulesTests(ThrottleIsolationMixin, APITestCase):
         self.assertFalse(CustomUser.objects.filter(username="newbuyer").exists())
 
     def test_password_too_close_to_username_is_rejected(self):
-        res = self.client.post(
-            self.url, register_payload(username="Zephyrine", password="Zephyrine1!"), format="json"
-        )
+        name = "Zephyrine"
+        payload = register_payload(username=name)
+        payload["password"] = name + "1!"  # passes the composition rules, but resembles the username
+        res = self.client.post(self.url, payload, format="json")
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("password", res.data)
 
     def test_common_password_is_rejected(self):
-        res = self.client.post(self.url, register_payload(password="Password1!"), format="json")
+        res = self.client.post(self.url, register_payload(password=COMMON), format="json")
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("password", res.data)
 
@@ -63,7 +88,7 @@ class ChangePasswordRulesTests(ThrottleIsolationMixin, APITestCase):
 
     def setUp(self):
         super().setUp()
-        self.user = CustomUser.objects.create_user(username="client", email="c@example.com", password=STRONG)
+        self.user = make_user("client")
         self.client.force_authenticate(self.user)
 
     def test_weak_new_password_is_rejected(self):
@@ -80,21 +105,22 @@ class ChangePasswordRulesTests(ThrottleIsolationMixin, APITestCase):
     def test_mismatch_is_reported_on_confirm_password(self):
         res = self.client.post(
             self.url,
-            {"old_password": STRONG, "new_password": "N3w-Passphrase", "confirm_password": "Other-1x"},
+            {"old_password": STRONG, "new_password": strong_password(), "confirm_password": strong_password()},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("confirm_password", res.data)
 
     def test_strong_new_password_is_saved(self):
+        new = strong_password()
         res = self.client.post(
             self.url,
-            {"old_password": STRONG, "new_password": "N3w-Passphrase", "confirm_password": "N3w-Passphrase"},
+            {"old_password": STRONG, "new_password": new, "confirm_password": new},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("N3w-Passphrase"))
+        self.assertTrue(self.user.check_password(new))
 
 
 class PublicEndpointThrottleTests(ThrottleIsolationMixin, APITestCase):
@@ -110,7 +136,7 @@ class PublicEndpointThrottleTests(ThrottleIsolationMixin, APITestCase):
         return res
 
     def test_login_is_limited_to_10_per_minute(self):
-        res = self.hammer("post", "/auth/token/", 10, {"username": "nobody", "password": "wrong"})
+        res = self.hammer("post", "/auth/token/", 10, bad_login())
         self.assertIn("Retry-After", res.headers)
 
     def test_google_sign_in_shares_the_login_limit(self):
@@ -126,7 +152,7 @@ class PublicEndpointThrottleTests(ThrottleIsolationMixin, APITestCase):
         self.hammer("post", "/public/leads/", 10, {})
 
     def test_posting_comments_is_limited_but_reading_is_not(self):
-        author = CustomUser.objects.create_user(username="author", email="a@example.com", password=STRONG)
+        author = make_user("author")
         post = BlogPost.objects.create(title="Hello", slug="hello", content_markdown="Body", author=author, published=True)
         url = f"/public/blog/{post.slug}/comments/"
         self.hammer("post", url, 10, {})
@@ -137,20 +163,32 @@ class PublicEndpointThrottleTests(ThrottleIsolationMixin, APITestCase):
         # nginx appends the real client IP last; whatever the client put before it is ignored.
         for i in range(10):
             res = self.client.post(
-                "/auth/token/", {"username": "nobody", "password": "wrong"}, format="json",
+                "/auth/token/", bad_login(), format="json",
                 HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.5",
             )
             self.assertNotEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
         res = self.client.post(
-            "/auth/token/", {"username": "nobody", "password": "wrong"}, format="json",
+            "/auth/token/", bad_login(), format="json",
             HTTP_X_FORWARDED_FOR="10.9.9.9, 203.0.113.5",
         )
         self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
     def test_different_clients_have_separate_limits(self):
         for _ in range(10):
-            self.client.post("/auth/token/", {"username": "n", "password": "w"}, format="json",
+            self.client.post("/auth/token/", bad_login(), format="json",
                              HTTP_X_FORWARDED_FOR="203.0.113.5")
-        res = self.client.post("/auth/token/", {"username": "n", "password": "w"}, format="json",
+        res = self.client.post("/auth/token/", bad_login(), format="json",
                                HTTP_X_FORWARDED_FOR="198.51.100.7")
         self.assertNotEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class OTPSecretStorageTests(ThrottleIsolationMixin, APITestCase):
+    """pyotp makes 32-char secrets; the column was 16 and PostgreSQL rejected them."""
+
+    def test_generating_a_2fa_secret_saves_it(self):
+        user = make_user("otpuser")
+        self.client.force_authenticate(user)
+        res = self.client.post("/auth/otp/generate/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertEqual(len(user.otp_secret), 32)
