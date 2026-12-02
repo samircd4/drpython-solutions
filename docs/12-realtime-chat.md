@@ -18,7 +18,8 @@ Django Channels powers two kinds of conversation:
 browser ──ws──> uvicorn (ASGI) ──> AllowedHostsOriginValidator ──> JWTAuthMiddleware ──> URLRouter(apps/chat/routing.py)
                                                                                         ├─ ChatConsumer
                                                                                         ├─ GuestChatConsumer
-                                                                                        └─ GuestWatchConsumer
+                                                                                        ├─ GuestWatchConsumer
+                                                                                        └─ NotFoundConsumer (any other path: closes with 4004)
 consumers ──group_send──> channel layer ──> every consumer in the group
 ```
 
@@ -30,9 +31,9 @@ consumers ──group_send──> channel layer ──> every consumer in the gr
 
 1. A client gets `chat_thread_id` from `/auth/me/` (the thread is created on demand).
 2. The frontend loads history over REST with `GET /client/communications/messages/`.
-3. It opens `ws/chat/{thread_id}/?token=<access>`. The consumer checks that the user owns the thread or is staff, joins `chat_{id}` and broadcasts `presence: online`.
-4. Sending `{"message": "…"}` saves a `ChatMessage` with **sender = the socket's user** (client-supplied sender ids are ignored) and broadcasts `chat_message` to the group. Staff watchers are also notified.
-5. `{"type": "typing", "is_typing": bool}` and `{"type": "read_receipt"}` are relayed as `chat_event`. Read receipts set `is_read`.
+3. It opens `ws/chat/{thread_id}/?token=<access>` (the thread id must be numeric). The consumer checks that the user owns the thread or is staff (`4001` anonymous, `4003` not allowed), joins `chat_{id}` and broadcasts `presence: online`.
+4. Sending `{"message": "…"}` goes through `services.create_chat_message`, the same path as REST: **sender = the socket's user**, text capped at 5,000 characters, then broadcast to `chat_{id}` and `guest_admin_watch`. Each user may send **20 messages a minute** over sockets. A refused message gets `{"type": "error", "detail": "…"}` back on the sender's socket only.
+5. `{"type": "typing", "is_typing": bool}`, `{"type": "presence", "status": "online"|"offline"}` and `{"type": "read_receipt"}` are relayed as `chat_event`. **The server builds these events itself**: `is_typing` must be `true` to count, `status` must be `online` or `offline`, and `is_staff` / `sender_id` always come from the socket's user, so a client can't pose as staff. Any other field, unknown event type or non-JSON frame is ignored. Read receipts set `is_read` on the other side's messages.
 6. On disconnect, the consumer broadcasts `presence: offline` and `typing: false`.
 
 Attachments go through REST (`POST /client/communications/send_message/` or the admin `send_message`) as multipart. Both call `apps/chat/services.py` (`create_client_message` / `create_chat_message`), which validates the file, saves the message and **broadcasts it** to `chat_{thread_id}` (`chat_message`) and `guest_admin_watch` (`client_message`), so the other side sees it live. The REST response and the WebSocket echo share the message `id`; clients dedupe by id.
@@ -44,11 +45,11 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 
 ## 3. Guest lifecycle
 
-1. The widget creates or reuses a UUID (kept in the browser) and connects to `ws/guest/?session_id=<uuid>`. A missing id closes the socket with `4001`.
+1. The widget creates or reuses a UUID (kept in the browser) and connects to `ws/guest/?session_id=<uuid>`. A missing id or one that isn't a UUID closes the socket with `4001`. **One IP may start 10 new sessions an hour**; past that a new session is refused with `4029` (returning to an existing session always works).
 2. On connect the server sends `{"type": "history", "messages": [...]}`, marks the session online and notifies staff watchers.
-3. `{"type": "identify", "name", "email", "page"}` fills in the session details.
-4. `{"message": "…"}` saves a `GuestChatMessage(from_guest=True)` and notifies watchers.
-5. Staff reply from the inbox: `POST /admin/guest-communications/{id}/reply/` or over `ws/guest-watch/`. The guest sees it live.
+3. `{"type": "identify", "name", "email", "page"}` fills in the session details (`services.clean_guest_identity`): the name is cut to 120 characters, an invalid email is dropped, and the page is kept only if it is an `http(s)` URL.
+4. `{"message": "…"}` saves a `GuestChatMessage(from_guest=True)` through `services.create_guest_message` (5,000-character cap) and notifies watchers. **10 messages a minute per IP**; refused messages get a `{"type": "error"}` frame. Typing events carry only `session_id` and `is_typing`.
+5. Staff reply from the inbox: `POST /admin/guest-communications/{id}/reply/` (same 5,000-character cap; a malformed session id is a 404) or over `ws/guest-watch/`. The guest sees it live.
 6. Housekeeping: `uv run manage.py prune_guest_chats --days 30`. Schedule it daily (cron) in production.
 
 ## 4. Unread counters
@@ -66,9 +67,12 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 | Timeouts | Set the proxy read timeout ≥ 1 h for idle sockets, or add client pings |
 | Reconnects | The client should reconnect with backoff and fetch history over REST after reconnecting |
 | Token expiry | The access token in the socket URL is checked only at connect time. Reconnect with a fresh token after a refresh |
+| Rate limits | Socket limits are counted in the Django cache (`services.hit_rate_limit`). The default cache is per process, so with several workers point `CACHES` at Redis or each worker counts on its own |
+| Client IP | Guest limits key on the IP read like DRF's throttles: with `DRF_NUM_PROXIES` set, the address the last proxy appended to `X-Forwarded-For` |
 
 ## 6. Gaps
 
 - No push or email notification when staff are offline.
-- Guest messages have no rate limiting or spam protection.
+- Guest chat is rate-limited but has no spam filtering (content or CAPTCHA).
+- The JWT in `?token=` shows up in the uvicorn and proxy access logs (R5).
 - Attachments are served from `/media/chat_attachments/` without access control (see R9).
