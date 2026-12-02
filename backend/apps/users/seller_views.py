@@ -10,6 +10,7 @@ from django.db.models import Sum, Q, Count
 from apps.projects.models import Project, Milestone, ProjectFile, ActivityLog
 from apps.projects import services as project_services
 from apps.projects.serializers import (
+    SellerReviewSerializer,
     ProjectListSerializer,
     ProjectDetailSerializer,
     SellerProjectWriteSerializer,
@@ -114,7 +115,31 @@ class SellerProjectDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         # Same lifecycle rules as the admin board; for sellers a closed project keeps its stage.
-        project_services.save_project_update(serializer, staff=self.request.user.is_staff)
+        project_services.save_project_update(serializer, staff=self.request.user.is_staff, actor=self.request.user)
+
+
+class SellerProjectReviewView(APIView):
+    """GET/POST /seller/projects/<id>/review/ — the assigned seller reviews the client after the client's review."""
+    permission_classes = [IsSellerPermission]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def get_project(self, request, id):
+        return get_object_or_404(Project, id=id, assigned_to=request.user)
+
+    def get(self, request, id):
+        project = self.get_project(request, id)
+        review = getattr(project, "seller_review", None) if hasattr(project, "seller_review") else None
+        return Response({
+            "client_reviewed": hasattr(project, "review"),
+            "review": SellerReviewSerializer(review).data if review else None,
+        })
+
+    def post(self, request, id):
+        project = self.get_project(request, id)
+        serializer = SellerReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        review = project_services.submit_seller_review(project, request.user, serializer.validated_data)
+        return Response(SellerReviewSerializer(review).data, status=status.HTTP_201_CREATED)
 
 
 # ─── Seller Milestones ───────────────────────────────────────────────────────

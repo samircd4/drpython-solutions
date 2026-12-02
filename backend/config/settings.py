@@ -270,6 +270,7 @@ REST_FRAMEWORK = {
         "username_check": "60/minute",   # /auth/check-username/
         "public_lead": "10/hour",        # POST /public/leads/
         "blog_comment": "10/hour",       # POST /public/blog/<id>/comments/
+        "timezone": "30/hour",           # POST /auth/timezone/
     },
     # Proxies in front of Django that append to X-Forwarded-For (nginx in production).
     # DRF then takes the client IP that the last proxy saw, so a spoofed header can't

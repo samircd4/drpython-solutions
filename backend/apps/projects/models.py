@@ -181,3 +181,30 @@ class ProjectReview(models.Model):
 
     def __str__(self):
         return f"Review for {self.project.id} ({self.average_rating}★)"
+
+
+class SellerReview(models.Model):
+    """The assigned seller's review of the client, allowed once the client has reviewed the project."""
+    project = models.OneToOneField(
+        Project,
+        on_delete=models.CASCADE,
+        related_name="seller_review",
+    )
+    seller = models.ForeignKey(
+        "users.CustomUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="seller_reviews_given",
+    )
+    rating_communication = models.PositiveSmallIntegerField()
+    rating_requirements = models.PositiveSmallIntegerField(help_text="How clear the brief and feedback were")
+    rating_payment = models.PositiveSmallIntegerField(help_text="Paid on time")
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def average_rating(self):
+        return round((self.rating_communication + self.rating_requirements + self.rating_payment) / 3.0, 1)
+
+    def __str__(self):
+        return f"Seller review for {self.project_id} ({self.average_rating}★)"

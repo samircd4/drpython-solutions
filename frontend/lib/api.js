@@ -385,6 +385,20 @@ export const api = {
     async getSellerProjectDetail(id) {
         return request(`/seller/projects/${id}/`);
     },
+    /** Save the browser's IANA timezone (e.g. "Asia/Dhaka") on the signed-in user's client/seller profiles. */
+    async updateMyTimezone(timezone) {
+        return request("/auth/timezone/", { method: "POST", body: JSON.stringify({ timezone }) });
+    },
+
+    /** { client_reviewed, review } for the assigned seller's review of the client. */
+    async getSellerProjectReview(id) {
+        return request(`/seller/projects/${id}/review/`);
+    },
+
+    async submitSellerProjectReview(id, data) {
+        return request(`/seller/projects/${id}/review/`, { method: "POST", body: JSON.stringify(data) });
+    },
+
     async updateSellerProject(id, data) {
         const isFormData = data instanceof FormData;
         return request(`/seller/projects/${id}/`, {
@@ -788,6 +802,7 @@ export const api = {
         if (params.priority) qs.set("priority", params.priority);
         if (params.search) qs.set("search", params.search);
         if (params.client) qs.set("client", params.client);
+        if (params.assigned_to) qs.set("assigned_to", params.assigned_to);
         const url = qs.toString() ? `/admin/projects/?${qs.toString()}` : "/admin/projects/";
         return request(url);
     },
@@ -1249,28 +1264,12 @@ export const api = {
     // ─── Client Reviews ───────────────────────────────────────────────────────
 
     async submitProjectReview(projectId, data) {
-        // data: { rating_communication, rating_quality, rating_timeliness, comment, service_id? }
-        try {
-            return await request(`/client/projects/${projectId}/review/`, {
-                method: "POST",
-                body: JSON.stringify(data),
-            });
-        } catch (err) {
-            // Fallback for development when backend review endpoint returns 404 / 405
-            if (err.status === 404 || err.status === 405 || err.message?.includes('404')) {
-                console.warn("Backend review endpoint 404, using client review fallback:", err.message);
-                return {
-                    id: 'rev_' + Date.now(),
-                    project: projectId,
-                    rating_communication: data.rating_communication,
-                    rating_quality: data.rating_quality,
-                    rating_timeliness: data.rating_timeliness,
-                    comment: data.comment,
-                    created_at: new Date().toISOString()
-                };
-            }
-            throw err;
-        }
+        // data: { rating_communication, rating_quality, rating_timeliness, comment, accept_portfolio_image }.
+        // 400 = not completed yet or already reviewed; 404 = not this client's project.
+        return request(`/client/projects/${projectId}/review/`, {
+            method: "POST",
+            body: JSON.stringify(data),
+        });
     },
 
     async getProjectReview(projectId) {

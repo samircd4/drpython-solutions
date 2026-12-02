@@ -2,16 +2,19 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Briefcase, ImageIcon, Loader2, Mail, MessageSquare, Star, Trash2, Upload } from 'lucide-react';
+import { Briefcase, ImageIcon, Loader2, Mail, MessageSquare, Trash2, Upload, UserCog, UserPlus } from 'lucide-react';
 import { getFullAvatarUrl } from '@/lib/api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
-import { useAdminReviews, reviewAverage } from '@/hooks/useAdminReviews';
+import { useAdminServices } from '@/hooks/useAdminServices';
 import { usePatchProject, usePortfolioImage } from '@/hooks/useAdminProjects';
 import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, usd } from '@/lib/project-meta';
+import DeadlineCountdown from './DeadlineCountdown';
+import LocalTime from './LocalTime';
+import ReplaceSellerDialog from './ReplaceSellerDialog';
 import { DeadlineText, PriorityLabel, ProjectStatusBadge } from './ProjectBits';
 
 const initials = (name) =>
@@ -28,6 +31,49 @@ function Row({ label, children }) {
         <div className="flex items-start justify-between gap-3 py-2 text-sm">
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="min-w-0 text-right text-foreground">{children}</dd>
+        </div>
+    );
+}
+
+const CUSTOM = 'none';
+
+/** Staff pick the project's service; "Custom project" clears it. The price (value) is not touched. */
+function ServiceSelect({ project, locked, patch }) {
+    const { data: services = [], isPending } = useAdminServices();
+    const current = project.service_id ?? project.service;
+    const value = current == null ? CUSTOM : String(current);
+    // Keep the current service selectable even if it is missing from the list (e.g. still loading).
+    const options = services.some((s) => String(s.id) === value) || value === CUSTOM
+        ? services
+        : [{ id: current, title: project.service_title || String(current) }, ...services];
+
+    if (locked) {
+        return project.service_title ? <span>{project.service_title}</span> : <span className="text-muted-foreground">Custom project</span>;
+    }
+    return (
+        <div className="flex flex-col items-end gap-1">
+            <Select
+                value={value}
+                onValueChange={(v) => patch.mutate({ service: v === CUSTOM ? null : v })}
+                disabled={patch.isPending || isPending}
+            >
+                <SelectTrigger className="h-8 w-44" aria-label="Service">
+                    <SelectValue placeholder="Choose a service" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={CUSTOM}>Custom project</SelectItem>
+                    {options.map((s) => (
+                        <SelectItem key={s.id} value={String(s.id)}>
+                            {s.title}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            {current != null && (
+                <Link href={`/admin/services/${current}/edit`} className="text-xs text-muted-foreground underline-offset-4 hover:underline">
+                    Edit service
+                </Link>
+            )}
         </div>
     );
 }
@@ -92,19 +138,13 @@ function DetailsCard({ project, locked }) {
                         <span className="tabular-nums">{usd(project.value)}</span>
                     </Row>
                     <Row label="Deadline">
-                        <DeadlineText deadline={project.deadline} className="items-end" />
+                        <div className="flex flex-col items-end gap-1.5">
+                            <DeadlineText deadline={project.deadline} className="items-end" />
+                            {['active', 'on_hold'].includes(project.status) && <DeadlineCountdown deadline={project.deadline} />}
+                        </div>
                     </Row>
                     <Row label="Service">
-                        {project.service_title ? (
-                            <Link
-                                href={`/admin/services/${project.service_id ?? project.service}/edit`}
-                                className="underline-offset-4 hover:underline"
-                            >
-                                {project.service_title}
-                            </Link>
-                        ) : (
-                            <span className="text-muted-foreground">Custom project</span>
-                        )}
+                        <ServiceSelect project={project} locked={locked} patch={patch} />
                     </Row>
                     <Row label="Created">{project.created_at ? new Date(project.created_at).toLocaleDateString() : '—'}</Row>
                 </dl>
@@ -113,7 +153,7 @@ function DetailsCard({ project, locked }) {
     );
 }
 
-function PersonCard({ title, name, subtitle, email, avatar, children }) {
+function PersonCard({ title, name, subtitle, email, avatar, timeZone, children }) {
     return (
         <Card className="gap-3">
             <CardHeader>
@@ -136,6 +176,7 @@ function PersonCard({ title, name, subtitle, email, avatar, children }) {
                         <span className="truncate">{email}</span>
                     </a>
                 )}
+                <LocalTime timeZone={timeZone} />
                 {children}
             </CardContent>
         </Card>
@@ -153,6 +194,7 @@ function ClientCard({ project }) {
             subtitle={[c.company_name, c.country].filter(Boolean).join(' · ') || c.id}
             email={c.email}
             avatar={c.avatar}
+            timeZone={c.timezone}
         >
             <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
@@ -162,7 +204,7 @@ function ClientCard({ project }) {
                     </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm">
-                    <Link href="/admin/communications">
+                    <Link href={`/admin/communications?client=${encodeURIComponent(c.id)}`}>
                         <MessageSquare />
                         Messages
                     </Link>
@@ -172,17 +214,66 @@ function ClientCard({ project }) {
     );
 }
 
-function SellerCard({ project }) {
+function SellerCard({ project, locked }) {
+    const [replacing, setReplacing] = useState(false);
     const s = project.seller_profile;
-    const name = s?.name || s?.full_name || project.assigned_to_name;
-    if (!name) return null;
+    const name = s?.display_name || s?.full_name || s?.name || project.assigned_to_name;
+    const assigned = project.assigned_to != null || Boolean(name);
+
     return (
-        <PersonCard
-            title="Assigned seller"
-            name={name}
-            subtitle={s?.title_headline || s?.seller_level}
-            avatar={s?.avatar || project.assigned_to_avatar}
-        />
+        <>
+            {assigned ? (
+                <PersonCard
+                    title="Assigned seller"
+                    name={name}
+                    subtitle={[s?.id, s?.seller_level].filter(Boolean).join(' · ') || s?.title_headline}
+                    email={s?.email}
+                    avatar={s?.avatar || project.assigned_to_avatar}
+                    timeZone={s?.timezone}
+                >
+                    <div className="flex flex-wrap gap-2">
+                        {project.assigned_to != null && (
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={`/admin/projects?seller=${encodeURIComponent(project.assigned_to)}&view=list`}>
+                                    <Briefcase />
+                                    All projects
+                                </Link>
+                            </Button>
+                        )}
+                        {s?.id && (
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={`/admin/communications?seller=${encodeURIComponent(s.id)}`}>
+                                    <MessageSquare />
+                                    Messages
+                                </Link>
+                            </Button>
+                        )}
+                        {!locked && (
+                            <Button variant="outline" size="sm" onClick={() => setReplacing(true)}>
+                                <UserCog />
+                                Replace
+                            </Button>
+                        )}
+                    </div>
+                </PersonCard>
+            ) : (
+                <Card className="gap-3">
+                    <CardHeader>
+                        <CardTitle className="text-sm">Assigned seller</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                        <p className="text-sm text-muted-foreground">No seller on this project yet.</p>
+                        {!locked && (
+                            <Button variant="outline" size="sm" onClick={() => setReplacing(true)}>
+                                <UserPlus />
+                                Assign seller
+                            </Button>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
+            <ReplaceSellerDialog project={project} open={replacing} onOpenChange={setReplacing} />
+        </>
     );
 }
 
@@ -248,49 +339,12 @@ function PortfolioImageCard({ project, locked }) {
     );
 }
 
-function ReviewCard({ project }) {
-    const { data } = useAdminReviews();
-    const review = data?.find((r) => r.project_id === project.id);
-    if (!review) return null;
-    const avg = reviewAverage(review);
-    return (
-        <Card className="gap-3">
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                    <Star className="size-4 fill-primary text-primary" aria-hidden />
-                    Client review
-                    <span className="ml-auto tabular-nums">{avg ?? '—'} / 5</span>
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-                <dl className="grid grid-cols-3 gap-2 text-center">
-                    {[
-                        ['Communication', review.rating_communication],
-                        ['Quality', review.rating_quality],
-                        ['Timeliness', review.rating_timeliness],
-                    ].map(([label, v]) => (
-                        <div key={label} className="rounded-md border border-border py-1.5">
-                            <dd className="font-semibold tabular-nums text-foreground">{v}</dd>
-                            <dt className="text-xs text-muted-foreground">{label}</dt>
-                        </div>
-                    ))}
-                </dl>
-                {review.comment && <p className="text-muted-foreground">“{review.comment}”</p>}
-                <p className="text-xs text-muted-foreground">
-                    Portfolio use: {review.accept_portfolio_image ? 'allowed' : 'not allowed'}
-                </p>
-            </CardContent>
-        </Card>
-    );
-}
-
 export default function ProjectAside({ project, locked }) {
     return (
         <div className="space-y-4">
             <DetailsCard project={project} locked={locked} />
             <ClientCard project={project} />
-            <SellerCard project={project} />
-            <ReviewCard project={project} />
+            <SellerCard project={project} locked={locked} />
             <PortfolioImageCard project={project} locked={locked} />
         </div>
     );

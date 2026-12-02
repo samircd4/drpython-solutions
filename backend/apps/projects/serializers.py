@@ -1,3 +1,5 @@
+from django.contrib.auth import get_user_model
+from django.db.models import Q
 from rest_framework import serializers
 from .models import Project, Milestone, ProjectFile, ActivityLog
 from apps.users.serializers import ClientProfileSerializer
@@ -107,6 +109,8 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
     portfolio_image = serializers.SerializerMethodField()
     invoices = serializers.SerializerMethodField()
     proposals = serializers.SerializerMethodField()
+    client_review = serializers.SerializerMethodField()
+    seller_review = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -115,9 +119,10 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
             "value", "deadline", "progress", "stage", "status", "priority",
             "tags", "milestones", "files", "activities", "created_at",
             "portfolio_image", "completion_image_url",
-            "invoices", "proposals", "seller_profile", "assigned_to_name", "assigned_to_avatar",
+            "invoices", "proposals", "seller_profile", "assigned_to", "assigned_to_name", "assigned_to_avatar",
+            "client_review", "seller_review",
         ]
-        read_only_fields = ["id", "created_at"]
+        read_only_fields = ["id", "created_at", "assigned_to"]
 
     def get_client_name(self, obj):
         if obj.client and obj.client.user:
@@ -146,6 +151,14 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
         from apps.billing.models import Proposal
         qs = Proposal.objects.filter(project=obj).order_by('-created_at')
         return ProposalSerializer(qs, many=True, context=self.context).data
+
+    def get_client_review(self, obj):
+        review = getattr(obj, "review", None) if hasattr(obj, "review") else None
+        return ProjectReviewSerializer(review).data if review else None
+
+    def get_seller_review(self, obj):
+        review = getattr(obj, "seller_review", None) if hasattr(obj, "seller_review") else None
+        return SellerReviewSerializer(review).data if review else None
 
     def get_seller_profile(self, obj):
         try:
@@ -210,13 +223,21 @@ class ProjectAdminWriteSerializer(serializers.ModelSerializer):
     portfolio_image = serializers.ImageField(required=False, allow_null=True)
     completion_image_url = serializers.CharField(
         required=False, allow_blank=True)
+    # Staff (re)assign or unassign the seller. Only sellers and staff qualify, as in Project.assigned_to.
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.filter(
+            Q(is_staff=True) | Q(seller_profile__isnull=False)
+        ),
+        required=False,
+        allow_null=True,
+    )
 
     class Meta:
         model = Project
         fields = [
             "title", "description", "client", "service", "value",
             "deadline", "progress", "stage", "status", "priority", "tags",
-            "portfolio_image", "completion_image_url",
+            "portfolio_image", "completion_image_url", "assigned_to",
         ]
         # Milestones drive progress (Project.recalculate_progress); a typed value would be overwritten.
         read_only_fields = ["progress"]
@@ -255,12 +276,44 @@ class ClientProjectUpdateSerializer(serializers.Serializer):
         return attrs
 
 
+_RATING = {"min_value": 1, "max_value": 5}
+
+
 class ProjectReviewSerializer(serializers.ModelSerializer):
+    """The client's review of a completed project."""
+    rating_communication = serializers.IntegerField(**_RATING)
+    rating_quality = serializers.IntegerField(**_RATING)
+    rating_timeliness = serializers.IntegerField(**_RATING)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    average_rating = serializers.FloatField(read_only=True)
+
     class Meta:
         model = __import__("apps.projects.models", fromlist=[
                            "ProjectReview"]).ProjectReview
         fields = [
             "id", "project", "rating_communication", "rating_quality",
-            "rating_timeliness", "comment", "accept_portfolio_image", "created_at",
+            "rating_timeliness", "comment", "accept_portfolio_image", "average_rating", "created_at",
         ]
         read_only_fields = ["id", "project", "created_at"]
+
+
+class SellerReviewSerializer(serializers.ModelSerializer):
+    """The assigned seller's review of the client."""
+    rating_communication = serializers.IntegerField(**_RATING)
+    rating_requirements = serializers.IntegerField(**_RATING)
+    rating_payment = serializers.IntegerField(**_RATING)
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    average_rating = serializers.FloatField(read_only=True)
+    seller_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = __import__("apps.projects.models", fromlist=["SellerReview"]).SellerReview
+        fields = [
+            "id", "project", "seller", "seller_name", "rating_communication", "rating_requirements",
+            "rating_payment", "comment", "average_rating", "created_at",
+        ]
+        read_only_fields = ["id", "project", "seller", "created_at"]
+
+    def get_seller_name(self, obj):
+        u = obj.seller
+        return (u.get_full_name() or u.username) if u else None
