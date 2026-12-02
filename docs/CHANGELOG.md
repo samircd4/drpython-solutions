@@ -5,6 +5,17 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Admin redesign, phase 2 slice 2: the dashboard** (`/admin`):
+  - **Data:** loaded through `useAdminStats` / `useAdminActivity`.
+  - **States:** a `Skeleton` while loading, and an error with Retry.
+  - **Stat cards:** shadcn `Card`.
+  - **Charts:** shadcn `chart` with the `--chart-*` colours, in `RevenueChart`, `ProjectStatusChart` and `ClientAcquisitionChart`. Status colours follow 06-design §1.
+  - **Activity:** listed in a `ScrollArea`.
+  - **World map:** restyled with tokens; it no longer uses emojis.
+- **Removed:**
+  - the placeholder datasets in all three charts and the map, including 12 fake clients with `randomuser.me` photos. Each now shows an empty state when there's no data;
+  - framer-motion and inline styles on the dashboard.
+- **Shared components:** `PageHeader`, `ErrorState` and `EmptyState` in `components/admin/PageState.jsx`, for every admin screen.
 - **Admin redesign, phase 2 slice 1: the shell.** `app/admin/layout.jsx` now uses a shadcn `Sidebar` (`components/admin/AppSidebar.jsx`: collapsible to icons, a `Sheet` below `lg`) and `components/admin/AdminTopbar.jsx`, a sticky top bar with these parts:
   - a Ctrl/⌘ K command palette that jumps to any admin page (it replaces the search box, which filtered nothing);
   - a notifications menu built from the real unread counts (no more placeholder items);
