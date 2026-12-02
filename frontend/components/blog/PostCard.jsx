@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
+import { contentCover } from '@/lib/content-images';
 import { formatPostDate, postExcerpt, postHref, postTags } from '@/lib/blog-utils';
 
 /** Journal card. Text-first; shows the featured image only when the post has one. */
 export default function PostCard({ post, featured = false }) {
     const tags = postTags(post);
-    const image = post.featured_image ? getFullMediaUrl(post.featured_image) : '';
+    const image = contentCover(post, getFullMediaUrl);
     const date = formatPostDate(post.published_at || post.created_at);
     const excerpt = postExcerpt(post.content_markdown, featured ? 260 : 160);
 

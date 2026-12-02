@@ -1109,6 +1109,10 @@ export const api = {
         return request("/admin/cms/portfolio/");
     },
 
+    async getAdminPortfolioItem(id) {
+        return request(`/admin/cms/portfolio/${encodeURIComponent(id)}/`);
+    },
+
     async createAdminPortfolioItem(data) {
         return request("/admin/cms/portfolio/", {
             method: "POST",
@@ -1129,6 +1133,10 @@ export const api = {
 
     async getAdminBlogPosts() {
         return request("/admin/cms/blog/");
+    },
+
+    async getAdminBlogPost(id) {
+        return request(`/admin/cms/blog/${encodeURIComponent(id)}/`);
     },
 
     async createAdminBlogPost(data) {
@@ -1158,6 +1166,33 @@ export const api = {
             method: "POST",
             body: JSON.stringify({ name }),
         });
+    },
+
+    async updateAdminTag(id, data) {
+        return request(`/admin/cms/tags/${id}/`, { method: "PATCH", body: JSON.stringify(data) });
+    },
+
+    async deleteAdminTag(id) {
+        return request(`/admin/cms/tags/${id}/`, { method: "DELETE" });
+    },
+
+    /** Retag everything from tag `id` onto `intoId`, then delete `id`. Returns the target tag. */
+    async mergeAdminTag(id, intoId) {
+        return request(`/admin/cms/tags/${id}/merge/`, { method: "POST", body: JSON.stringify({ into: intoId }) });
+    },
+
+    /** Every comment on a post, hidden ones included (flat, newest first). */
+    async getAdminBlogComments(postId) {
+        return request(`/admin/cms/blog/${encodeURIComponent(postId)}/comments/`);
+    },
+
+    /** Moderation: only `is_approved` is accepted. */
+    async updateAdminComment(id, data) {
+        return request(`/admin/cms/comments/${id}/`, { method: "PATCH", body: JSON.stringify(data) });
+    },
+
+    async deleteAdminComment(id) {
+        return request(`/admin/cms/comments/${id}/`, { method: "DELETE" });
     },
 
     // ─── Global Admin Billing ─────────────────────────────────────────────────

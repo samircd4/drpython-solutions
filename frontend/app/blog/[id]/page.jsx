@@ -24,7 +24,7 @@ export async function generateMetadata({ params }) {
     if (!post) return { title: 'Journal' };
     const description = postExcerpt(post.content_markdown, 160) || undefined;
     const canonical = `/blog/${encodeURIComponent(post.slug || post.id)}`;
-    const image = absolute(post.featured_image);
+    const image = absolute(post.cover_url || post.featured_image);
     return {
         title: post.title,
         description,
@@ -53,7 +53,7 @@ export default async function BlogPostPage({ params }) {
                         '@type': 'BlogPosting',
                         headline: post.title,
                         description: postExcerpt(post.content_markdown, 160) || post.title,
-                        image: absolute(post.featured_image) ? [post.featured_image] : undefined,
+                        image: absolute(post.cover_url || post.featured_image) ? [post.cover_url || post.featured_image] : undefined,
                         datePublished: post.published_at || post.created_at,
                         author: { '@type': 'Person', name: post.author_username || 'Dr Python' },
                         publisher: {

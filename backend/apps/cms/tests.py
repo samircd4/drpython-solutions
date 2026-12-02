@@ -100,3 +100,208 @@ class SeedCommandGuardTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command("seed")
         self.assertFalse(CustomUser.objects.filter(username="admin").exists())
+
+
+# ─── Admin CMS: images, galleries, comment moderation, tags ─────────────────────
+
+import io
+import shutil
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from PIL import Image
+
+from apps.cms import services as cms_services
+from apps.users.models import ClientProfile, SellerProfile
+
+TEMP_MEDIA = tempfile.mkdtemp(prefix="cms-tests-")
+
+
+def png_upload(name="pic.png", size=(4, 4)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, "teal").save(buf, format="PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+class CmsAdminBase(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.staff = CustomUser.objects.create_user(username="staff", email="s@x.com", password="pw-12345678", is_staff=True)
+        self.buyer = CustomUser.objects.create_user(username="buyer", email="b@x.com", password="pw-12345678")
+        ClientProfile.objects.create(user=self.buyer)
+        self.seller = CustomUser.objects.create_user(username="seller", email="sl@x.com", password="pw-12345678")
+        SellerProfile.objects.create(user=self.seller)
+        self.post = BlogPost.objects.create(title="Post", slug="post", content_markdown="x", author=self.staff, published=True)
+
+    def as_staff(self):
+        self.api.force_authenticate(self.staff)
+
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA)
+class CmsImageUploadTests(CmsAdminBase):
+    url = "/admin/cms/upload-image/"
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(TEMP_MEDIA, ignore_errors=True)
+
+    def test_staff_uploads_png_under_cms_with_generated_name(self):
+        self.as_staff()
+        res = self.api.post(self.url, {"file": png_upload("../../evil name.png")}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertRegex(res.data["url"], r"/media/cms/\d{4}/\d{2}/[0-9a-f]{32}\.png$")
+        self.assertTrue(res.data["image_url"].startswith("http"))
+        self.assertNotIn("evil", res.data["url"])
+
+    def test_rejects_non_image_with_image_name(self):
+        self.as_staff()
+        fake = SimpleUploadedFile("x.png", b"<svg onload=alert(1)>", content_type="image/png")
+        res = self.api.post(self.url, {"file": fake}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_rejects_files_over_limit(self):
+        self.as_staff()
+        big = SimpleUploadedFile("big.png", b"0" * (cms_services.MAX_IMAGE_BYTES + 1), content_type="image/png")
+        res = self.api.post(self.url, {"file": big}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("5 MB", str(res.data))
+
+    def test_rejects_missing_file(self):
+        self.as_staff()
+        res = self.api.post(self.url, {}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_non_staff_cannot_upload(self):
+        res = self.api.post(self.url, {"file": png_upload()}, format="multipart")
+        self.assertIn(res.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+        for user in (self.buyer, self.seller):
+            self.api.force_authenticate(user)
+            res = self.api.post(self.url, {"file": png_upload()}, format="multipart")
+            self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class CmsGalleryTests(CmsAdminBase):
+    def test_blog_gallery_and_cover_url_round_trip_in_order(self):
+        self.as_staff()
+        urls = ["https://cdn.example.com/b.png", "https://cdn.example.com/a.png"]
+        res = self.api.patch(
+            f"/admin/cms/blog/{self.post.id}/",
+            {"gallery": urls, "cover_image_url": "https://cdn.example.com/cover.png"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        public = self.client.get(f"/public/blog/{self.post.slug}/")
+        self.assertEqual(public.data["gallery"], urls)
+        self.assertEqual(public.data["cover_url"], "https://cdn.example.com/cover.png")
+
+    def test_portfolio_gallery_on_create(self):
+        self.as_staff()
+        res = self.api.post(
+            "/admin/cms/portfolio/",
+            {"title": "Case", "content_markdown": "x", "gallery": ["https://cdn.example.com/1.png"]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        item = PortfolioItem.objects.get(title="Case")
+        self.assertEqual(item.gallery, ["https://cdn.example.com/1.png"])
+
+    def test_gallery_limits_and_url_check(self):
+        self.as_staff()
+        too_many = [f"https://cdn.example.com/{i}.png" for i in range(cms_services.MAX_GALLERY_IMAGES + 1)]
+        res = self.api.patch(f"/admin/cms/blog/{self.post.id}/", {"gallery": too_many}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        res = self.api.patch(f"/admin/cms/blog/{self.post.id}/", {"gallery": ["javascript:alert(1)"]}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class CmsCommentModerationTests(CmsAdminBase):
+    def setUp(self):
+        super().setUp()
+        self.comment = BlogComment.objects.create(post=self.post, author_name="Ann", author_email="ann@x.com", content="Spam?")
+        self.reply = BlogComment.objects.create(post=self.post, parent=self.comment, author_name="Bob", content="Reply")
+
+    def test_staff_lists_hides_and_deletes(self):
+        self.as_staff()
+        res = self.api.get(f"/admin/cms/blog/{self.post.id}/comments/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual({c["id"] for c in res.data}, {self.comment.id, self.reply.id})
+
+        res = self.api.patch(f"/admin/cms/comments/{self.comment.id}/", {"is_approved": False}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.data["is_approved"])
+        public = self.client.get(f"/public/blog/{self.post.slug}/comments/")
+        self.assertEqual(public.data, [])
+
+        listing = self.api.get("/admin/cms/blog/")
+        row = next(p for p in listing.data if p["id"] == self.post.id)
+        self.assertEqual((row["comments_total"], row["comments_hidden"]), (2, 1))
+
+        res = self.api.delete(f"/admin/cms/comments/{self.comment.id}/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(BlogComment.objects.filter(post=self.post).exists())  # reply cascades
+
+    def test_moderation_only_changes_is_approved(self):
+        self.as_staff()
+        self.api.patch(f"/admin/cms/comments/{self.comment.id}/", {"content": "edited", "is_approved": False}, format="json")
+        self.comment.refresh_from_db()
+        self.assertEqual(self.comment.content, "Spam?")
+        self.assertFalse(self.comment.is_approved)
+
+    def test_non_staff_cannot_moderate(self):
+        for user in (None, self.buyer, self.seller):
+            self.api.force_authenticate(user)
+            self.assertIn(self.api.get(f"/admin/cms/blog/{self.post.id}/comments/").status_code, (401, 403))
+            self.assertIn(
+                self.api.patch(f"/admin/cms/comments/{self.comment.id}/", {"is_approved": False}, format="json").status_code,
+                (401, 403),
+            )
+            self.assertIn(self.api.delete(f"/admin/cms/comments/{self.comment.id}/").status_code, (401, 403))
+        self.comment.refresh_from_db()
+        self.assertTrue(self.comment.is_approved)
+
+
+class CmsTagManagementTests(CmsAdminBase):
+    def setUp(self):
+        super().setUp()
+        self.py = TechTag.objects.create(name="Python")
+        self.py2 = TechTag.objects.create(name="python3")
+        self.item = PortfolioItem.objects.create(title="Item", content_markdown="x")
+        self.item.tags.add(self.py2)
+        self.post.tags.add(self.py, self.py2)
+
+    def test_list_has_usage_counts(self):
+        self.as_staff()
+        res = self.api.get("/admin/cms/tags/")
+        counts = {t["name"]: (t["portfolio_count"], t["blog_count"]) for t in res.data}
+        self.assertEqual(counts["python3"], (1, 1))
+        self.assertEqual(counts["Python"], (0, 1))
+
+    def test_merge_moves_relations_and_deletes_source(self):
+        self.as_staff()
+        res = self.api.post(f"/admin/cms/tags/{self.py2.id}/merge/", {"into": self.py.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertFalse(TechTag.objects.filter(pk=self.py2.pk).exists())
+        self.assertEqual(list(self.item.tags.values_list("name", flat=True)), ["Python"])
+        self.assertEqual(list(self.post.tags.values_list("name", flat=True)), ["Python"])
+        self.assertEqual((res.data["portfolio_count"], res.data["blog_count"]), (1, 1))
+
+    def test_merge_into_itself_is_refused(self):
+        self.as_staff()
+        res = self.api.post(f"/admin/cms/tags/{self.py.id}/merge/", {"into": self.py.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_rename_refuses_case_insensitive_duplicate(self):
+        self.as_staff()
+        res = self.api.patch(f"/admin/cms/tags/{self.py2.id}/", {"name": "PYTHON"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        res = self.api.patch(f"/admin/cms/tags/{self.py2.id}/", {"name": "Python 3"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_non_staff_cannot_merge_or_delete(self):
+        for user in (self.buyer, self.seller):
+            self.api.force_authenticate(user)
+            self.assertEqual(self.api.post(f"/admin/cms/tags/{self.py2.id}/merge/", {"into": self.py.id}, format="json").status_code, 403)
+            self.assertEqual(self.api.delete(f"/admin/cms/tags/{self.py2.id}/").status_code, 403)
+        self.assertTrue(TechTag.objects.filter(pk=self.py2.pk).exists())
