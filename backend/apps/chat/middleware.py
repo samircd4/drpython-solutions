@@ -63,9 +63,7 @@ class JWTAuthMiddleware(BaseMiddleware):
         # 3. Resolve the user (AnonymousUser if token absent or invalid)
         if token_key:
             scope["user"] = await get_user_from_token(token_key)
-            print(f"[JWTAuthMiddleware] Resolved user: {scope['user']} (authenticated: {getattr(scope['user'], 'is_authenticated', False)})")
         else:
             scope["user"] = AnonymousUser()
-            print("[JWTAuthMiddleware] No token found in WebSocket upgrade request")
 
         return await super().__call__(scope, receive, send)
