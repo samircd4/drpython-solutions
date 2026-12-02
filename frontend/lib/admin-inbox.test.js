@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+    appendToPages,
+    flattenPages,
+    mapPages,
+    olderPageParam,
     applyClientEvent,
     applyGuestEvent,
     displayName,
@@ -168,5 +172,36 @@ describe('helpers', () => {
             { id: 'd', last_message: { timestamp: '2026-12-03T10:00:00Z' } },
         ];
         expect(sortByRecent(rows).map((r) => r.id)).toEqual(['d', 'b', 'a', 'c']);
+    });
+});
+
+describe('paged history', () => {
+    const page = (ids, has_more = false) => ({ results: ids.map((id) => ({ id, is_read: false })), has_more });
+    const data = { pages: [page([3, 4], true), page([1, 2])], pageParams: [null, 3] };
+
+    it('flattens pages oldest first', () => {
+        expect(flattenPages(data).map((m) => m.id)).toEqual([1, 2, 3, 4]);
+        expect(flattenPages(undefined)).toEqual([]);
+    });
+
+    it('appends to the newest page once', () => {
+        const next = appendToPages(data, { id: 5 });
+        expect(flattenPages(next).map((m) => m.id)).toEqual([1, 2, 3, 4, 5]);
+        expect(next.pages[0].results.at(-1).id).toBe(5);
+        expect(appendToPages(next, { id: 5 })).toBe(next);
+        expect(appendToPages(data, { id: 1 })).toBe(data); // already on an older page
+        expect(appendToPages(undefined, { id: 5 })).toBeUndefined(); // nothing cached yet
+    });
+
+    it('maps every page', () => {
+        const read = mapPages(data, (rows) => rows.map((m) => ({ ...m, is_read: true })));
+        expect(flattenPages(read).every((m) => m.is_read)).toBe(true);
+        expect(read.pageParams).toBe(data.pageParams);
+    });
+
+    it('uses the oldest id of a page as the cursor for the page before it', () => {
+        expect(olderPageParam(page([3, 4], true))).toBe(3);
+        expect(olderPageParam(page([1, 2], false))).toBeUndefined();
+        expect(olderPageParam(page([], true))).toBeUndefined();
     });
 });

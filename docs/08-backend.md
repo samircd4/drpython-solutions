@@ -41,6 +41,7 @@ Each app follows the usual layout: `models.py`, `serializers.py`, `views.py` (DR
 | CORS / CSRF | DEBUG: allow all origins. Production: `CORS_ALLOWED_ORIGINS = [FRONTEND_BASE_URL]` plus the production domains, with credentials allowed |
 | HTTPS | `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS` from env (off by default) |
 | Channel layer | DEBUG: `InMemoryChannelLayer`. Otherwise `RedisPubSubChannelLayer` at `REDIS_URL` |
+| Cache | DEBUG: `LocMemCache` (per process). Otherwise `RedisCache` at `REDIS_CACHE_URL` (default `redis://redis:6379/2`), shared by workers: throttles, chat rate limits, presence |
 | Database | Picked in this order: `DATABASE_URL` (via `dj_database_url`), else PostgreSQL from `POSTGRES_HOST` + `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` (Docker: host `db`), else SQLite `backend/db.sqlite3`. `DB_CONN_MAX_AGE` (default 0: the API runs under ASGI) and `conn_health_checks=True` |
 | Auth model | `users.CustomUser` |
 | DRF auth | `apps.users.authentication.CookieJWTAuthentication` |

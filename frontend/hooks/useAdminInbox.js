@@ -1,10 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, getGuestWatchWebSocketUrl, getWebSocketUrl } from '@/lib/api';
-import { applyClientEvent, applyGuestEvent, markRead } from '@/lib/admin-inbox';
+import {
+    appendToPages,
+    applyClientEvent,
+    applyGuestEvent,
+    mapPages,
+    markRead,
+    olderPageParam,
+} from '@/lib/admin-inbox';
 import { appendUnique, playNotificationSound, sendErrorMessage } from '@/lib/chat-messages';
 import { closeSocket } from '@/lib/close-socket';
 import { queryKeys } from '@/lib/query-keys';
@@ -41,20 +48,30 @@ export function useInboxLists() {
     return { clients, sellers, visitors };
 }
 
-/** History of one client/seller thread. Loading it marks the thread read on the server. */
+export const THREAD_PAGE_SIZE = 50;
+
+/**
+ * History of one client/seller thread, a page of 50 at a time: the newest page first, then
+ * older pages through `fetchNextPage()`. Read it with `flattenPages(query.data)`.
+ * Loading it marks the thread read on the server.
+ */
 export function useThreadMessages(threadId) {
     const queryClient = useQueryClient();
-    return useQuery({
+    return useInfiniteQuery({
         queryKey: queryKeys.admin.chat.thread(threadId),
-        queryFn: async () => {
-            const data = toList(await api.getChatMessages(threadId, true));
-            for (const key of LIST_KEYS) {
-                updateList(queryClient, key, (rows) =>
-                    rows.map((r) => (String(r.chat_thread_id) === String(threadId) ? { ...r, unread_count: 0 } : r)),
-                );
+        queryFn: async ({ pageParam }) => {
+            const page = await api.getAdminChatMessagesPage(threadId, { limit: THREAD_PAGE_SIZE, before: pageParam });
+            if (pageParam == null) {
+                for (const key of LIST_KEYS) {
+                    updateList(queryClient, key, (rows) =>
+                        rows.map((r) => (String(r.chat_thread_id) === String(threadId) ? { ...r, unread_count: 0 } : r)),
+                    );
+                }
             }
-            return data;
+            return page;
         },
+        initialPageParam: null,
+        getNextPageParam: olderPageParam,
         enabled: threadId != null,
     });
 }
@@ -96,7 +113,7 @@ export function useSendThreadMessage(row) {
                 for (const key of LIST_KEYS) queryClient.invalidateQueries({ queryKey: key });
                 return;
             }
-            queryClient.setQueryData(queryKeys.admin.chat.thread(threadId), (old) => appendUnique(old, saved));
+            queryClient.setQueryData(queryKeys.admin.chat.thread(threadId), (old) => appendToPages(old, saved));
         },
     });
 }
@@ -236,7 +253,7 @@ export function useInboxWatchSocket({ enabled, active }) {
                     const row = rows.find((r) => r.user_id === data.client_id);
                     if (row?.chat_thread_id) {
                         queryClient.setQueryData(queryKeys.admin.chat.thread(row.chat_thread_id), (old) =>
-                            old === undefined ? old : appendUnique(old, m),
+                            appendToPages(old, m),
                         );
                     } else {
                         for (const key of LIST_KEYS) queryClient.invalidateQueries({ queryKey: key });
@@ -345,11 +362,13 @@ export function useThreadSocket(threadId) {
                 return;
             }
             if (data.message) {
-                queryClient.setQueryData(key, (old) => (old === undefined ? old : appendUnique(old, data.message)));
+                queryClient.setQueryData(key, (old) => appendToPages(old, data.message));
                 if (data.message.from_client) sendJson({ type: 'read_receipt' });
             } else if (data.type === 'read_receipt') {
                 // is_staff: we read the client's messages; otherwise the client read ours.
-                queryClient.setQueryData(key, (old) => markRead(old, Boolean(data.is_staff), (m) => m.from_client));
+                queryClient.setQueryData(key, (old) =>
+                    mapPages(old, (rows) => markRead(rows, Boolean(data.is_staff), (m) => m.from_client)),
+                );
             }
         };
         ws.onclose = () => {

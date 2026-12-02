@@ -141,6 +141,20 @@ else:
         },
     }
 
+# Cache: throttle counters, chat rate limits and chat presence live here, so with
+# more than one worker they must be shared. Redis outside development.
+if DEBUG:
+    CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": os.environ.get("REDIS_CACHE_URL", "redis://redis:6379/2"),
+        },
+    }
+
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",  # CORS must be placed at the top
     "django.middleware.security.SecurityMiddleware",

@@ -37,7 +37,7 @@ flowchart TB
 | Container | Image / build | Port | Notes |
 |---|---|---|---|
 | `agency_frontend` | `frontend/Dockerfile` (multi-stage: deps → build → runner, `output: 'standalone'`) | 3000 | `NEXT_PUBLIC_*` passed as build args |
-| `agency_api` | `backend/Dockerfile` (uv sync, then `migrate` + `uvicorn --reload`) | 8000 | Source code mounted for hot reload. `/app/.venv` is an anonymous volume |
+| `agency_api` | `backend/Dockerfile` (uv sync, then `migrate` + `uvicorn`: `--reload` when `DJANGO_DEBUG` is true, else `--workers ${UVICORN_WORKERS:-1}`) | 8000 | Source code mounted for hot reload. `/app/.venv` is an anonymous volume |
 | `agency_redis` | `redis:7-alpine` | 6379 | Used only when `DJANGO_DEBUG=False` |
 | `agency_db` | `postgres:16-alpine` | none (Compose network only) | Data in the named volume `pgdata`. Healthcheck `pg_isready`; the API waits for it. The password is `POSTGRES_PASSWORD` in `.env`; the API connects to host `db` (`POSTGRES_HOST`) |
 

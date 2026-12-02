@@ -3,7 +3,10 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import CustomUser, ClientProfile, SellerProfile
-from apps.chat.models import ChatThread # Import ChatThread
+from django.core.cache import cache
+from apps.chat.models import ChatThread
+from apps.chat.selectors import chat_summary
+from apps.chat.serializers import thread_last_message
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -20,7 +23,48 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
 
 
-class SellerProfileSerializer(serializers.ModelSerializer):
+class ChatSummaryFieldsMixin:
+    """
+    chat_thread_id, unread_count, last_message and is_online for a client or seller
+    profile. The admin lists annotate the queryset (apps.chat.selectors), so a
+    page costs a fixed number of queries; a single profile falls back to queries.
+    Reading never creates a thread.
+    """
+
+    def _thread(self, obj):
+        if not obj.user_id:
+            return None
+        try:
+            return obj.user.chat_thread
+        except ChatThread.DoesNotExist:
+            return None
+
+    def get_chat_thread_id(self, obj):
+        summary = chat_summary(obj)
+        if summary is not None:
+            return summary[0]
+        thread = self._thread(obj)
+        return thread.id if thread else None
+
+    def get_unread_count(self, obj):
+        summary = chat_summary(obj)
+        if summary is not None:
+            return summary[1]
+        thread = self._thread(obj)
+        return thread.messages.filter(is_read=False, sender__is_staff=False).count() if thread else 0
+
+    def get_last_message(self, obj):
+        summary = chat_summary(obj)
+        if summary is not None:
+            return summary[2]
+        thread = self._thread(obj)
+        return thread_last_message(thread) if thread else None
+
+    def get_is_online(self, obj):
+        return bool(obj.user_id and cache.get(f"user_online_{obj.user_id}"))
+
+
+class SellerProfileSerializer(ChatSummaryFieldsMixin, serializers.ModelSerializer):
     user_id = serializers.IntegerField(source="user.id", read_only=True)
     username = serializers.CharField(source="user.username", read_only=True)
     email = serializers.EmailField(source="user.email", read_only=True)
@@ -63,42 +107,6 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             return obj.user.avatar.url
         return None
 
-    def get_chat_thread_id(self, obj):
-        try:
-            return obj.user.chat_thread.id
-        except Exception:
-            return None
-
-    def get_unread_count(self, obj):
-        try:
-            if obj.user:
-                thread = obj.user.chat_thread
-                return thread.messages.filter(is_read=False, sender__is_staff=False).count()
-        except Exception:
-            pass
-        return 0
-
-    def get_last_message(self, obj):
-        try:
-            if obj.user:
-                thread = obj.user.chat_thread
-                last = thread.messages.last()
-                if last:
-                    return {
-                        'text': last.text or "Sent an attachment",
-                        'timestamp': last.created_at.isoformat() if hasattr(last.created_at, 'isoformat') else last.created_at,
-                        'from_client': not last.sender.is_staff,
-                        'is_read': last.is_read
-                    }
-        except Exception:
-            pass
-        return None
-
-    def get_is_online(self, obj):
-        from django.core.cache import cache
-        if obj.user:
-            return bool(cache.get(f"user_online_{obj.user.id}"))
-        return False
 
 
 
@@ -154,7 +162,7 @@ class UserMeSerializer(serializers.ModelSerializer):
         return None
 
 
-class ClientProfileSerializer(serializers.ModelSerializer):
+class ClientProfileSerializer(ChatSummaryFieldsMixin, serializers.ModelSerializer):
     user_id = serializers.IntegerField(source="user.id", read_only=True)
     username = serializers.CharField(source="user.username", read_only=True)
     email = serializers.EmailField(source="user.email", read_only=True)
@@ -191,43 +199,6 @@ class ClientProfileSerializer(serializers.ModelSerializer):
             return f"{obj.user.first_name} {obj.user.last_name}".strip()
         return obj.user.username if obj.user else ""
 
-    def get_chat_thread_id(self, obj):
-        """Returns the ID of the chat thread associated with this client's user, or None if not found."""
-        try:
-            return obj.user.chat_thread.id
-        except ChatThread.DoesNotExist:
-            return None
-
-    def get_unread_count(self, obj):
-        try:
-            if obj.user:
-                thread = obj.user.chat_thread
-                return thread.messages.filter(is_read=False, sender__is_staff=False).count()
-        except Exception:
-            pass
-        return 0
-
-    def get_last_message(self, obj):
-        try:
-            if obj.user:
-                thread = obj.user.chat_thread
-                last = thread.messages.last()
-                if last:
-                    return {
-                        'text': last.text or "Sent an attachment",
-                        'timestamp': last.created_at.isoformat() if hasattr(last.created_at, 'isoformat') else last.created_at,
-                        'from_client': not last.sender.is_staff,
-                        'is_read': last.is_read
-                    }
-        except Exception:
-            pass
-        return None
-
-    def get_is_online(self, obj):
-        from django.core.cache import cache
-        if obj.user:
-            return bool(cache.get(f"user_online_{obj.user.id}"))
-        return False
 
 
 class ClientProfileAdminWriteSerializer(serializers.ModelSerializer):

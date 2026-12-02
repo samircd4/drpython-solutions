@@ -30,7 +30,7 @@ consumers ──group_send──> channel layer ──> every consumer in the gr
 ## 2. Client thread lifecycle
 
 1. A client gets `chat_thread_id` from `/auth/me/` (the thread is created on demand).
-2. The frontend loads history over REST with `GET /client/communications/messages/`.
+2. The frontend loads history over REST with `GET /client/communications/messages/` (whole history, or a page with `?limit=&before=`, see [09-api.md](09-api.md)). The admin inbox loads 50 messages at a time (`useInfiniteQuery`; **Load older messages** fetches the page before) and writes socket messages into the newest page (`appendToPages` in `lib/admin-inbox.js`).
 3. It opens `ws/chat/{thread_id}/?token=<access>` (the thread id must be numeric). The consumer checks that the user owns the thread or is staff (`4001` anonymous, `4003` not allowed), joins `chat_{id}` and broadcasts `presence: online`.
 4. Sending `{"message": "…"}` goes through `services.create_chat_message`, the same path as REST: **sender = the socket's user**, text capped at 5,000 characters, then broadcast to `chat_{id}` and `guest_admin_watch`. Each user may send **20 messages a minute** over sockets. A refused message gets `{"type": "error", "detail": "…"}` back on the sender's socket only.
 5. `{"type": "typing", "is_typing": bool}`, `{"type": "presence", "status": "online"|"offline"}` and `{"type": "read_receipt"}` are relayed as `chat_event`. **The server builds these events itself**: `is_typing` must be `true` to count, `status` must be `online` or `offline`, and `is_staff` / `sender_id` always come from the socket's user, so a client can't pose as staff. Any other field, unknown event type or non-JSON frame is ignored. Read receipts set `is_read` on the other side's messages.
@@ -56,7 +56,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 
 - Admin: `hooks/useAdminUnread.js` for the sidebar (threads + guests). The inbox keeps its lists live from `ws/guest-watch/` through `hooks/useAdminInbox.js`.
 - Client: `hooks/useBuyerCommsUnread.js`.
-- Thread list payloads include `unread_count`, `last_message` and `is_online`.
+- Thread list payloads include `unread_count`, `last_message` and `is_online`. `/admin/clients/`, `/admin/sellers/`, `/admin/communications/` and `/admin/guest-communications/` compute them as subquery annotations (`apps/chat/selectors.py`), so a list costs the same number of queries for 5 rows or 500. Listing never creates a thread; `chat_thread_id` stays `null` until the first message. The visitor list carries no messages; the open session loads them from `GET /admin/guest-communications/{id}/`.
 
 ## 5. Scaling and operations
 
@@ -67,7 +67,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 | Timeouts | Set the proxy read timeout ≥ 1 h for idle sockets, or add client pings |
 | Reconnects | The client should reconnect with backoff and fetch history over REST after reconnecting |
 | Token expiry | The access token in the socket URL is checked only at connect time. Reconnect with a fresh token after a refresh |
-| Rate limits | Socket limits are counted in the Django cache (`services.hit_rate_limit`). The default cache is per process, so with several workers point `CACHES` at Redis or each worker counts on its own |
+| Rate limits and presence | Counted in the Django cache (`services.hit_rate_limit`, `user_online_*`, `active_staff_users`). With `DEBUG=False` that is Redis (`REDIS_CACHE_URL`), shared by every worker. The staff presence list is read-modified-written, so two staff connecting at the same instant on different workers can briefly miscount |
 | Client IP | Guest limits key on the IP read like DRF's throttles: with `DRF_NUM_PROXIES` set, the address the last proxy appended to `X-Forwarded-For` |
 
 ## 6. Gaps

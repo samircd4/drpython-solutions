@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Performance
+- **Chat lists cost a fixed number of queries.** `/admin/clients/`, `/admin/sellers/`, `/admin/communications/` and `/admin/guest-communications/` ran several queries per row for the unread count and last message, and the client and seller lists ran a `get_or_create` per row on every load. The summaries are now subquery annotations (`apps/chat/selectors.py`), and listing no longer creates threads (`chat_thread_id` is `null` until the first message). Tests check that the query count doesn't grow with the number of rows.
+- **The visitor list no longer sends every message of every session.** Rows carry only `unread_count` and `last_message` (now with its `id`); the open session loads its messages from the detail endpoint.
+- **Paged chat history.** The history endpoints take `?limit=&before=` and return `{results, has_more}`. The admin inbox loads 50 messages at a time with a **Load older messages** button that keeps your place. Without `limit` the endpoints return the whole history, so the client dashboard and widget are unchanged.
+- **Shared cache.** With `DJANGO_DEBUG=False`, Django's cache is Redis (`REDIS_CACHE_URL`, default `redis://redis:6379/2`), so throttles, chat rate limits and presence hold across workers.
+- **No `--reload` in production.** The API container runs `uvicorn --reload` only when `DJANGO_DEBUG` is true; otherwise `--workers ${UVICORN_WORKERS:-1}`. Rebuild the image on the server for it to apply.
+
 ### Security
 - **Chat sockets no longer trust the client's frames.** A signed-in client could send `{"type": "typing", "is_staff": true, "sender_id": …}` or a `presence` event and the server relayed every field, so staff typing or presence could be faked; a visitor's typing event was spread into the admin feed the same way. Typing, presence and read-receipt events are now built by the server from the socket's user, and anything else in the frame is dropped.
 - **Chat socket messages go through the service layer.** Messages sent over `ws/chat/` skipped `services.create_chat_message`, so they had no 5,000-character cap. Visitor messages and staff replies to visitors had no cap either. All of them are now validated, and a refused message gets an `{"type": "error"}` frame.
