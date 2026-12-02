@@ -787,6 +787,7 @@ export const api = {
         if (params.stage) qs.set("stage", params.stage);
         if (params.priority) qs.set("priority", params.priority);
         if (params.search) qs.set("search", params.search);
+        if (params.client) qs.set("client", params.client);
         const url = qs.toString() ? `/admin/projects/?${qs.toString()}` : "/admin/projects/";
         return request(url);
     },

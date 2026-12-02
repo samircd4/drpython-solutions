@@ -22,8 +22,6 @@ const eslintConfig = defineConfig([
       "app/admin/cms/page.jsx",
       "app/admin/communications/page.jsx",
       "app/admin/projects/page.jsx",
-      "app/admin/reviews/page.jsx",
-      "app/admin/services/page.jsx",
       "components/dashboard/Billing.jsx",
       "components/dashboard/Communications.jsx",
       "components/dashboard/ProjectSidebar.jsx",
