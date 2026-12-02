@@ -141,25 +141,30 @@ mkdir -p ~/backups && cp -p backend/db.sqlite3 ~/backups/db-pre-postgres-$(date 
 # 1. Stop the website so nothing new is written after the dump
 docker compose stop drpython_frontend
 
-# 2. Dump with the CURRENT (SQLite) code, before pulling
+# 2. Dump with the CURRENT (SQLite) code, before pulling, and save the row counts
+COUNT='from django.apps import apps; [print(m._meta.label, m.objects.count()) for m in apps.get_models() if m._meta.app_label in ("users","billing","chat","cms","leads","projects","services")]'
+docker compose exec -T drpython_backend uv run manage.py shell -c "$COUNT" > ~/backups/counts-sqlite.txt
 docker compose exec -T drpython_backend uv run manage.py dumpdata --natural-foreign --natural-primary   -e contenttypes -e auth.permission -e admin.logentry -e sessions --indent 2 -o /app/data.json
 
-# 3. New code + the database password
+# 3. New code + the database password (printf adds the newline .env may lack)
 git pull origin master
-echo "POSTGRES_PASSWORD=$(openssl rand -base64 32 | tr -d '/+=')" >> .env
+grep -q '^POSTGRES_PASSWORD=.' .env || printf '\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -base64 32 | tr -d '/+=')" >> .env
 
-# 4. Start Postgres and the API (the API container runs `migrate` on start)
+# 4. Start Postgres and the API (the API container runs `migrate` on start).
+#    Wait until those migrations are finished before loading data.
 docker compose up -d --build -V db drpython_backend
+until docker compose exec -T drpython_backend uv run manage.py migrate --check >/dev/null 2>&1; do sleep 5; done
 
 # 5. Load the data
 docker compose exec -T drpython_backend uv run manage.py loaddata /app/data.json
 
-# 6. Check, then bring the website back
-docker compose exec -T drpython_backend uv run manage.py shell -c "from django.apps import apps; [print(m._meta.label, m.objects.count()) for m in apps.get_models() if m._meta.app_label in ('users','billing','chat','cms','leads','projects','services')]"
+# 6. Compare the counts (no output = identical), then bring the website back
+docker compose exec -T drpython_backend uv run manage.py shell -c "$COUNT" > ~/backups/counts-postgres.txt
+diff ~/backups/counts-sqlite.txt ~/backups/counts-postgres.txt && echo "COUNTS MATCH"
 docker compose up -d --build drpython_frontend
 ```
 
-Compare the counts from step 6 with the same command run against SQLite before step 3 (or count the objects per model in `backend/data.json`). Then log in as admin and open leads, projects and billing. Keep `backend/data.json` and the SQLite copy off the server's public paths; delete `data.json` once you're happy, since it holds user data.
+Only run the last line if step 6 prints `COUNTS MATCH`. If it doesn't, keep the website stopped and roll back (below). Then log in as admin and open leads, projects and billing. Keep `backend/data.json` and the SQLite copy off the server's public paths; delete `data.json` once you're happy, since it holds user data.
 
 **If something goes wrong:** `git checkout <previous-sha>` and `docker compose up -d --build -V drpython_backend drpython_frontend`. The old code reads `backend/db.sqlite3`, which steps 1–5 never change, and ignores `POSTGRES_PASSWORD`. Stop the leftover database with `docker compose stop db` if it's still running.
 
