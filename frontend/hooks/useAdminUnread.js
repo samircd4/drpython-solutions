@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getGuestWatchWebSocketUrl } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { toList } from '@/lib/to-list';
+import { closeSocket } from '@/lib/close-socket';
 
 const POLL_MS = 30_000;
 
@@ -45,6 +46,11 @@ export function useAdminUnread({ enabled = true } = {}) {
     const onLeads = pathname === '/admin/leads';
     const onReviews = pathname === '/admin/reviews';
     const onComms = pathname === '/admin/communications';
+    // The inbox keeps these lists live itself (useAdminInbox); refetching there would race it.
+    const onCommsRef = useRef(onComms);
+    useEffect(() => {
+        onCommsRef.current = onComms;
+    }, [onComms]);
 
     const leads = useQuery({
         queryKey: queryKeys.admin.leads,
@@ -94,6 +100,7 @@ export function useAdminUnread({ enabled = true } = {}) {
         ws.onmessage = (event) => {
             try {
                 const { type } = JSON.parse(event.data);
+                if (onCommsRef.current) return;
                 if (type === 'new_message' || type === 'client_message') {
                     queryClient.invalidateQueries({ queryKey: queryKeys.admin.clients });
                     queryClient.invalidateQueries({ queryKey: queryKeys.admin.guestSessions });
@@ -102,7 +109,7 @@ export function useAdminUnread({ enabled = true } = {}) {
                 // Ignore malformed frames.
             }
         };
-        return () => ws.close();
+        return () => closeSocket(ws);
     }, [enabled, queryClient]);
 
     // localStorage is only read once data exists, which never happens during SSR.

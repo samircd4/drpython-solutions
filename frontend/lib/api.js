@@ -1002,7 +1002,7 @@ export const api = {
      */
     async getChatMessages(threadId, isStaff = false) {
         if (isStaff) {
-            return request(`/admin/communications/${threadId}/messages/`);
+            return request(`/admin/communications/${encodeURIComponent(threadId)}/messages/`);
         }
         return request('/client/communications/messages/');
     },
@@ -1016,7 +1016,7 @@ export const api = {
      */
     async sendChatMessage(threadId, text, isStaff = false) {
         if (isStaff) {
-            return request(`/admin/communications/${threadId}/send_message/`, {
+            return request(`/admin/communications/${encodeURIComponent(threadId)}/send_message/`, {
                 method: "POST",
                 body: JSON.stringify({ text }),
             });
@@ -1038,6 +1038,22 @@ export const api = {
         if (text) body.append("text", text);
         if (file) body.append("attachment", file);
         return request('/client/communications/send_message/', {
+            method: "POST",
+            body,
+        });
+    },
+
+    /**
+     * [Admin] Send a message, optionally with one file, into a client's or seller's thread.
+     * POST /admin/communications/{threadId}/send_message/ (multipart). Same file rules as the
+     * client side; the server broadcasts the saved message to the thread's WebSocket.
+     * `threadId` may also be a username, which starts the thread if there isn't one yet.
+     */
+    async sendAdminChatMessageWithAttachment(threadId, text, file) {
+        const body = new FormData();
+        if (text) body.append("text", text);
+        if (file) body.append("attachment", file);
+        return request(`/admin/communications/${encodeURIComponent(threadId)}/send_message/`, {
             method: "POST",
             body,
         });

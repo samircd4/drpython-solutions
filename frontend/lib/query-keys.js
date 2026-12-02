@@ -23,6 +23,10 @@ export const queryKeys = {
         clients: ['admin', 'clients'],
         sellers: ['admin', 'sellers'],
         guestSessions: ['admin', 'guest-sessions'],
+        chat: {
+            thread: (threadId) => ['admin', 'chat', 'thread', String(threadId)],
+            guest: (sessionId) => ['admin', 'chat', 'guest', String(sessionId)],
+        },
         billing: {
             all: ['admin', 'billing'],
             stats: ['admin', 'billing', 'stats'],
