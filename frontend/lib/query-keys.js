@@ -13,6 +13,8 @@ export const queryKeys = {
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
     },
     admin: {
+        stats: ['admin', 'stats'],
+        activity: ['admin', 'activity'],
         leads: ['admin', 'leads'],
         reviews: ['admin', 'reviews'],
         clients: ['admin', 'clients'],

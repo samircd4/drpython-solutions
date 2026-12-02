@@ -63,7 +63,7 @@ Users with `user_role` of `seller` or `both` switch with `POST /auth/switch-role
 
 | Route | Feature | API |
 |---|---|---|
-| `/admin` | Command center: stat cards (clients, active projects, new leads, MRR), project status donut, client acquisition bars, revenue trend, **client world map**, recent activity | `/admin/stats/`, `/admin/activity/` |
+| `/admin` | Dashboard: stat cards (revenue this month, active projects, leads with new count, clients), revenue line (paid invoices, 6 months), project status donut, client acquisition bars with month-over-month change, **client world map** (zoom and pan, hover cards per client and country), recent activity. Each chart shows an empty state when there's no data (no placeholder data) | `/admin/stats/`, `/admin/activity/` |
 | `/admin/projects` | Grid or list view, search, filters (stage, priority, status), new project | `/admin/projects/` |
 | `/admin/projects/[id]` | Management view: edit fields, milestones (add, toggle, reorder, delete), file uploads, internal notes, portfolio image, linked billing, client info | `/admin/projects/{id}/…` (milestones, files, notes, proposals, invoices) |
 | `/admin/services` (+ `/new`, `/[id]/edit`) | Services table and full editor: basics, flags (featured, published, new), descriptions, cover and gallery, badges, features, roadmap, FAQs, **tiers** | `/admin/services/` (ViewSet), `/admin/services/upload-image/` |

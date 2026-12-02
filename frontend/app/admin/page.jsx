@@ -1,273 +1,142 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import {
-    Zap,
-    Users,
-    Briefcase,
-    TrendingUp,
-    DollarSign,
-    Activity,
-    Clock,
-    CheckCircle2,
-    AlertCircle,
-    Loader2,
-} from 'lucide-react';
-import { api } from '@/lib/api';
+import { Activity, Briefcase, CheckCircle2, Clock, DollarSign, Users, Zap } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
+import RevenueChart from '@/components/admin/RevenueChart';
 import ProjectStatusChart from '@/components/admin/ProjectStatusChart';
 import ClientAcquisitionChart from '@/components/admin/ClientAcquisitionChart';
-
-import { LineChart, Line, CartesianGrid, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import ClientMap from '@/components/admin/ClientMap';
+import { useAdminActivity, useAdminStats } from '@/hooks/useAdminStats';
 
-const StatusIcon = ({ status }) => {
-    if (status === 'new')
-        return (
-            <span className="w-2 h-2 rounded-full bg-brand-teal animate-pulse inline-block" />
-        );
-    if (status === 'done')
-        return <CheckCircle2 size={12} className="text-emerald-400" />;
-    return <Clock size={12} className="text-yellow-400" />;
+const usd = (n) => `$${Number(n || 0).toLocaleString()}`;
+
+function StatCard({ label, value, hint, icon: Icon }) {
+    return (
+        <Card className="gap-2 py-4">
+            <CardHeader className="px-4">
+                <CardDescription className="flex items-center justify-between gap-2">
+                    {label}
+                    <Icon className="size-4 text-muted-foreground" aria-hidden />
+                </CardDescription>
+                <CardTitle className="text-2xl font-semibold tabular-nums">{value}</CardTitle>
+            </CardHeader>
+            {hint && <CardContent className="px-4 text-xs text-muted-foreground">{hint}</CardContent>}
+        </Card>
+    );
+}
+
+const ACTIVITY_ICON = {
+    new: <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />,
+    pending: <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />,
+    done: <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />,
 };
 
-const fadeIn = (delay = 0) => ({
-    initial: { opacity: 0, y: 5 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.4, delay },
-});
-
-export default function AdminCommandCenter() {
-    const [stats, setStats] = useState(null);
-    const [activity, setActivity] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-
-    useEffect(() => {
-        async function fetchData() {
-            try {
-                setLoading(true);
-                const [statsRes, activityRes] = await Promise.all([
-                    api.getAdminStats(),
-                    api.getAdminActivity(),
-                ]);
-                setStats(statsRes);
-                const normalized = (Array.isArray(activityRes)
-                    ? activityRes
-                    : activityRes.results || []
-                ).map((item) => ({
-                    text: item.action_text,
-                    time: new Date(item.timestamp).toLocaleString(),
-                    status:
-                        item.action_text?.toLowerCase().includes('created') ||
-                            item.action_text?.toLowerCase().includes('new')
-                            ? 'new'
-                            : item.action_text?.toLowerCase().includes('pending') ||
-                                item.action_text?.toLowerCase().includes('quote')
-                                ? 'pending'
-                                : 'done',
-                }));
-                setActivity(normalized.slice(0, 8));
-            } catch (err) {
-                setError(err.message);
-            } finally {
-                setLoading(false);
-            }
-        }
-        fetchData();
-    }, []);
-
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center min-h-[60vh]">
-                <div className="flex flex-col items-center gap-3">
-                    <Loader2 size={32} className="animate-spin text-brand-teal" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
-                        Decrypting Command Space...
-                    </span>
-                </div>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-center">
-                    <AlertCircle size={24} className="text-brand-red mx-auto mb-2" />
-                    <p className="text-slate-500 text-sm">{error}</p>
-                </div>
-            </div>
-        );
-    }
-
-    const statCards = [
-        {
-            label: 'Monthly Revenue',
-            value:
-                stats?.mrr != null
-                    ? `$${Number(stats.mrr).toLocaleString()}`
-                    : '$0',
-            icon: <DollarSign className="text-brand-teal" />,
-            sub: 'MRR',
-        },
-        {
-            label: 'Active Projects',
-            value: String(stats?.active_projects ?? 0),
-            icon: <Briefcase className="text-brand-blue" />,
-            sub: 'Stable',
-        },
-        {
-            label: 'Open Leads',
-            value: String(stats?.total_leads ?? 0),
-            icon: <Zap className="text-brand-red" />,
-            sub: stats?.new_leads ? `+${stats.new_leads} new` : '',
-        },
-        {
-            label: 'Total Clients',
-            value: String(stats?.total_clients ?? 0),
-            icon: <Users className="text-brand-indigo" />,
-            sub: '',
-        },
-    ];
-
+function ActivityCard() {
+    const { data: items, isPending, isError, error, refetch } = useAdminActivity();
     return (
-        <div className="space-y-6">
-            <motion.div
-                {...fadeIn()}
-                className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4"
-            >
-                <div>
-                    <h1 className="text-2xl font-black text-white mb-1 tracking-tight uppercase">
-                        Command Center
-                    </h1>
-                    <p className="text-slate-500 text-xs">
-                        Agency-wide overview and real-time activity.
-                    </p>
-                </div>
-                <div className="flex items-center gap-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">
-                    <Activity size={12} className="text-brand-teal" />
-                    Last updated: just now
-                </div>
-            </motion.div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-                {statCards.map((stat, i) => (
-                    <motion.div
-                        key={i}
-                        {...fadeIn(i * 0.08)}
-                        className="p-5 rounded-xl glass border border-white/5 relative overflow-hidden group"
-                    >
-                        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                            {React.cloneElement(stat.icon, { size: 24 })}
-                        </div>
-                        <div className="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] mb-2">
-                            {stat.label}
-                        </div>
-                        <div className="text-2xl font-black text-white mb-0.5">
-                            {stat.value}
-                        </div>
-                        {stat.sub && (
-                            <div className="text-[9px] font-bold text-brand-teal">
-                                {stat.sub}
-                            </div>
-                        )}
-                    </motion.div>
-                ))}
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-6">
-                <motion.div
-                    {...fadeIn(0.3)}
-                    className="p-5 rounded-2xl bg-white/[0.02]"
-                >
-                    <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-base font-black text-white uppercase tracking-tight flex items-center gap-2">
-                            <TrendingUp size={14} className="text-brand-teal" /> Revenue
-                            Overview
-                        </h2>
-                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
-                            Last 6 months
-                        </span>
-                    </div>
-                    <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart
-                                data={stats?.revenue_overview || []}
-                                margin={{
-                                    top: 5,
-                                    right: 30,
-                                    left: 20,
-                                    bottom: 5,
-                                }}
-                            >
-                                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                                <XAxis dataKey="name" stroke="#94A3B8" />
-                                <YAxis stroke="#94A3B8" />
-                                <Tooltip
-                                    contentStyle={{
-                                        backgroundColor: '#1E293B',
-                                        border: 'none',
-                                        borderRadius: '8px',
-                                        color: '#E2E8F0',
-                                    }}
-                                    itemStyle={{ color: '#E2E8F0' }}
-                                    labelStyle={{ color: '#94A3B8' }}
-                                />
-                                <Line
-                                    type="monotone"
-                                    dataKey="revenue"
-                                    stroke="#22D3EE" // Tailwind cyan-400
-                                    activeDot={{ r: 8 }}
-                                />
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
-                </motion.div>
- 
-                <motion.div
-                    {...fadeIn(0.35)}
-                    className="p-5 rounded-2xl bg-white/[0.02]"
-                >
-                    <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-base font-black text-white uppercase tracking-tight flex items-center gap-2 mb-5">
-                            <Activity size={14} className="text-brand-red" /> Recent Activity
-                        </h2>
-                    </div>
-                    <div className="h-64 overflow-y-auto pr-2">
-                        {activity.length === 0 && (
-                            <p className="text-xs text-slate-500 italic">
-                                No recent activity yet.
-                            </p>
-                        )}
-                        {activity.map((item, i) => (
-                            <div
-                                key={i}
-                                className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-white/5 transition-all group"
-                            >
-                                <div className="mt-0.5 shrink-0">
-                                    <StatusIcon status={item.status} />
-                                </div>
-                                <div className="flex-grow min-w-0">
-                                    <p className="text-xs font-bold text-slate-400 group-hover:text-slate-300 transition-colors leading-relaxed">
-                                        {item.text}
-                                    </p>
-                                    <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mt-0.5">
-                                        {item.time}
-                                    </p>
-                                </div>
-                            </div>
+        <Card className="gap-4">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <Activity className="size-4 text-primary" aria-hidden />
+                    Recent activity
+                </CardTitle>
+                <CardDescription>Latest changes across projects and leads</CardDescription>
+            </CardHeader>
+            <CardContent>
+                {isPending ? (
+                    <div className="space-y-3">
+                        {Array.from({ length: 5 }, (_, i) => (
+                            <Skeleton key={i} className="h-10" />
                         ))}
                     </div>
-                </motion.div>
+                ) : isError ? (
+                    <ErrorState title="Could not load activity" error={error} onRetry={refetch} />
+                ) : items.length === 0 ? (
+                    <EmptyState icon={Activity} title="No activity yet" className="h-64" />
+                ) : (
+                    <ScrollArea className="h-64 pr-3">
+                        <ol className="space-y-3">
+                            {items.map((item, i) => (
+                                <li key={item.id ?? i} className="flex gap-3">
+                                    {ACTIVITY_ICON[item.kind]}
+                                    <div className="min-w-0">
+                                        <p className="text-sm text-foreground">{item.text}</p>
+                                        <time dateTime={item.timestamp} className="text-xs text-muted-foreground">
+                                            {new Date(item.timestamp).toLocaleString()}
+                                        </time>
+                                    </div>
+                                </li>
+                            ))}
+                        </ol>
+                    </ScrollArea>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
+function DashboardSkeleton() {
+    return (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {Array.from({ length: 4 }, (_, i) => (
+                    <Skeleton key={i} className="h-28" />
+                ))}
             </div>
- 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-                <ProjectStatusChart data={stats?.project_status} />
-                <ClientAcquisitionChart data={stats?.client_acquisition} />
+            <div className="grid gap-4 xl:grid-cols-2">
+                <Skeleton className="h-80" />
+                <Skeleton className="h-80" />
             </div>
- 
-            <ClientMap data={stats?.map_data} />
+        </div>
+    );
+}
+
+export default function AdminDashboardPage() {
+    const { data: stats, isPending, isError, error, refetch } = useAdminStats();
+
+    return (
+        <div className="space-y-4">
+            <PageHeader title="Dashboard" description="Agency-wide overview and recent activity." />
+
+            {isPending ? (
+                <DashboardSkeleton />
+            ) : isError ? (
+                <ErrorState title="Could not load the dashboard" error={error} onRetry={refetch} />
+            ) : (
+                <>
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <StatCard label="Revenue this month" value={usd(stats.mrr)} hint="Paid invoices" icon={DollarSign} />
+                        <StatCard
+                            label="Active projects"
+                            value={stats.active_projects ?? 0}
+                            hint="Not yet complete"
+                            icon={Briefcase}
+                        />
+                        <StatCard
+                            label="Leads"
+                            value={stats.total_leads ?? 0}
+                            hint={stats.new_leads ? `${stats.new_leads} new` : 'None new'}
+                            icon={Zap}
+                        />
+                        <StatCard label="Clients" value={stats.total_clients ?? 0} icon={Users} />
+                    </div>
+
+                    <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
+                        <RevenueChart data={stats.revenue_overview} />
+                        <ActivityCard />
+                    </div>
+
+                    <div className="grid gap-4 xl:grid-cols-2">
+                        <ProjectStatusChart data={stats.project_status} />
+                        <ClientAcquisitionChart data={stats.client_acquisition} />
+                    </div>
+
+                    <ClientMap data={stats.map_data} />
+                </>
+            )}
         </div>
     );
 }
