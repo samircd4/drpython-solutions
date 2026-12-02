@@ -34,11 +34,14 @@ POSTGRES_PASSWORD=<32+ random chars>   # used by the db container and by Django
 SESSION_COOKIE_SECURE=True
 CSRF_COOKIE_SECURE=True
 SECURE_HSTS_SECONDS=31536000
+SECURE_SSL_REDIRECT=False   # keep False: Nginx redirects HTTP to HTTPS (see below)
 STRIPE_SECRET_KEY=sk_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 GOOGLE_CLIENT_ID=...
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=...
 ```
+
+Leave `SECURE_SSL_REDIRECT` off. Certbot's Nginx config already redirects HTTP to HTTPS for browsers. With it on, Django would also redirect the Next.js server's internal `http://drpython-api:8000` calls (no `X-Forwarded-Proto`), the `/admin` guard would fail closed, and nobody could open the admin.
 
 ## 3. Nginx reference config
 
@@ -83,6 +86,7 @@ TLS: `sudo certbot --nginx -d drpythonsolutions.com -d www.drpythonsolutions.com
 ## 4. Release procedure
 
 ```bash
+# First time on a new server? Use §10 instead.
 ssh <vps>
 cd /path/to/drpython-solutons
 git pull origin master
@@ -114,7 +118,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | Remove `--reload` from the API CMD | File watching wastes CPU in production | Separate production CMD or a compose override: `uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 2` |
 | Don't bind-mount source in production | Immutable releases | Add a `docker-compose.prod.yml` override without the `./backend:/app` volume. Mount only `media/` and the DB as named volumes |
 | Shared cache for rate limits | Throttle counters use Django's default per-process cache, so with `--workers 2` each worker counts separately (limits double) | Add `CACHES` with `django.core.cache.backends.redis.RedisCache` on the existing Redis |
-| Don't publish Redis or ports 8000/3000 | Attack surface | Bind to `127.0.0.1:` in compose, or use the internal network only |
+| ✅ Don't publish Redis or ports 8000/3000 | Attack surface. Docker's port rules bypass `ufw`, so a bare `"6379:6379"` is open to the internet even with the firewall on | Done 2026-12-02: `docker-compose.yml` binds all three to `127.0.0.1` |
 | Restart policies | Already `restart: always` | — |
 | Static and media through Nginx | Takes load off Django | `location /media/ { alias …/backend/media/; }` (only for public media; see risk R9) |
 
@@ -175,3 +179,47 @@ Register the webhook endpoint `https://api.drpythonsolutions.com/billing/stripe/
 # daily 02:30 — DB + media backup (see 17-operations.md)
 30 2 * * * /path/to/backup.sh
 ```
+
+## 10. First-time install on a new server
+
+For a fresh VPS with no old data (production is being rebuilt this way, so §7 is not needed). Plan about 30 minutes. Needs the DNS A records for `drpythonsolutions.com`, `www` and `api` pointing at the server first.
+
+```bash
+# 0. Prerequisites: Docker Engine + Compose plugin, Nginx, Certbot, git. Firewall: SSH and web only
+sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
+
+# 1. Code
+sudo mkdir -p /srv && sudo chown "$USER" /srv
+git clone https://github.com/samircd4/drpython-solutions.git /srv/drpython-solutons
+cd /srv/drpython-solutons
+
+# 2. .env: start from the example, fill in every value from §2, keep it private
+cp .env.example .env && chmod 600 .env
+python3 -c "import secrets; print(secrets.token_urlsafe(64))"   # paste as DJANGO_SECRET_KEY
+openssl rand -base64 32 | tr -d '/+='                            # paste as POSTGRES_PASSWORD
+nano .env
+
+# 3. Build and start. The API runs `migrate` on start; wait for it to finish
+docker compose up -d --build
+until docker compose exec -T drpython_backend uv run manage.py migrate --check >/dev/null 2>&1; do sleep 5; done
+
+# 4. Static files, settings check, your admin account
+docker compose exec drpython_backend uv run manage.py collectstatic --noinput
+docker compose exec drpython_backend uv run manage.py check --deploy   # expect only drf_spectacular W002 warnings
+docker compose exec drpython_backend uv run manage.py createsuperuser
+docker compose exec drpython_backend uv run manage.py seed_services    # optional: the service catalogue
+
+# 5. Nginx + TLS: put the §3 config in place (without the `listen 443` lines; Certbot adds them)
+sudo nano /etc/nginx/sites-available/drpython
+sudo ln -s /etc/nginx/sites-available/drpython /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d drpythonsolutions.com -d www.drpythonsolutions.com -d api.drpythonsolutions.com
+```
+
+Then:
+- **Never run `seed` on production.** It creates `admin` and other accounts with known passwords. It now refuses to run when `DJANGO_DEBUG=False`.
+- `.env` must have `POSTGRES_PASSWORD` **before** step 3: Postgres only reads it when it first creates the `pgdata` volume. To change it later, use `ALTER USER` in `psql`, or (only while the database is still empty) `docker compose down -v` and start again.
+- Cron jobs from §9, and `backup.sh` from [17-operations.md §4](17-operations.md#4-backups--restore). Do a test restore once.
+- The Stripe webhook from §8.
+- Run the post-deploy checks in §4.
+

@@ -16,7 +16,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `DATABASE_URL` | No | unset | — | — | Optional override, e.g. a managed Postgres: a `postgres://` URL with user, password, host, port and database name. Wins over `POSTGRES_*` |
 | `DB_CONN_MAX_AGE` | No | `0` | `0` | `0` | Seconds to keep DB connections open. Keep 0 under ASGI |
 | `REDIS_URL` | When `DEBUG=False` | `redis://redis:6379/1` | — | `redis://redis:6379/1` | Channels layer |
-| `SECURE_SSL_REDIRECT` | No | `False` | `False` | `True`* | Redirect HTTP to HTTPS |
+| `SECURE_SSL_REDIRECT` | No | `False` | `False` | `False`* | Redirect HTTP to HTTPS. Nginx does this in production |
 | `SESSION_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure session cookie |
 | `CSRF_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure CSRF cookie |
 | `SECURE_HSTS_SECONDS` | No | `0` | `0` | `31536000` | HSTS max-age |
@@ -26,7 +26,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `GOOGLE_CLIENT_ID` | For Google login | `""` | `…apps.googleusercontent.com` | same | Verifies Google ID tokens |
 | `DRF_NUM_PROXIES` | No | `1` | `1` (or `0` with nothing in front) | `1` (nginx). `2` if a CDN such as Cloudflare also sits in front | How many proxies append to `X-Forwarded-For`. Throttles count the client IP the last proxy saw, so spoofed headers can't dodge them |
 
-\* Only if the proxy forwards `X-Forwarded-Proto` and Django is set to trust it. Otherwise HTTPS redirects loop.
+\* Keep it `False` behind Nginx. The Next.js server calls the API over plain HTTP inside Docker (`API_INTERNAL_URL`) with no `X-Forwarded-Proto`, so Django would redirect those calls and the `/admin` guard would lock everyone out.
 
 **Planned:** `ALLOWED_HOSTS` from env (it's currently `["*"]` with `DEBUG`).
 

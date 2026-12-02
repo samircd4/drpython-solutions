@@ -13,6 +13,14 @@ All notable changes to this project are recorded here. The format is based on [K
 - Turning on 2FA would have failed on PostgreSQL: `CustomUser.otp_secret` was 16 characters but pyotp makes 32-character secrets (SQLite never enforced the limit). Widened to 64 (`users.0004_widen_otp_secret`), with a regression test.
 
 ### Security
+- **R11 fixed:** `docker-compose.yml` publishes Redis, the API and the frontend on `127.0.0.1` only. Before, Redis (no password), uvicorn and Next.js listened on every interface, and Docker's port rules bypass `ufw`, so a new VPS would have exposed them to the internet. Nginx on the host still reaches `127.0.0.1:3000` and `:8000`; local `http://localhost:…` URLs are unchanged.
+- `manage.py seed` refuses to run when `DEBUG=False` (it creates `admin` and other accounts with known passwords). Regression test in `apps/cms/tests.py`.
+- Docs: keep `SECURE_SSL_REDIRECT=False` in production. Nginx redirects browsers; with it on, Django would redirect the Next.js server's internal `http://drpython-api:8000` calls and the `/admin` guard would lock everyone out.
+
+### Added
+- [15-deployment.md §10](15-deployment.md#10-first-time-install-on-a-new-server): first-time install on a new server (firewall, `.env`, build, wait for migrations, `createsuperuser`, Nginx + Certbot, cron, backups, Stripe). Production will be rebuilt this way, so the §7 SQLite cutover isn't needed.
+
+### Security
 - The API image no longer bakes in user data: `backend/.dockerignore` now excludes `*.sqlite3`, `data.json`, `media/`, `staticfiles/` and `.env` (before, `COPY . .` put the SQLite database and uploads into the image). Compose mounts `./backend` at `/app`, so the running container is unchanged.
 - The `db` container publishes no port; only the API reaches it over the Compose network.
 - `backend/apps/users/tests.py` generates its test passwords at runtime instead of writing username/password pairs inline. GitGuardian flagged one (a fake value for the "too similar to the username" test) on PR #7. Example password values in `.env.example` and docs/13 are now empty or placeholders.

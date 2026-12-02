@@ -121,7 +121,7 @@ These come from the code review done while writing these docs, plus `frontend/NE
 - ✅ ~~Uncommitted model changes in the `services` app~~ (migration `services.0007`).
 - ✅ ~~The `/admin/*` route guard only checks that a cookie exists~~ (fixed 2026-12-02, R3: `proxy.js` asks `/auth/me/` and allows staff only).
 - ✅ ~~No rate limiting on login, register, leads or comments~~ (fixed 2026-12-02, R6) and ~~no server-side password rules~~ (fixed 2026-12-02, R10).
-- ✅ ~~SQLite in production~~ (2026-12-02: PostgreSQL 16, [ADR-0009](adr/0009-postgresql.md). Production still needs the one-time cutover in [15-deployment.md §7](15-deployment.md#7-one-time-move-production-from-sqlite-to-postgresql).)
+- ✅ ~~SQLite in production~~ (2026-12-02: PostgreSQL 16, [ADR-0009](adr/0009-postgresql.md). Production will be rebuilt as a fresh install ([15-deployment.md §10](15-deployment.md#10-first-time-install-on-a-new-server)), so the SQLite cutover in §7 isn't needed.)
 
 ### P1 — product
 - Notifications for new leads, messages and payments (email, Slack or Discord), via signals or a task queue.
