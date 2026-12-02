@@ -4,6 +4,8 @@ import tempfile
 from unittest import mock
 
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from PIL import Image
@@ -12,7 +14,7 @@ from rest_framework.test import APIClient
 
 from apps.chat.models import ChatThread, ChatMessage, GuestChatMessage, GuestChatSession
 from apps.chat.services import MAX_ATTACHMENT_BYTES, MAX_TEXT_LENGTH
-from apps.users.models import CustomUser
+from apps.users.models import ClientProfile, CustomUser, SellerProfile
 
 CLIENT_SEND_URL = "/client/communications/send_message/"
 CLIENT_MESSAGES_URL = "/client/communications/messages/"
@@ -275,3 +277,134 @@ class GuestReplyTests(TestCase):
         self.api.force_authenticate(user)
         res = self.api.post(self.url(), {"text": "hi"}, format="json")
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class ChatListAndPagingTests(TestCase):
+    """Phase 2: list summaries are annotations (fixed query count) and history pages."""
+
+    def setUp(self):
+        cache.clear()
+        self.api = APIClient()
+        self.staff = CustomUser.objects.create_user(username="staff", email="s@example.com", password="pw-s-12345", is_staff=True)
+        self.api.force_authenticate(self.staff)
+
+    def make_client(self, n, messages=2, unread=1):
+        user = CustomUser.objects.create_user(username=f"c{n}", email=f"c{n}@example.com", password="pw-c-12345")
+        ClientProfile.objects.get_or_create(user=user)
+        thread = ChatThread.objects.create(client=user)
+        for i in range(messages):
+            ChatMessage.objects.create(thread=thread, sender=user, text=f"hi {i}", is_read=i >= unread)
+        ChatMessage.objects.create(thread=thread, sender=self.staff, text="", is_read=False, attachment="chat_attachments/x.pdf")
+        return user, thread
+
+    # ── Client and seller lists ──────────────────────────────────────────
+    def test_client_list_summary(self):
+        user, thread = self.make_client(1, messages=3, unread=2)
+        row = next(r for r in self.api.get("/admin/clients/").json() if r["user_id"] == user.id)
+        self.assertEqual(row["chat_thread_id"], thread.id)
+        self.assertEqual(row["unread_count"], 2)
+        self.assertEqual(row["last_message"]["text"], "Sent an attachment")  # attachment-only, from staff
+        self.assertFalse(row["last_message"]["from_client"])
+        self.assertFalse(row["last_message"]["is_read"])
+
+    def test_client_list_query_count_does_not_grow_with_rows(self):
+        self.make_client(1)
+        with CaptureQueriesContext(connection) as one:
+            self.assertEqual(self.api.get("/admin/clients/").status_code, 200)
+        for n in range(2, 7):
+            self.make_client(n)
+        with CaptureQueriesContext(connection) as six:
+            self.assertEqual(len(self.api.get("/admin/clients/").json()), 6)
+        self.assertEqual(len(six), len(one))
+
+    def test_listing_never_creates_threads(self):
+        user = CustomUser.objects.create_user(username="quiet", email="q@example.com", password="pw-q-12345")
+        ClientProfile.objects.get_or_create(user=user)
+        row = next(r for r in self.api.get("/admin/clients/").json() if r["user_id"] == user.id)
+        self.assertIsNone(row["chat_thread_id"])
+        self.assertEqual(row["unread_count"], 0)
+        self.assertIsNone(row["last_message"])
+        self.assertFalse(ChatThread.objects.filter(client=user).exists())
+
+    def test_seller_list_summary(self):
+        user = CustomUser.objects.create_user(username="sel", email="sel@example.com", password="pw-s-12345")
+        SellerProfile.objects.get_or_create(user=user)
+        thread = ChatThread.objects.create(client=user)
+        ChatMessage.objects.create(thread=thread, sender=user, text="ready", is_read=False)
+        row = next(r for r in self.api.get("/admin/sellers/").json() if r["user_id"] == user.id)
+        self.assertEqual((row["chat_thread_id"], row["unread_count"]), (thread.id, 1))
+        self.assertEqual(row["last_message"]["text"], "ready")
+        self.assertTrue(row["last_message"]["from_client"])
+
+    def test_thread_list_query_count_does_not_grow_with_rows(self):
+        self.make_client(1)
+        with CaptureQueriesContext(connection) as one:
+            self.api.get("/admin/communications/")
+        for n in range(2, 7):
+            self.make_client(n)
+        with CaptureQueriesContext(connection) as six:
+            res = self.api.get("/admin/communications/")
+        self.assertEqual(len(res.json()), 6)
+        self.assertEqual(len(six), len(one))
+
+    # ── Visitor list ─────────────────────────────────────────────────────
+    def test_guest_list_is_a_summary_without_messages(self):
+        session = GuestChatSession.objects.create(name="Ada")
+        GuestChatMessage.objects.create(session=session, text="first", from_guest=True)
+        last = GuestChatMessage.objects.create(session=session, text="second", from_guest=True)
+        GuestChatSession.objects.create(name="Empty")
+        rows = self.api.get("/admin/guest-communications/").json()
+        row = next(r for r in rows if r["id"] == str(session.pk))
+        self.assertNotIn("messages", row)
+        self.assertEqual(row["unread_count"], 2)
+        self.assertEqual(row["last_message"]["id"], last.id)
+        self.assertEqual(row["last_message"]["text"], "second")
+        empty = next(r for r in rows if r["name"] == "Empty")
+        self.assertIsNone(empty["last_message"])
+
+    def test_guest_detail_returns_messages_already_marked_read(self):
+        session = GuestChatSession.objects.create()
+        GuestChatMessage.objects.create(session=session, text="hello", from_guest=True)
+        with mock.patch("channels.layers.get_channel_layer", return_value=None):
+            data = self.api.get(f"/admin/guest-communications/{session.pk}/").json()
+        self.assertEqual([m["text"] for m in data["messages"]], ["hello"])
+        self.assertTrue(data["messages"][0]["is_read"])
+        self.assertEqual(data["unread_count"], 0)
+
+    # ── History paging ───────────────────────────────────────────────────
+    def test_admin_history_pages_newest_first_by_cursor(self):
+        user, thread = self.make_client(1, messages=0)
+        ChatMessage.objects.filter(thread=thread).delete()
+        ids = [ChatMessage.objects.create(thread=thread, sender=user, text=f"m{i}").id for i in range(5)]
+        url = f"/admin/communications/{thread.id}/messages/"
+        with mock.patch("channels.layers.get_channel_layer", return_value=None):
+            first = self.api.get(url, {"limit": 2}).json()
+            self.assertEqual([m["text"] for m in first["results"]], ["m3", "m4"])  # oldest first within a page
+            self.assertTrue(first["has_more"])
+            second = self.api.get(url, {"limit": 2, "before": first["results"][0]["id"]}).json()
+            self.assertEqual([m["text"] for m in second["results"]], ["m1", "m2"])
+            last = self.api.get(url, {"limit": 2, "before": ids[1]}).json()
+            self.assertEqual([m["text"] for m in last["results"]], ["m0"])
+            self.assertFalse(last["has_more"])
+            # Without limit: the whole history as a list, as before.
+            self.assertEqual(len(self.api.get(url).json()), 5)
+
+    def test_bad_paging_params_are_400(self):
+        _, thread = self.make_client(1)
+        url = f"/admin/communications/{thread.id}/messages/"
+        for params in ({"limit": 0}, {"limit": 101}, {"limit": "x"}, {"limit": 5, "before": "y"}):
+            self.assertEqual(self.api.get(url, params).status_code, 400, params)
+
+    def test_paged_history_of_a_missing_thread_is_empty(self):
+        CustomUser.objects.create_user(username="nothread", email="nt@example.com", password="pw-n-12345")
+        res = self.api.get("/admin/communications/nothread/messages/", {"limit": 50})
+        self.assertEqual(res.json(), {"results": [], "has_more": False})
+
+    def test_client_history_pages_too(self):
+        user, thread = self.make_client(1, messages=3, unread=0)
+        self.api.force_authenticate(user)
+        page = self.api.get(CLIENT_MESSAGES_URL, {"limit": 2}).json()
+        self.assertEqual(len(page["results"]), 2)
+        self.assertTrue(page["has_more"])
+        # Reading marks staff messages read.
+        self.assertFalse(ChatMessage.objects.filter(thread=thread, sender=self.staff, is_read=False).exists())

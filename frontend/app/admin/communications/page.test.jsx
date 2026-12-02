@@ -28,7 +28,7 @@ vi.mock('@/lib/api', () => ({
         getAdminSellers: vi.fn(),
         getGuestSessions: vi.fn(),
         getGuestSessionDetail: vi.fn(),
-        getChatMessages: vi.fn(),
+        getAdminChatMessagesPage: vi.fn(),
         sendChatMessage: vi.fn(),
         sendAdminChatMessageWithAttachment: vi.fn(),
         sendGuestReply: vi.fn(),
@@ -108,10 +108,13 @@ describe('admin communications inbox', () => {
         api.getGuestSessions.mockResolvedValue([
             { id: 'aaaa1111-2222', name: 'Guest', email: null, is_online: true, unread_count: 2, last_message: null },
         ]);
-        api.getChatMessages.mockResolvedValue([
-            { id: 1, text: 'Hello from yesterday', from_client: true, is_read: true, timestamp: yesterday.toISOString() },
-            { id: 2, text: 'And today', from_client: true, is_read: true, timestamp: today.toISOString() },
-        ]);
+        api.getAdminChatMessagesPage.mockResolvedValue({
+            results: [
+                { id: 1, text: 'Hello from yesterday', from_client: true, is_read: true, timestamp: yesterday.toISOString() },
+                { id: 2, text: 'And today', from_client: true, is_read: true, timestamp: today.toISOString() },
+            ],
+            has_more: false,
+        });
     });
 
     afterEach(() => {
@@ -137,7 +140,8 @@ describe('admin communications inbox', () => {
         expect(await within(pane).findByText('Hello from yesterday')).toBeInTheDocument();
         expect(within(pane).getByText('Yesterday')).toBeInTheDocument();
         expect(within(pane).getByText('Today')).toBeInTheDocument();
-        expect(api.getChatMessages).toHaveBeenCalledWith(11, true);
+        expect(api.getAdminChatMessagesPage).toHaveBeenCalledWith(11, { limit: 50, before: null });
+        expect(within(pane).queryByRole('button', { name: /load older/i })).not.toBeInTheDocument();
     });
 
     it('opens the old ?seller= deep link on the Sellers tab and rewrites the URL', async () => {
@@ -181,6 +185,48 @@ describe('admin communications inbox', () => {
         await userEvent.type(within(pane).getByRole('textbox', { name: 'Message' }), 'Hi Ada{Enter}');
         await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalledWith(11, 'Hi Ada', true));
         expect(await within(pane).findByText('Hi Ada')).toBeInTheDocument();
+    });
+
+    it('loads older messages above the first page', async () => {
+        api.getAdminChatMessagesPage.mockImplementation(async (_id, { before }) =>
+            before == null
+                ? {
+                      results: [{ id: 5, text: 'Newest page', from_client: true, is_read: true, timestamp: today.toISOString() }],
+                      has_more: true,
+                  }
+                : {
+                      results: [{ id: 4, text: 'An older one', from_client: true, is_read: true, timestamp: today.toISOString() }],
+                      has_more: false,
+                  },
+        );
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        await within(pane).findByText('Newest page');
+        await userEvent.click(within(pane).getByRole('button', { name: /load older messages/i }));
+        expect(await within(pane).findByText('An older one')).toBeInTheDocument();
+        expect(api.getAdminChatMessagesPage).toHaveBeenLastCalledWith(11, { limit: 50, before: 5 });
+        // Oldest first on screen, and no more pages to load.
+        const texts = within(pane).getAllByText(/Newest page|An older one/).map((el) => el.textContent);
+        expect(texts).toEqual(['An older one', 'Newest page']);
+        expect(within(pane).queryByRole('button', { name: /load older messages/i })).not.toBeInTheDocument();
+    });
+
+    it('adds a live message from the thread socket to the newest page', async () => {
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        await within(pane).findByText('And today');
+        const threadSocket = FakeSocket.instances.find((s) => s.url.includes('/ws/chat/11/'));
+        threadSocket.emit({
+            message: { id: 77, text: 'Live hello', from_client: true, is_read: false, timestamp: today.toISOString() },
+        });
+        expect(await within(pane).findByText('Live hello')).toBeInTheDocument();
+        // The same message again (REST echo) isn't shown twice.
+        threadSocket.emit({
+            message: { id: 77, text: 'Live hello', from_client: true, is_read: false, timestamp: today.toISOString() },
+        });
+        await waitFor(() => expect(within(pane).getAllByText('Live hello')).toHaveLength(1));
     });
 
     it('replies to a visitor', async () => {

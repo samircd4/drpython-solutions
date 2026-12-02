@@ -16,6 +16,8 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `DATABASE_URL` | No | unset | — | — | Optional override, e.g. a managed Postgres: a `postgres://` URL with user, password, host, port and database name. Wins over `POSTGRES_*` |
 | `DB_CONN_MAX_AGE` | No | `0` | `0` | `0` | Seconds to keep DB connections open. Keep 0 under ASGI |
 | `REDIS_URL` | When `DEBUG=False` | `redis://redis:6379/1` | — | `redis://redis:6379/1` | Channels layer |
+| `REDIS_CACHE_URL` | No | `redis://redis:6379/2` | — | `redis://redis:6379/2` | Django cache when `DEBUG=False`: throttle counters, chat rate limits and chat presence, shared by every worker. Development uses the per-process memory cache |
+| `UVICORN_WORKERS` | No | `1` | — | `1`–`2` | uvicorn processes when `DEBUG=False` (the Dockerfile adds `--reload` only in debug). More than one needs Redis, which `DEBUG=False` already uses |
 | `SECURE_SSL_REDIRECT` | No | `False` | `False` | `False`* | Redirect HTTP to HTTPS. Nginx does this in production |
 | `SESSION_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure session cookie |
 | `CSRF_COOKIE_SECURE` | No | `False` | `False` | `True` | Secure CSRF cookie |

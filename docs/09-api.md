@@ -382,18 +382,20 @@ All admin billing endpoints are 🛡️.
 
 | Method | Path                                          | Auth | Description                                             |
 | ------ | --------------------------------------------- | ---- | ------------------------------------------------------- |
-| GET    | `/client/communications/messages/`            | 👤   | My thread history                                       |
+| GET    | `/client/communications/messages/`            | 👤   | My thread history. Optional `?limit=1..100&before=<message id>` → `{results, has_more}` (see below) |
 | POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
-| GET    | `/admin/communications/`                      | 🛡️   | All client threads (unread count, last message, online) |
+| GET    | `/admin/communications/`                      | 🛡️   | All client threads (unread count, last message). Summaries are subquery annotations: the query count doesn't grow with rows |
 | GET    | `/admin/communications/{id}/`                 | 🛡️   | Thread                                                  |
-| GET    | `/admin/communications/{id}/messages/`        | 🛡️   | History                                                 |
+| GET    | `/admin/communications/{id}/messages/`        | 🛡️   | History (marks the client's messages read). Optional paging as for the client endpoint; the admin inbox loads 50 at a time |
 | POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply (same `text`/`attachment` rules, broadcast live) |
 | DELETE | `/admin/communications/{id}/clear_messages/`  | 🛡️   | Clear history                                           |
 | DELETE | `/admin/communications/{id}/delete_thread/`   | 🛡️   | Delete thread                                           |
-| GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions                                          |
+| GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions: summary only (`unread_count`, `last_message` with its `id`), **no `messages`** |
 | GET    | `/admin/guest-communications/{id}/`           | 🛡️   | Session with messages                                   |
 | POST   | `/admin/guest-communications/{id}/reply/`     | 🛡️   | Reply to a guest                                        |
 | POST   | `/admin/guest-communications/{id}/mark_read/` | 🛡️   | Mark read                                               |
+
+**Paged history.** Without `limit`, the history endpoints return the whole thread as a list (oldest first), as before. With `?limit=N` (1–100) they return the newest `N` messages as `{"results": [oldest … newest], "has_more": bool}`; pass the first result's `id` as `before` to get the page before it. A bad `limit` or `before` is a 400. `/admin/clients/` and `/admin/sellers/` no longer create a thread for each row: `chat_thread_id` is `null` until the first message.
 
 ### WebSocket
 

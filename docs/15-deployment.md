@@ -30,6 +30,8 @@ BACKEND_BASE_URL=https://api.drpythonsolutions.com
 FRONTEND_BASE_URL=https://drpythonsolutions.com
 NEXT_PUBLIC_API_BASE_URL=https://api.drpythonsolutions.com
 REDIS_URL=redis://redis:6379/1
+# REDIS_CACHE_URL=redis://redis:6379/2   # default; the shared cache
+# UVICORN_WORKERS=1                       # raise to 2 once you need it
 POSTGRES_PASSWORD=<32+ random chars>   # used by the db container and by Django
 SESSION_COOKIE_SECURE=True
 CSRF_COOKIE_SECURE=True
@@ -115,9 +117,9 @@ sudo nginx -t && sudo systemctl reload nginx
 
 | Item | Why | How |
 |---|---|---|
-| Remove `--reload` from the API CMD | File watching wastes CPU in production | Separate production CMD or a compose override: `uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers 2` |
+| ✅ Remove `--reload` from the API CMD | File watching wastes CPU in production | Done 2026-12-03: the Dockerfile adds `--reload` only when `DJANGO_DEBUG` is true, otherwise runs `--workers ${UVICORN_WORKERS:-1}`. **Rebuild the image** (`docker compose up -d --build`) for it to apply |
 | Don't bind-mount source in production | Immutable releases | Add a `docker-compose.prod.yml` override without the `./backend:/app` volume. Mount only `media/` and the DB as named volumes |
-| Shared cache for rate limits | Throttle counters use Django's default per-process cache, so with `--workers 2` each worker counts separately (limits double) | Add `CACHES` with `django.core.cache.backends.redis.RedisCache` on the existing Redis |
+| ✅ Shared cache for rate limits | Throttle counters, chat rate limits and presence used Django's default per-process cache, so with `--workers 2` each worker counted separately | Done 2026-12-03: `CACHES` uses `RedisCache` at `REDIS_CACHE_URL` (Redis db 2) when `DEBUG=False` |
 | ✅ Don't publish Redis or ports 8000/3000 | Attack surface. Docker's port rules bypass `ufw`, so a bare `"6379:6379"` is open to the internet even with the firewall on | Done 2026-12-02: `docker-compose.yml` binds all three to `127.0.0.1` |
 | Restart policies | Already `restart: always` | — |
 | Static and media through Nginx | Takes load off Django | `location /media/ { alias …/backend/media/; }` (only for public media; see risk R9) |

@@ -35,5 +35,7 @@ COPY . .
 # Expose Django port
 EXPOSE 8000
 
-# Run migrations and start server with --reload for auto-reloading file updates
-CMD ["sh", "-c", "uv run python manage.py migrate && uv run uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload"]
+# Run migrations, then start uvicorn. --reload (file watching) only in development
+# (DJANGO_DEBUG=True); otherwise UVICORN_WORKERS processes (default 1). More than
+# one worker needs Redis for the cache and the channel layer, which DEBUG=False uses.
+CMD ["sh", "-c", "uv run python manage.py migrate && case \"$(echo \"${DJANGO_DEBUG-True}\" | tr A-Z a-z)\" in true|1|yes) exec uv run uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --reload ;; *) exec uv run uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1} ;; esac"]

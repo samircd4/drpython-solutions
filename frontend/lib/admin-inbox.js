@@ -151,6 +151,37 @@ export function markRead(messages, staffRead, isIncoming) {
     return messages.map((m) => (isIncoming(m) === staffRead && !m.is_read ? { ...m, is_read: true } : m));
 }
 
+/*
+ * Paged thread history (useInfiniteQuery). pages[0] is the newest page and each later page
+ * is older; within a page, messages run oldest → newest, as the server sends them.
+ */
+
+/** All loaded messages, oldest first. */
+export function flattenPages(data) {
+    if (!data?.pages) return [];
+    return [...data.pages].reverse().flatMap((p) => p.results ?? []);
+}
+
+/** Add a new message to the newest page, unless any page already has it. */
+export function appendToPages(data, msg) {
+    if (!data?.pages?.length || !msg) return data;
+    if (data.pages.some((p) => (p.results ?? []).some((m) => m.id === msg.id))) return data;
+    const [newest, ...older] = data.pages;
+    return { ...data, pages: [{ ...newest, results: [...(newest.results ?? []), msg] }, ...older] };
+}
+
+/** Apply `fn(messages)` to every loaded page. */
+export function mapPages(data, fn) {
+    if (!data?.pages) return data;
+    return { ...data, pages: data.pages.map((p) => ({ ...p, results: fn(p.results ?? []) })) };
+}
+
+/** The cursor for the page before `lastPage`: its oldest message id, if there are more. */
+export function olderPageParam(lastPage) {
+    const rows = lastPage?.results ?? [];
+    return lastPage?.has_more && rows.length ? rows[0].id : undefined;
+}
+
 export const sumUnread = (rows) => (rows ?? []).reduce((sum, r) => sum + (r.unread_count || 0), 0);
 
 /**
