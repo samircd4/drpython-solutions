@@ -297,6 +297,14 @@ Stays custom, though built on shadcn primitives where possible: `Hero`, `Cursor`
 
 ---
 
+### Interaction rules (all four areas)
+
+- **Pointer cursor on everything clickable**: links, buttons, tabs, switches, checkboxes, radios, dropdown triggers and options, menu items, command/search rows, collapsible triggers, labels that toggle a control, and draggable cards. Disabled controls show `not-allowed`.
+  - A global rule in `app/globals.css` (`@layer base`) handles native elements and ARIA roles (`[role="option"]`, `[role="menuitem"]`, `[cmdk-item]` …), so shadcn parts get it for free.
+  - Tailwind utilities beat that base rule. Don't put `cursor-default` on anything clickable; the shadcn `select`, `dropdown-menu` and `command` items use `cursor-pointer`. If you add a shadcn component with `cursor-default` on its items, change it.
+  - If a plain `div`/`tr`/`li` really has to take an `onClick`, give it `cursor-pointer` plus a keyboard path. Better: make it a `<button>` or `<Link>`. Modal backdrops (click outside to close) are the exception and keep the default cursor.
+- **Large click targets**: a collapsible section toggles from anywhere on its header row, not only the chevron (`components/admin/projects/CollapsibleCard`). Rows that open something (an invoice, a proposal) are full-width `<button>`s.
+
 ## 5. Motion
 
 **Expressive public site, calm dashboards.** Full per-area rules are in `.claude/skills/shadcn-redesign/area-rules.md`.

@@ -174,12 +174,13 @@ POST /auth/register/
 | -------------------- | --------------------------------------- | ---- | --------------------------------------------------- |
 | GET                  | `/client/projects/`                     | 👤   | My projects                                         |
 | GET                  | `/client/projects/{id}/`                | 👤   | Detail: milestones, files, activities, client, tags |
-| POST                 | `/client/projects/{id}/review/`         | 👤   | Review a completed project                          |
+| GET POST             | `/client/projects/{id}/review/`         | 👤   | The project's own client reviews it once, after it is completed (404 for another user's project, 400 if not completed or already reviewed) |
 | GET                  | `/client/projects/{id}/files/{pk}/`     | 👤   | File detail and download                            |
 | GET                  | `/admin/stats/`                         | 🛡️   | KPIs, revenue, status, acquisition, map data        |
 | GET                  | `/admin/activity/`                      | 🛡️   | Activity feed                                       |
 | GET POST             | `/admin/projects/`                      | 🛡️   | List and create projects                            |
-| GET PATCH PUT DELETE | `/admin/projects/{id}/`                 | 🛡️   | Project detail                                      |
+| POST                 | `/auth/timezone/`                       | 🔑   | `{ "timezone": "Asia/Dhaka" }`: the signed-in user's browser timezone (IANA name, validated), saved on their own client/seller profiles. Throttled 30/hour |
+| GET PATCH PUT DELETE | `/admin/projects/{id}/`                 | 🛡️   | Project detail. PATCH takes `service` and `assigned_to` (seller or staff user id, or `null`). Becoming `completed` posts a chat message to the client. GET includes `client_review` and `seller_review` |
 | POST                 | `/admin/projects/{id}/milestones/`      | 🛡️   | Add a milestone                                     |
 | PATCH DELETE         | `/admin/projects/{id}/milestones/{pk}/` | 🛡️   | Update (done, label, order) or delete               |
 | POST                 | `/admin/projects/{id}/files/`           | 🛡️   | Upload a file (multipart `file`, `name`)            |
@@ -197,7 +198,7 @@ POST /client/projects/PRJ-001/review/
   "comment": "Excellent work, delivered on time!", "accept_portfolio_image": true }
 ```
 
-`201 Created` returns the review object.
+`201 Created` returns the review object (with `average_rating`). Ratings must be 1–5. `completion_image_url` sent by the client is ignored.
 
 ### Example — `/admin/stats/`
 
@@ -320,6 +321,7 @@ All admin billing endpoints are 🛡️.
 | GET                         | `/seller/stats/`                                                        | Earnings and project counts |
 | GET                         | `/seller/projects/`                                                     | Projects assigned to me     |
 | GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail              |
+| GET POST                    | `/seller/projects/{id}/review/`                                         | The assigned seller reviews the client once, after the client's review. GET returns `{ client_reviewed, review }` |
 | POST · PATCH DELETE         | `/seller/projects/{id}/milestones/` · `/{pk}/`                          | Milestones                  |
 | POST · DELETE               | `/seller/projects/{id}/files/` · `/{pk}/`                               | Files                       |
 | POST · GET PATCH DELETE     | `/seller/projects/{id}/proposals/` · `/{pk}/`                           | Proposals                   |

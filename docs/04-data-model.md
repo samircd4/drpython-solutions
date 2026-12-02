@@ -27,6 +27,7 @@ erDiagram
     Project ||--o{ ProjectFile : files
     Project ||--o{ ActivityLog : activities
     Project ||--o| ProjectReview : review
+    Project ||--o| SellerReview : seller_review
 
     Project ||--o{ Proposal : proposals
     Project ||--o{ Invoice : invoices
@@ -74,7 +75,9 @@ erDiagram
 | `Milestone` | project, label, done, order_index |
 | `ProjectFile` | project, name, file, size, uploaded_at. Shown as the client **Vault** |
 | `ActivityLog` | project, action_text, timestamp |
-| `ProjectReview` | project 1:1, ratings for communication, quality and timeliness (1–5), comment, accept_portfolio_image |
+| `ProjectReview` | project 1:1, ratings for communication, quality and timeliness (1–5), comment, accept_portfolio_image. The client's review; only after the project is completed |
+| `SellerProfile.timezone` | IANA name reported by the browser via `POST /auth/timezone/` (`users.0005`); `ClientProfile.timezone` is filled the same way |
+| `SellerReview` | project 1:1, seller (user), ratings for communication, requirements (clear brief) and payment (1–5), comment. The assigned seller's review of the client; only after the client's review (`projects.0006`) |
 
 ### billing (money is stored as **integer cents**)
 | Model | Key fields |
