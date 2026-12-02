@@ -51,7 +51,7 @@ export default function ProjectReviewsCard({ project }) {
     const completed = project.status === 'completed';
 
     return (
-        <CollapsibleCard id="reviews" title="Reviews">
+        <CollapsibleCard title="Reviews">
             <Tabs defaultValue="client" className="gap-4">
                 <TabsList>
                     <TabsTrigger value="client">Client review</TabsTrigger>

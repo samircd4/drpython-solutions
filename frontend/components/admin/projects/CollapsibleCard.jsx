@@ -6,24 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
-const storageKey = (id) => `admin_project_section_${id}`;
-
-/**
- * A card whose body folds away behind a chevron in its top-right corner.
- * The open/closed choice is remembered per section (`id`) in localStorage, across projects.
- */
-export default function CollapsibleCard({ id, title, action, className, children }) {
-    const [open, setOpen] = useState(() => {
-        if (typeof window === 'undefined') return true;
-        return window.localStorage.getItem(storageKey(id)) !== 'closed';
-    });
-    const toggle = (next) => {
-        setOpen(next);
-        window.localStorage.setItem(storageKey(id), next ? 'open' : 'closed');
-    };
+/** A card whose body folds away from a click anywhere on its header. Always starts open. */
+export default function CollapsibleCard({ title, action, className, children }) {
+    const [open, setOpen] = useState(true);
 
     return (
-        <Collapsible open={open} onOpenChange={toggle} asChild>
+        <Collapsible open={open} onOpenChange={setOpen} asChild>
             <Card className={cn('gap-0 py-0', className)}>
                 <CardHeader className="flex flex-row items-center gap-2 px-0">
                     {/* The whole header row is the toggle, so a click anywhere on it opens or closes the card. */}

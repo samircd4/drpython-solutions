@@ -143,7 +143,7 @@ export default function AdminProjectDetailPage() {
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-6">
-                    <CollapsibleCard id="brief" title="Project Brief">
+                    <CollapsibleCard title="Project Brief">
                         <div className="space-y-3">
                             {project.description ? (
                                 <p className="whitespace-pre-line text-sm text-foreground/90">{project.description}</p>
@@ -168,7 +168,7 @@ export default function AdminProjectDetailPage() {
                         </p>
                     )}
 
-                    <CollapsibleCard id="workspace" title="Workspace">
+                    <CollapsibleCard title="Workspace">
                             <Tabs defaultValue="milestones" className="gap-4">
                                 {/* Five tabs with counts don't fit at 360px: the bar scrolls inside its own box. */}
                                 <div className="-mx-1 overflow-x-auto px-1 pb-1">

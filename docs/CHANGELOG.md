@@ -29,7 +29,7 @@ All notable changes to this project are recorded here. The format is based on [K
   - the deadline shows a live countdown (days, hours, minutes, seconds) while the project is open;
   - the client card's **Messages** button opens that client's conversation (`/admin/communications?client=…`).
   - the seller card matches the client card (ID, level, email, Messages) and has **Replace** / **Assign seller**. `PATCH /admin/projects/{id}/` now accepts `assigned_to` (a seller's or staff member's user id, or `null`), the project detail returns `assigned_to`, and a reassignment is logged as "Seller: A → B." Sellers still cannot change it through `/seller/projects/{id}/`.
-  - the Project Brief, Workspace (tabs) and new Reviews cards are collapsible; the choice is remembered per section;
+  - the Project Brief, Workspace (tabs) and new Reviews cards are collapsible and always start open;
   - the seller picker has a search box;
   - client and seller cards show the person's **local time** and how far it is from yours. The dashboard reports each signed-in user's browser timezone once per session (`POST /auth/timezone/`, new `SellerProfile.timezone` in `users.0005`); until then the card says it's unknown;
   - the seller card has **All projects**, which opens the projects list filtered by that seller. `/admin/projects/` accepts `assigned_to`, and the page has a Sellers filter (`?seller=`);

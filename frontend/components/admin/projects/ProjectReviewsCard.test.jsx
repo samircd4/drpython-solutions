@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderAdmin } from '@/test/admin-utils';
@@ -15,8 +15,6 @@ const clientReview = {
 };
 
 describe('ProjectReviewsCard', () => {
-    beforeEach(() => window.localStorage.clear());
-
     it('shows the client review and explains when the seller can review', async () => {
         renderAdmin(<ProjectReviewsCard project={{ status: 'completed', client_review: clientReview, seller_review: null }} />);
         expect(screen.getByText('“Great work”')).toBeInTheDocument();
@@ -30,11 +28,16 @@ describe('ProjectReviewsCard', () => {
         expect(screen.getByText('The client can review once the project is completed.')).toBeInTheDocument();
     });
 
-    it('collapses and remembers it', async () => {
-        renderAdmin(<ProjectReviewsCard project={{ status: 'active', client_review: null, seller_review: null }} />);
+    it('starts open, collapses from the header and opens again', async () => {
+        const project = { status: 'active', client_review: null, seller_review: null };
+        const { unmount } = renderAdmin(<ProjectReviewsCard project={project} />);
+        expect(screen.getByRole('tab', { name: 'Client review' })).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Collapse Reviews' }));
         expect(screen.queryByRole('tab', { name: 'Client review' })).not.toBeInTheDocument();
-        expect(window.localStorage.getItem('admin_project_section_reviews')).toBe('closed');
         expect(screen.getByRole('button', { name: 'Expand Reviews' })).toHaveAttribute('aria-expanded', 'false');
+        // A new visit starts open again.
+        unmount();
+        renderAdmin(<ProjectReviewsCard project={project} />);
+        expect(screen.getByRole('tab', { name: 'Client review' })).toBeInTheDocument();
     });
 });
