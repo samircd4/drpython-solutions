@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { api, getWebSocketUrl, getGuestWebSocketUrl, getGuestWatchWebSocketUrl } from '@/lib/api';
 import useAuthAndUser from '@/hooks/useAuthAndUser';
@@ -300,21 +301,27 @@ function GuestChatWindow({
 
 // ─── Main Admin Communications Page ─────────────────────────────────────────
 
-/** `?client=CLT-…` or `?seller=SLR-…` from a deep link (e.g. the project page's Messages buttons). */
-function readDeepLink() {
-    if (typeof window === 'undefined') return { client: null, seller: null };
-    const sp = new URLSearchParams(window.location.search);
-    return { client: sp.get('client'), seller: sp.get('seller') };
+/**
+ * `?client=CLT-…` or `?seller=SLR-…` from a deep link (e.g. the project page's Messages buttons).
+ * Read through useSearchParams: on a client-side navigation `window.location` still holds the
+ * previous URL during the first render, so reading it directly missed the link.
+ */
+function useDeepLink() {
+    const params = useSearchParams();
+    const [link] = useState(() => ({ client: params.get('client'), seller: params.get('seller') }));
+    return link;
 }
 
-export default function AdminCommunications() {
+function AdminCommunications() {
     const { currentUser: user } = useAuthAndUser();
-    // Read once on mount, then dropped from the URL so a refresh restores whatever chat is open then.
-    const [deepLink] = useState(readDeepLink);
+    // Read once on mount, then tidied out of the address bar (see the effect below).
+    const deepLink = useDeepLink();
     useEffect(() => {
         if (deepLink.client || deepLink.seller) {
-            // State must be null so Next does not treat the call as its own navigation.
-            window.history.replaceState(null, '', window.location.pathname);
+            // Tidy the address bar only. Keeping Next's own history state makes Next treat this as
+            // internal: the query is part of the page's identity in the App Router, so a "real"
+            // URL change (state null) remounted the page without the link and lost the selection.
+            window.history.replaceState(window.history.state, '', window.location.pathname);
         }
     }, [deepLink]);
     const [activeTab, setActiveTab] = useState(() => {
@@ -1253,5 +1260,14 @@ export default function AdminCommunications() {
                 )}
             </AnimatePresence>
         </div>
+    );
+}
+
+// useSearchParams needs a Suspense boundary so the route can still be prerendered.
+export default function AdminCommunicationsPage() {
+    return (
+        <Suspense fallback={null}>
+            <AdminCommunications />
+        </Suspense>
     );
 }

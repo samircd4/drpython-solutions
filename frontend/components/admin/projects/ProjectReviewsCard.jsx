@@ -28,9 +28,9 @@ function ReviewBody({ review, criteria, footer }) {
             </div>
             <dl className="grid grid-cols-3 gap-2 text-center">
                 {criteria.map(([label, key]) => (
-                    <div key={key} className="rounded-md border border-border py-1.5">
+                    <div key={key} className="min-w-0 rounded-md border border-border px-1 py-1.5">
                         <dd className="font-semibold tabular-nums text-foreground">{review[key]}</dd>
-                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dt className="truncate text-xs text-muted-foreground">{label}</dt>
                     </div>
                 ))}
             </dl>
