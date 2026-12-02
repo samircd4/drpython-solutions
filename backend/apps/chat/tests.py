@@ -10,8 +10,8 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.chat.models import ChatThread, ChatMessage
-from apps.chat.services import MAX_ATTACHMENT_BYTES
+from apps.chat.models import ChatThread, ChatMessage, GuestChatMessage, GuestChatSession
+from apps.chat.services import MAX_ATTACHMENT_BYTES, MAX_TEXT_LENGTH
 from apps.users.models import CustomUser
 
 CLIENT_SEND_URL = "/client/communications/send_message/"
@@ -176,3 +176,102 @@ class ChatAttachmentTests(TestCase):
                 )
             res = self.api.post(CLIENT_SEND_URL, {"text": "x"}, format="multipart")
             self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class AdminThreadLookupTests(TestCase):
+    """The admin thread endpoints: reading never creates, staff can't be targets."""
+
+    def setUp(self):
+        self.layer = mock.Mock()
+        self.layer.group_send = mock.AsyncMock()
+        for target in ("apps.chat.services.get_channel_layer", "channels.layers.get_channel_layer"):
+            patcher = mock.patch(target, return_value=self.layer)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.api = APIClient()
+        self.staff = CustomUser.objects.create_user(username="staff", email="s@example.com", password="pw-s-12345", is_staff=True)
+        self.other_staff = CustomUser.objects.create_user(username="staff2", email="s2@example.com", password="pw-s-12345", is_staff=True)
+        self.client_user = CustomUser.objects.create_user(username="newbie", email="n@example.com", password="pw-n-12345")
+        self.api.force_authenticate(self.staff)
+
+    def test_reading_a_missing_thread_creates_nothing(self):
+        res = self.api.get("/admin/communications/newbie/messages/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.json(), [])
+        self.assertFalse(ChatThread.objects.filter(client=self.client_user).exists())
+
+    def test_sending_starts_the_thread(self):
+        res = self.api.post("/admin/communications/newbie/send_message/", {"text": "Welcome"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(ChatThread.objects.filter(client=self.client_user).exists())
+
+    def test_staff_cannot_be_a_thread_target(self):
+        res = self.api.post("/admin/communications/staff2/send_message/", {"text": "hi"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(ChatThread.objects.filter(client=self.other_staff).exists())
+
+    def test_unknown_target_is_404(self):
+        res = self.api.post("/admin/communications/nobody/send_message/", {"text": "hi"}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_deleting_a_missing_thread_is_404_and_creates_nothing(self):
+        for url in ("/admin/communications/newbie/delete_thread/", "/admin/communications/newbie/clear_messages/"):
+            self.assertEqual(self.api.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(ChatThread.objects.exists())
+
+    def test_threads_cannot_be_created_or_edited_directly(self):
+        thread = ChatThread.objects.create(client=self.client_user)
+        self.assertEqual(
+            self.api.post("/admin/communications/", {"client": self.client_user.pk}).status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.api.patch(f"/admin/communications/{thread.pk}/", {}).status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.api.delete(f"/admin/communications/{thread.pk}/").status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+
+class GuestReplyTests(TestCase):
+    def setUp(self):
+        self.layer = mock.Mock()
+        self.layer.group_send = mock.AsyncMock()
+        patcher = mock.patch("channels.layers.get_channel_layer", return_value=self.layer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.api = APIClient()
+        self.staff = CustomUser.objects.create_user(username="staff", email="s@example.com", password="pw-s-12345", is_staff=True)
+        self.api.force_authenticate(self.staff)
+        self.session = GuestChatSession.objects.create()
+
+    def url(self, pk=None, suffix="reply/"):
+        return f"/admin/guest-communications/{pk or self.session.pk}/{suffix}"
+
+    def test_reply_is_saved(self):
+        res = self.api.post(self.url(), {"text": " thanks "}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        msg = GuestChatMessage.objects.get()
+        self.assertEqual(msg.text, "thanks")
+        self.assertFalse(msg.from_guest)
+
+    def test_overlong_reply_is_rejected(self):
+        res = self.api.post(self.url(), {"text": "x" * (MAX_TEXT_LENGTH + 1)}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(GuestChatMessage.objects.count(), 0)
+
+    def test_empty_reply_is_rejected(self):
+        res = self.api.post(self.url(), {"text": "   "}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_malformed_session_id_is_404(self):
+        self.assertEqual(self.api.get("/admin/guest-communications/not-a-uuid/").status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.api.post(self.url("not-a-uuid"), {"text": "hi"}, format="json").status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_non_staff_cannot_reply(self):
+        user = CustomUser.objects.create_user(username="client", email="c@example.com", password="pw-c-12345")
+        self.api.force_authenticate(user)
+        res = self.api.post(self.url(), {"text": "hi"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)

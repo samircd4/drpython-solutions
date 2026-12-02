@@ -4,12 +4,18 @@ broadcast for messages that arrive over REST (file uploads) instead of the
 WebSocket.
 """
 import os
+from urllib.parse import urlsplit
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email as django_validate_email
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from .models import ChatThread, ChatMessage
+from .models import ChatThread, ChatMessage, GuestChatMessage, GuestChatSession
 from .serializers import ChatMessageSerializer
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -127,3 +133,95 @@ def create_client_message(user, text, attachment=None):
     """A client sends a message into their own thread (created on demand)."""
     thread, _ = ChatThread.objects.get_or_create(client=user)
     return create_chat_message(thread, user, text, attachment)
+
+
+# ── Guest (visitor) chat ─────────────────────────────────────────────────────
+
+def guest_message_data(message):
+    """The wire shape of a guest message, shared by the sockets and the reply view."""
+    return {
+        "id": message.id,
+        "text": message.text,
+        "from_guest": message.from_guest,
+        "timestamp": message.created_at.isoformat(),
+        "is_read": message.is_read,
+    }
+
+
+def create_guest_message(session, text, from_guest):
+    """
+    Validate and save a guest-session message (visitor or staff reply).
+    Broadcasting stays with the caller, because the socket and the REST reply
+    notify different groups. Returns the saved GuestChatMessage.
+    """
+    text = _clean_text(text)
+    if not text:
+        raise ValidationError({"detail": "Cannot send an empty message."})
+    message = GuestChatMessage.objects.create(session=session, text=text, from_guest=from_guest)
+    GuestChatSession.objects.filter(pk=session.pk).update(updated_at=timezone.now())
+    return message
+
+
+def clean_guest_identity(name="", email="", page=""):
+    """
+    Return the visitor details that are safe to store: name trimmed to the column,
+    email only if it is a valid address, page only if it is an http(s) URL.
+    Anything invalid is dropped rather than rejected, so the chat keeps working.
+    """
+    cleaned = {}
+    name = str(name or "").strip()[:GuestChatSession._meta.get_field("name").max_length]
+    if name:
+        cleaned["name"] = name
+    email = str(email or "").strip()
+    if email:
+        try:
+            django_validate_email(email)
+            cleaned["email"] = email[:254]
+        except DjangoValidationError:
+            pass
+    page = str(page or "").strip()
+    if page and urlsplit(page).scheme in ("http", "https"):
+        cleaned["page_url"] = page[:GuestChatSession._meta.get_field("page_url").max_length]
+    return cleaned
+
+
+# ── Rate limits for the sockets ──────────────────────────────────────────────
+# REST views use DRF throttles; the consumers use these. Counters live in the
+# Django cache, so they are shared between workers once CACHES points at Redis.
+
+WS_MESSAGES_PER_MINUTE = 20        # signed-in client, seller or staff, per user
+GUEST_MESSAGES_PER_MINUTE = 10     # anonymous visitor, per IP
+GUEST_SESSIONS_PER_HOUR = 10       # new visitor sessions, per IP
+
+
+def hit_rate_limit(key, limit, window_seconds):
+    """
+    Count one hit against `key` in a fixed window. Returns True when the hit
+    goes over `limit`, so the caller should refuse it.
+    """
+    cache_key = f"chat_rl:{key}"
+    if cache.add(cache_key, 1, timeout=window_seconds):
+        return False
+    try:
+        count = cache.incr(cache_key)
+    except ValueError:  # expired between add() and incr()
+        cache.set(cache_key, 1, timeout=window_seconds)
+        return False
+    return count > limit
+
+
+def client_ip_from_scope(scope):
+    """
+    The visitor's IP for a WebSocket scope, read the same way DRF throttles read it:
+    with NUM_PROXIES set, trust only the address the last proxy appended to
+    X-Forwarded-For, so a spoofed header can't dodge the limits.
+    """
+    remote = (scope.get("client") or [None])[0] or ""
+    num_proxies = settings.REST_FRAMEWORK.get("NUM_PROXIES")
+    headers = dict(scope.get("headers") or [])
+    xff = headers.get(b"x-forwarded-for", b"").decode("latin-1")
+    if num_proxies and xff:
+        addrs = [a.strip() for a in xff.split(",") if a.strip()]
+        if addrs:
+            return addrs[-min(num_proxies, len(addrs))]
+    return remote or "unknown"
