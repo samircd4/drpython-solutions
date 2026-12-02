@@ -28,7 +28,7 @@ from .serializers import (
     RoleSwitchSerializer,
 )
 
-from apps.chat.models import ChatThread # Import ChatThread
+from apps.chat.selectors import chat_summary_annotations
 
 
 
@@ -348,11 +348,9 @@ class AdminClientListView(generics.ListCreateAPIView):
     serializer_class = ClientProfileSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        # Ensure ChatThread exists for each client before serializing
-        for client_profile in queryset:
-            ChatThread.objects.get_or_create(client=client_profile.user)
-        return queryset
+        # Chat summary as annotations: a fixed number of queries for the whole list.
+        # A thread is only created when someone first sends a message.
+        return super().get_queryset().annotate(**chat_summary_annotations("user_id"))
 
 
 class AdminClientDetailView(generics.RetrieveUpdateAPIView):
@@ -374,12 +372,9 @@ class AdminSellerListView(generics.ListCreateAPIView):
     serializer_class = SellerProfileSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        # Ensure ChatThread exists for each seller user before serializing
-        for seller_profile in queryset:
-            if seller_profile.user:
-                ChatThread.objects.get_or_create(client=seller_profile.user)
-        return queryset
+        # Chat summary as annotations: a fixed number of queries for the whole list.
+        # A thread is only created when someone first sends a message.
+        return super().get_queryset().annotate(**chat_summary_annotations("user_id"))
 
 
 

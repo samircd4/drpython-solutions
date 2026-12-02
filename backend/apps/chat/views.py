@@ -1,5 +1,6 @@
 import uuid
 
+from django.db.models import prefetch_related_objects
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import get_user_model
@@ -16,7 +17,14 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.permissions import IsStaffUser
 from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
 from .services import create_chat_message, create_client_message, create_guest_message, guest_message_data
-from .serializers import ChatThreadSerializer, ChatMessageSerializer, GuestChatSessionSerializer, GuestChatMessageSerializer
+from .selectors import chat_summary_annotations, guest_summary_annotations, message_page, parse_page_params
+from .serializers import (
+    ChatMessageSerializer,
+    ChatThreadSerializer,
+    GuestChatMessageSerializer,
+    GuestChatSessionListSerializer,
+    GuestChatSessionSerializer,
+)
 
 # Import your ClientProfile model here (adjust the app import path if needed)
 from apps.users.models import ClientProfile  
@@ -35,7 +43,11 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         # Optimization: select_related client to fix N+1 query loops on rosters
-        return ChatThread.objects.select_related('client').all().order_by('-updated_at')
+        return (
+            ChatThread.objects.select_related('client')
+            .annotate(**chat_summary_annotations('client_id'))
+            .order_by('-updated_at')
+        )
 
     def _find_client_user(self, pk_str):
         """The client or seller a thread belongs to, from a CLT- profile id or a username."""
@@ -80,14 +92,18 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
     def messages(self, request, pk=None):
         """
         GET /admin/communications/{identifier_or_thread_id}/messages/
+        Optional paging: ?limit=<1..100>&before=<message id> returns
+        {"results": [...], "has_more": bool}; without limit, the whole history.
         """
         from asgiref.sync import async_to_sync
         from channels.layers import get_channel_layer
 
+        page = parse_page_params(request.query_params)
         thread = self._get_thread(pk)
         if thread is None:
-            return Response([])  # no conversation yet: nothing to read, nothing created
-        messages = thread.messages.select_related('sender').order_by('created_at')
+            # No conversation yet: nothing to read, nothing created.
+            return Response({'results': [], 'has_more': False} if page else [])
+        messages = thread.messages.select_related('sender')
 
         # Mark client messages as read when admin pulls thread logs
         updated = thread.messages.filter(is_read=False, sender__is_staff=False).update(is_read=True)
@@ -108,8 +124,7 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
                     }
                 )
 
-        serializer = ChatMessageSerializer(messages, many=True)
-        return Response(serializer.data)
+        return Response(serialize_history(messages, page))
 
     @action(detail=True, methods=['delete'], url_path='clear_messages')
     def clear_messages(self, request, pk=None):
@@ -177,17 +192,17 @@ class ClientChatViewSet(viewsets.ViewSet):
     def messages(self, request):
         """
         GET /client/communications/messages/
-        Returns the full message history for the logged-in client's thread.
-        Automatically marks all admin messages as read.
+        Returns the message history for the logged-in client's thread (paged
+        like the admin endpoint when ?limit= is given) and marks staff messages read.
         """
+        page = parse_page_params(request.query_params)
         thread = self._get_own_thread(request.user)
-        msgs = thread.messages.all().order_by('created_at')
+        msgs = thread.messages.select_related('sender')
 
         # Mark inbound staff messages as read now that the client is viewing them
+        data = serialize_history(msgs, page)
         thread.messages.filter(is_read=False, sender__is_staff=True).update(is_read=True)
-
-        serializer = ChatMessageSerializer(msgs, many=True)
-        return Response(serializer.data)
+        return Response(data)
 
     @action(detail=False, methods=['post'], url_path='send_message')
     def send_message(self, request):
@@ -213,6 +228,15 @@ def get_guest_session_or_404(pk):
     return get_object_or_404(GuestChatSession, pk=session_id)
 
 
+def serialize_history(messages, page):
+    """The whole history (a list), or one page of it as {results, has_more}."""
+    if page is None:
+        return ChatMessageSerializer(messages.order_by('created_at', 'id'), many=True).data
+    limit, before = page
+    rows, has_more = message_page(messages, limit, before)
+    return {'results': ChatMessageSerializer(rows, many=True).data, 'has_more': has_more}
+
+
 class GuestChatViewSet(viewsets.ViewSet):
     """
     Admin-facing endpoints for managing guest (unauthenticated) chat sessions.
@@ -225,15 +249,17 @@ class GuestChatViewSet(viewsets.ViewSet):
     authentication_classes = [JWTAuthentication, SessionAuthentication]
 
     def list(self, request):
-        sessions = GuestChatSession.objects.prefetch_related('messages').all().order_by('-updated_at')
-        serializer = GuestChatSessionSerializer(sessions, many=True)
+        # Summaries only (no messages): the open session loads its history from retrieve.
+        sessions = GuestChatSession.objects.annotate(**guest_summary_annotations()).order_by('-updated_at')
+        serializer = GuestChatSessionListSerializer(sessions, many=True)
         return Response(serializer.data)
 
     def retrieve(self, request, pk=None):
         session = get_guest_session_or_404(pk)
-        # Mark as read when admin opens
+        # Mark as read when admin opens, then load the messages once for the response.
         session.messages.filter(from_guest=True, is_read=False).update(is_read=True)
-        
+        prefetch_related_objects([session], 'messages')
+
         # Broadcast read receipt to guest WebSocket group
         from asgiref.sync import async_to_sync
         from channels.layers import get_channel_layer

@@ -1008,6 +1008,18 @@ export const api = {
     },
 
     /**
+     * [Admin] One page of a client's or seller's thread, newest first by page.
+     * GET /admin/communications/{threadId}/messages/?limit=&before=
+     * → { results: [oldest … newest], has_more }. Pass the oldest loaded id as `before`
+     * to get the page before it. Loading any page marks the client's messages read.
+     */
+    async getAdminChatMessagesPage(threadId, { limit = 50, before = null } = {}) {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (before != null) params.set('before', String(before));
+        return request(`/admin/communications/${encodeURIComponent(threadId)}/messages/?${params}`);
+    },
+
+    /**
      * Send a chat message via the REST fallback endpoint.
      * The WebSocket path is preferred for real-time delivery; this is a fallback.
      *

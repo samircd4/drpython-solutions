@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, FolderKanban, MessagesSquare, Trash2 } from 'lucide-react';
+import { ArrowLeft, FolderKanban, History, MessagesSquare, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,6 +18,7 @@ import {
     useThreadMessages,
     useThreadSocket,
 } from '@/hooks/useAdminInbox';
+import { flattenPages } from '@/lib/admin-inbox';
 import { sendErrorMessage, toChatMessage } from '@/lib/chat-messages';
 
 const TYPING_IDLE_MS = 1500;
@@ -105,6 +106,48 @@ function useStickToBottom(dep, resetKey) {
     return { ref, onScroll };
 }
 
+/**
+ * "Load older messages" above a paged thread. Older messages are added above what's on
+ * screen, so the scroll position is restored to keep the same messages in view.
+ */
+function OlderMessages({ older, scrollRef, count }) {
+    const restoreFrom = useRef(null);
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el && restoreFrom.current != null) {
+            el.scrollTop = el.scrollHeight - restoreFrom.current;
+            restoreFrom.current = null;
+        }
+    }, [count, scrollRef]);
+
+    if (!older?.hasMore) return null;
+    const load = () => {
+        const el = scrollRef.current;
+        if (el) restoreFrom.current = el.scrollHeight - el.scrollTop;
+        older.load();
+    };
+    return (
+        <div className="flex flex-col items-center gap-1 pb-2">
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="cursor-pointer text-muted-foreground"
+                onClick={load}
+                disabled={older.loading}
+            >
+                <History />
+                {older.loading ? 'Loading older messages…' : 'Load older messages'}
+            </Button>
+            {older.error && (
+                <p className="text-xs text-destructive" role="alert">
+                    Couldn&apos;t load older messages. Try again.
+                </p>
+            )}
+        </div>
+    );
+}
+
 function MessagesSkeleton() {
     return (
         <div className="space-y-4 py-2" aria-busy="true" aria-label="Loading messages">
@@ -117,7 +160,21 @@ function MessagesSkeleton() {
 }
 
 /** Header + scrolling body + composer, shared by thread and visitor conversations. */
-function PaneShell({ kind, row, statusLine, actions, onBack, onDelete, query, messages, typing, onRetry, now, composer }) {
+function PaneShell({
+    kind,
+    row,
+    statusLine,
+    actions,
+    onBack,
+    onDelete,
+    query,
+    messages,
+    older,
+    typing,
+    onRetry,
+    now,
+    composer,
+}) {
     const name = rowName(row, kind);
     const { ref, onScroll } = useStickToBottom(`${messages.length}:${typing}`, row.id);
 
@@ -164,7 +221,10 @@ function PaneShell({ kind, row, statusLine, actions, onBack, onDelete, query, me
                             description={`Your first message starts the conversation with ${name}.`}
                         />
                     ) : (
-                        <ChatMessageList messages={messages} isTyping={typing} onRetry={onRetry} now={now} />
+                        <>
+                            <OlderMessages older={older} scrollRef={ref} count={messages.length} />
+                            <ChatMessageList messages={messages} isTyping={typing} onRetry={onRetry} now={now} />
+                        </>
                     )}
                 </div>
             </div>
@@ -184,7 +244,13 @@ function ThreadConversation({ kind, row, onBack, onDelete, now }) {
     const typingSignal = useTypingSignal(sendTyping);
     const [text, setText] = useState('');
 
-    const messages = [...(query.data ?? []).map((m) => toChatMessage(m, !m.from_client)), ...pending];
+    const messages = [...flattenPages(query.data).map((m) => toChatMessage(m, !m.from_client)), ...pending];
+    const older = {
+        hasMore: Boolean(query.hasNextPage),
+        loading: query.isFetchingNextPage,
+        error: query.isFetchNextPageError,
+        load: () => query.fetchNextPage(),
+    };
 
     const onSend = async ({ text: body, file }) => {
         typingSignal.stop();
@@ -201,6 +267,7 @@ function ThreadConversation({ kind, row, onBack, onDelete, now }) {
             onDelete={onDelete}
             query={query}
             messages={messages}
+            older={older}
             typing={Boolean(row.is_typing)}
             onRetry={retry}
             now={now}
