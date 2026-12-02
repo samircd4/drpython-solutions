@@ -4,6 +4,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import RowActions from '@/components/admin/RowActions';
+
+// Radix menus call these; jsdom doesn't implement them.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 
 // Our admin dialogs are opened from state with no Trigger; focus must still go back to the opener.
 function StateDialog() {
@@ -37,6 +44,25 @@ function StateAlert() {
     );
 }
 
+// The admin pattern: a row ⋯ menu item opens a confirm dialog. The item unmounts with the menu.
+function MenuAlert() {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <RowActions label="Actions for Ada">
+                <DropdownMenuItem onSelect={() => setOpen(true)}>Delete conversation</DropdownMenuItem>
+            </RowActions>
+            <AlertDialog open={open} onOpenChange={setOpen}>
+                <AlertDialogContent>
+                    <AlertDialogTitle>Delete?</AlertDialogTitle>
+                    <AlertDialogDescription>For good.</AlertDialogDescription>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
+    );
+}
+
 describe('useReturnFocus in shadcn dialogs', () => {
     it('Esc on a state-driven Dialog returns focus to the button that opened it', async () => {
         render(<StateDialog />);
@@ -55,5 +81,17 @@ describe('useReturnFocus in shadcn dialogs', () => {
         await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
         expect(opener).toHaveFocus();
+    });
+
+    it('a dialog opened from a dropdown item returns focus to the menu button, not <body>', async () => {
+        render(<MenuAlert />);
+        const trigger = screen.getByRole('button', { name: 'Actions for Ada' });
+        trigger.focus();
+        await userEvent.keyboard('{Enter}');
+        await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete conversation' }));
+        expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        await waitFor(() => expect(trigger).toHaveFocus());
     });
 });

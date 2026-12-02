@@ -10,7 +10,7 @@ Django Channels powers two kinds of conversation:
 | Group | `chat_{thread_id}` | Per-session group + a staff watch group |
 | Attachments | Yes (`chat_attachments/`, through REST) | No |
 | Client UI | `components/dashboard/Communications.jsx`, `ChatBody/Footer/Header` | `components/Chatbot.jsx` + `components/chat/` |
-| Admin UI | `components/admin/ChatWindow.jsx` and siblings, `/admin/communications` | same inbox, "Guests" section |
+| Admin UI | `components/admin/inbox/*` over `hooks/useAdminInbox.js`, `/admin/communications` | same inbox, "Visitors" tab |
 
 ## 1. Infrastructure
 
@@ -53,7 +53,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 
 ## 4. Unread counters
 
-- Admin: `hooks/useAdminCommsUnread.js` (threads + guests).
+- Admin: `hooks/useAdminUnread.js` for the sidebar (threads + guests). The inbox keeps its lists live from `ws/guest-watch/` through `hooks/useAdminInbox.js`.
 - Client: `hooks/useBuyerCommsUnread.js`.
 - Thread list payloads include `unread_count`, `last_message` and `is_online`.
 

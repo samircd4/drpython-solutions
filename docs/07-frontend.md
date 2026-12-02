@@ -94,7 +94,9 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useDashboard`, `useDashboardNavigation` | Tab state and URL sync for `/dashboard/[tab]` |
 | `useProjectsData`, `useBillingData`, `useSettings` | Client data loading and mutations |
 | `useAdminSession` | Admin shell: signed-in staff user (`queryKeys.me`), redirects to `/admin/login` when the session is gone or not staff, `logout()` clears the query cache |
-| `useAdminUnread` | Admin unread counts (new leads, new reviews, unread messages) for the sidebar badges and notifications menu |
+| `useAdminUnread` | Admin unread counts (new leads, new reviews, unread messages) for the sidebar badges and notifications menu. On `/admin/communications` it stops refetching the message lists, because the inbox keeps them live |
+| `useInboxLists`, `useThreadMessages(threadId)`, `useGuestSession(id)`, `useSendThreadMessage(row)`, `useSendGuestReply(id)`, `useDeleteConversation`, `useInboxWatchSocket`, `useThreadSocket(threadId)` | Admin inbox (`hooks/useAdminInbox.js`). Lists share `queryKeys.admin.clients` / `.sellers` / `.guestSessions` with `useAdminUnread`; histories use `queryKeys.admin.chat.thread(id)` / `.guest(id)`. Socket frames are applied to the cache by the pure reducers in `lib/admin-inbox.js` |
+| `useNow` | The current time, refreshed each minute, for chat day labels and clocks |
 | `useAdminSettings` | `/admin/settings` personal-info form: debounced username check, `PATCH /auth/me/`, writes the result to `queryKeys.me` |
 | `useAdminStats`, `useAdminActivity` | Admin dashboard data (`/admin/stats/`, `/admin/activity/`) |
 | `useAdminLeads`, `useUpdateLeadStatus`, `useConvertLead` | Admin leads list and actions |

@@ -1,28 +1,12 @@
 'use client';
 
-import { forwardRef, useEffect, useState } from 'react';
+import { forwardRef } from 'react';
 import { Headphones, X } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { useNow } from '@/hooks/useNow';
 import { formatClock } from '@/lib/chat-time';
 import { cn } from '@/lib/utils';
-
-/** The visitor's local date and time, refreshed on each minute boundary. */
-function useNow() {
-    const [now, setNow] = useState(() => new Date());
-    useEffect(() => {
-        let interval;
-        const timeout = setTimeout(() => {
-            setNow(new Date());
-            interval = setInterval(() => setNow(new Date()), 60_000);
-        }, 60_000 - (Date.now() % 60_000));
-        return () => {
-            clearTimeout(timeout);
-            clearInterval(interval);
-        };
-    }, []);
-    return now;
-}
 
 export const STATUS = {
     typing: { label: 'Typing…', dot: 'bg-emerald-400' },
