@@ -23,6 +23,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - **R12:** clients could PATCH their own project's `value`, `stage`, `progress`, `status` and `client` through `/client/projects/<id>/`, and assigned sellers could do the same through `/seller/projects/<id>/`. Clients can now only cancel an open project. Sellers can only change stage, status and the deliverable image.
 
 ### Fixed
+- **Chat sockets no longer crash when a group event reaches a socket the browser just closed** (a tab reload, two tabs on one conversation). The server refused the send with `RuntimeError: Unexpected ASGI message 'websocket.send'`, the consumer died before its disconnect cleanup, and staff presence counts could be left wrong. A shared `SocketConsumer.send` drops that one error; the queued disconnect still cleans up.
 - **Deleting a seller's conversation** from the inbox failed with a 400: it sent the seller profile id (`SLR-…`), which the server looked up as a username. Threads are now deleted by their thread id. Deleting a client's conversation also no longer removes the client from the list until a reload; the row stays, without messages.
 - Admin chat URLs (`api.getChatMessages`, `api.sendChatMessage`) now URL-encode the thread target, because the inbox can pass a username there to start a new thread.
 - Inbox rows no longer read the avatar initials aloud before the name ("AL Ada Lovelace").
