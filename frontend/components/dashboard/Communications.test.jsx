@@ -14,6 +14,7 @@ vi.mock('@/lib/api', () => ({
         sendChatMessageWithAttachment: vi.fn(),
     },
     getWebSocketUrl: (id) => `ws://test/ws/chat/${id}/`,
+    getFreshAccessToken: async () => window.localStorage.getItem('access_token'),
     getFullMediaUrl: (u) => u,
 }));
 vi.mock('@/lib/chat-messages', async (orig) => ({ ...(await orig()), playNotificationSound: vi.fn() }));
@@ -124,6 +125,27 @@ describe('dashboard Communications (client ↔ team)', () => {
         });
         expect(await within(pane).findByText('Deploy is done')).toBeInTheDocument();
         expect(within(pane).queryByLabelText('The team is typing')).not.toBeInTheDocument();
+    });
+
+    it('says it is reconnecting when the socket drops, and refetches the history once back', async () => {
+        renderAdmin(<Communications />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Dr.Python team' });
+        await within(pane).findByText('Welcome aboard');
+        await waitFor(() => expect(FakeSocket.instances).toHaveLength(1));
+        act(() => FakeSocket.instances[0].onopen());
+        expect(api.getClientChatMessagesPage).toHaveBeenCalledTimes(1);
+
+        act(() => FakeSocket.instances[0].onclose({ code: 1006 }));
+        expect(within(pane).getByRole('status')).toHaveTextContent('Reconnecting…');
+
+        // Back online: retry now rather than after the backoff.
+        await act(async () => window.dispatchEvent(new Event('online')));
+        await waitFor(() => expect(FakeSocket.instances).toHaveLength(2));
+        act(() => FakeSocket.instances[1].onopen());
+
+        expect(within(pane).queryByRole('status')).not.toBeInTheDocument();
+        // A message may have arrived while the socket was down.
+        await waitFor(() => expect(api.getClientChatMessagesPage).toHaveBeenCalledTimes(2));
     });
 
     it('opens the team card from the header on small screens', async () => {

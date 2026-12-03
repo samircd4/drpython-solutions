@@ -73,11 +73,18 @@ async function _doRefresh() {
         const refresh = localStorage.getItem("refresh_token");
         if (!refresh || refresh.startsWith("mock-")) return null;
 
-        const res = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refresh }),
-        });
+        let res;
+        try {
+            res = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refresh }),
+            });
+        } catch {
+            // The server can't be reached (offline, or restarting): that says nothing about the
+            // session, so keep the tokens and let the caller try again later.
+            return null;
+        }
 
         if (!res.ok) {
             clearTokens();
@@ -255,6 +262,32 @@ export function getWebSocketUrl(threadId) {
         .replace(/^https:\/\//i, 'wss://')
         .replace(/^http:\/\//i, 'ws://');
     return `${wsBase}/ws/chat/${threadId}/`;
+}
+
+const SOCKET_TOKEN_MIN_LIFE_MS = 30_000;
+
+/** When a JWT expires (ms since epoch), or null if it can't be read. */
+function tokenExpiresAt(token) {
+    try {
+        const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const { exp } = JSON.parse(atob(part));
+        return typeof exp === "number" ? exp * 1000 : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * An access token for a WebSocket URL. The server checks it only when the socket connects, so
+ * one that expires within 30 s is refreshed first. Null when signed out or the refresh fails.
+ */
+export async function getFreshAccessToken() {
+    if (typeof window === "undefined") return null;
+    const token = localStorage.getItem("access_token");
+    if (!token || token.startsWith("mock-")) return null;
+    const expiresAt = tokenExpiresAt(token);
+    if (expiresAt != null && expiresAt - Date.now() > SOCKET_TOKEN_MIN_LIFE_MS) return token;
+    return (await refreshAccessToken()) || null;
 }
 
 /**

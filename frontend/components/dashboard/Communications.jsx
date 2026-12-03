@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import ChatComposer from '@/components/chat/ChatComposer';
 import ChatInfoPanel, { ChatInfoSlot, InfoToggleButton } from '@/components/chat/ChatInfoPanel';
 import ChatMessageList from '@/components/chat/ChatMessageList';
-import { MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
+import { ConnectionNotice, MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
 import {
     useClientThreadMessages,
     useClientThreadSocket,
@@ -34,7 +34,7 @@ export default function Communications({ isSellerMode = false }) {
     const me = useMe();
     const threadId = me.data?.chat_thread_id ?? null;
     const query = useClientThreadMessages(threadId);
-    const { staffOnline, staffTyping, sendTyping } = useClientThreadSocket(threadId);
+    const { staffOnline, staffTyping, sendTyping, status: connection } = useClientThreadSocket(threadId);
     const sendMutation = useSendClientMessage();
     const { pending, run, retry } = usePendingSends(sendMutation.mutateAsync);
     const typingSignal = useTypingSignal(sendTyping);
@@ -46,7 +46,7 @@ export default function Communications({ isSellerMode = false }) {
 
     const mePerson = me.data ? { name: displayName(me.data), avatar: me.data.avatar } : { name: 'You' };
     const messages = [...flattenPages(query.data).map((m) => toChatMessage(m, Boolean(m.from_client))), ...pending];
-    const { ref, onScroll } = useStickToBottom(`${messages.length}:${staffTyping}`, 'comms');
+    const { ref, onScroll } = useStickToBottom(`${messages.at(-1)?.id}:${messages.length}:${staffTyping}`, 'comms');
     const avatarFor = (msg) => msg.sender ?? (msg.fromMe ? mePerson : TEAM);
 
     const onSend = async ({ text: body, file }) => {
@@ -82,6 +82,7 @@ export default function Communications({ isSellerMode = false }) {
                     </div>
                     <InfoToggleButton open={panel.open} isWide={isWide} onToggle={() => panel.setOpen(!panel.open)} />
                 </header>
+                <ConnectionNotice status={connection} />
 
                 <div
                     ref={ref}

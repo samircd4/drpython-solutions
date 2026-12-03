@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
+import { api, getFreshAccessToken } from './api';
 
 const ok = (body) =>
     Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -47,5 +47,50 @@ describe('api: chat replies and info-card stats', () => {
 
         await api.getChatTeamStats();
         expect(lastCall().url).toMatch(/\/client\/communications\/team-stats\/$/);
+    });
+});
+
+describe('getFreshAccessToken (WebSocket URLs)', () => {
+    const jwt = (expSeconds) =>
+        `h.${btoa(JSON.stringify({ exp: expSeconds })).replace(/=+$/, '')}.s`;
+    const inSeconds = (s) => Math.floor(Date.now() / 1000) + s;
+
+    beforeEach(() => {
+        localStorage.clear();
+        global.fetch = vi.fn();
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is null when signed out', async () => {
+        expect(await getFreshAccessToken()).toBeNull();
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps a token with time left', async () => {
+        const token = jwt(inSeconds(600));
+        localStorage.setItem('access_token', token);
+        expect(await getFreshAccessToken()).toBe(token);
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('refreshes a token about to expire', async () => {
+        localStorage.setItem('access_token', jwt(inSeconds(10)));
+        localStorage.setItem('refresh_token', 'r.e.f');
+        global.fetch.mockResolvedValue(
+            new Response(JSON.stringify({ access: 'new.access.token' }), { status: 200 }),
+        );
+        expect(await getFreshAccessToken()).toBe('new.access.token');
+        expect(String(global.fetch.mock.calls[0][0])).toMatch(/\/auth\/token\/refresh\/$/);
+        expect(localStorage.getItem('access_token')).toBe('new.access.token');
+    });
+
+    it('keeps the session when the server cannot be reached', async () => {
+        const stale = jwt(inSeconds(-60));
+        localStorage.setItem('access_token', stale);
+        localStorage.setItem('refresh_token', 'r.e.f');
+        global.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+        expect(await getFreshAccessToken()).toBeNull();
+        expect(localStorage.getItem('access_token')).toBe(stale);
+        expect(localStorage.getItem('refresh_token')).toBe('r.e.f');
     });
 });

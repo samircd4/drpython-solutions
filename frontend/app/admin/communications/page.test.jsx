@@ -38,6 +38,7 @@ vi.mock('@/lib/api', () => ({
         deleteGuestSession: vi.fn(),
     },
     getWebSocketUrl: (id) => `ws://test/ws/chat/${id}/`,
+    getFreshAccessToken: async () => window.localStorage.getItem('access_token'),
     getGuestWatchWebSocketUrl: () => 'ws://test/ws/guest-watch/',
     getFullMediaUrl: (u) => u,
 }));
@@ -301,6 +302,41 @@ describe('admin communications inbox', () => {
             message: { id: 77, text: 'Live hello', from_client: true, is_read: false, timestamp: today.toISOString() },
         });
         await waitFor(() => expect(within(pane).getAllByText('Live hello')).toHaveLength(1));
+    });
+
+    it('says it is reconnecting when a socket drops, and refetches what it may have missed', async () => {
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        await within(pane).findByText('And today');
+        const sockets = () => ({
+            watch: FakeSocket.instances.findLast((s) => s.url.includes('guest-watch')),
+            thread: FakeSocket.instances.findLast((s) => s.url.includes('/ws/chat/11/')),
+        });
+        await waitFor(() => expect(sockets().thread).toBeDefined());
+        act(() => {
+            sockets().watch.onopen?.();
+            sockets().thread.onopen?.();
+        });
+        const listLoads = api.getAdminClients.mock.calls.length;
+        const historyLoads = api.getAdminChatMessagesPage.mock.calls.length;
+
+        // Either socket down means this pane may be stale.
+        act(() => sockets().watch.onclose({ code: 1006 }));
+        expect(within(pane).getByRole('status')).toHaveTextContent('Reconnecting…');
+        act(() => sockets().thread.onclose({ code: 1006 }));
+
+        const before = FakeSocket.instances.length;
+        await act(async () => window.dispatchEvent(new Event('online')));
+        await waitFor(() => expect(FakeSocket.instances.length).toBe(before + 2));
+        act(() => {
+            sockets().watch.onopen();
+            sockets().thread.onopen();
+        });
+
+        expect(within(pane).queryByRole('status')).not.toBeInTheDocument();
+        await waitFor(() => expect(api.getAdminClients.mock.calls.length).toBeGreaterThan(listLoads));
+        await waitFor(() => expect(api.getAdminChatMessagesPage.mock.calls.length).toBeGreaterThan(historyLoads));
     });
 
     it('replies to a visitor', async () => {
