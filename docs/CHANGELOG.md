@@ -24,6 +24,11 @@ All notable changes to this project are recorded here. The format is based on [K
 - **Shared cache.** With `DJANGO_DEBUG=False`, Django's cache is Redis (`REDIS_CACHE_URL`, default `redis://redis:6379/2`), so throttles, chat rate limits and presence hold across workers.
 - **No `--reload` in production.** The API container runs `uvicorn --reload` only when `DJANGO_DEBUG` is true; otherwise `--workers ${UVICORN_WORKERS:-1}`. Rebuild the image on the server for it to apply.
 
+### Added
+- **Chat replies.** `ChatMessage.reply_to` (migration `chat.0003`) lets a message quote an earlier one in the **same** thread. Send `reply_to` with the REST form or the `ws/chat/` frame; a message from another thread, a non-integer or an unknown id is refused. Messages now carry `sender` (`{name, avatar}`) for per-row avatars and a `reply_to` preview (first 140 characters), which turns `null` if the original is deleted.
+- **Chat info-card stats.** `GET /admin/communications/{id}/peer-stats/` (staff; thread id, `CLT-`, `SLR-` or username) returns a client's projects, active orders and total paid, and a seller's completed projects, active orders and earnings, in integer cents from paid invoices. `GET /client/communications/team-stats/` returns the caller's own totals and the team's timezone from the new `SUPPORT_TIMEZONE` setting.
+- Admin thread lookups accept `SLR-` seller profile ids as well as `CLT-` ids and usernames.
+
 ### Security
 - **Chat sockets no longer trust the client's frames.** A signed-in client could send `{"type": "typing", "is_staff": true, "sender_id": …}` or a `presence` event and the server relayed every field, so staff typing or presence could be faked; a visitor's typing event was spread into the admin feed the same way. Typing, presence and read-receipt events are now built by the server from the socket's user, and anything else in the frame is dropped.
 - **Chat socket messages go through the service layer.** Messages sent over `ws/chat/` skipped `services.create_chat_message`, so they had no 5,000-character cap. Visitor messages and staff replies to visitors had no cap either. All of them are now validated, and a refused message gets an `{"type": "error"}` frame.

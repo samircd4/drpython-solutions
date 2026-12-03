@@ -282,8 +282,13 @@ class ChatConsumer(SocketConsumer):
             await self.send_error("You're sending messages too quickly. Wait a moment and try again.")
             return
 
+        reply_to = data.get('reply_to')
+        if reply_to is not None and (not isinstance(reply_to, int) or isinstance(reply_to, bool)):
+            await self.send_error("reply_to must be a message id.")
+            return
+
         try:
-            await self.save_chat_message(text)
+            await self.save_chat_message(text, reply_to)
         except ValidationError as exc:
             await self.send_error(validation_detail(exc))
 
@@ -313,9 +318,9 @@ class ChatConsumer(SocketConsumer):
         return ChatThread.objects.filter(pk=thread_id, client=user).exists()
 
     @database_sync_to_async
-    def save_chat_message(self, text):
+    def save_chat_message(self, text, reply_to=None):
         thread = ChatThread.objects.get(pk=self.thread_id)
-        return create_chat_message(thread, self.user, text)
+        return create_chat_message(thread, self.user, text, reply_to=reply_to)
 
     @database_sync_to_async
     def mark_messages_as_read(self, user):

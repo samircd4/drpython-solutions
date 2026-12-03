@@ -9,6 +9,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `DJANGO_SECRET_KEY` | **Yes (prod)** | — | `dev-only-change-me` | 50+ random chars | Cryptographic signing (sessions, JWT) |
 | `DJANGO_DEBUG` | No | `True` | `True` | `False` | Debug mode. Also picks CORS mode and the channel layer |
 | `BACKEND_BASE_URL` | No | prod API URL | `http://localhost:8000` | `https://api.drpythonsolutions.com` | Absolute media URLs |
+| `SUPPORT_TIMEZONE` | No | `UTC` | `Asia/Dhaka` | the team's IANA zone | Shown to clients and sellers in chat as the team's local time (`/client/communications/team-stats/`). An invalid name falls back to `UTC` |
 | `FRONTEND_BASE_URL` | Yes | `http://localhost:3000` | `http://localhost:3000` | `https://drpythonsolutions.com` | CORS allow-list, Stripe redirect URLs |
 | `POSTGRES_PASSWORD` | **Yes** (Compose) | — | any value | 32+ random chars | Password of the `db` container's user. The `db` container uses it to create the user, and Django uses it to connect. Only read by Postgres when the `pgdata` volume is first created |
 | `POSTGRES_USER` / `POSTGRES_DB` | No | `drpython` / `drpython` | — | — | Database user and name for the `db` container |

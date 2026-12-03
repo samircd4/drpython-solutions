@@ -37,6 +37,7 @@ erDiagram
     CustomUser ||--o| ChatThread : "chat_thread (client)"
     ChatThread ||--o{ ChatMessage : messages
     CustomUser ||--o{ ChatMessage : sender
+    ChatMessage |o--o{ ChatMessage : reply_to
     GuestChatSession ||--o{ GuestChatMessage : messages
 
     CustomUser ||--o{ PortfolioItem : author
@@ -91,7 +92,7 @@ erDiagram
 | Model | Key fields |
 |---|---|
 | `ChatThread` | `client` 1:1 → user (one thread per client) |
-| `ChatMessage` | thread, sender, text, attachment, is_read |
+| `ChatMessage` | thread, sender, text, attachment, `reply_to` (nullable FK to an earlier message in the **same** thread, `SET_NULL`, related name `replies`), is_read |
 | `GuestChatSession` | `id` UUID, name, email, page_url, is_online |
 | `GuestChatMessage` | session, text, `from_guest` (False means an admin reply), is_read |
 
