@@ -281,8 +281,8 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `scroll-area` | Chat bodies, long lists |
 | `skeleton` | `DashboardLoadingState.jsx` and loading states |
 | `chart` | Wraps the existing **recharts** admin charts with themed colors (`--chart-*`) |
-| `sidebar` | Admin sidebar (`components/admin/AppSidebar.jsx`, done in phase 2) and the dashboard sidebar (`components/dashboard/Sidebar.jsx`, phase 3). Collapses to an icon rail on desktop and becomes a `Sheet` below `lg` |
-| `command` | Admin global search (optional) |
+| `sidebar` | Admin sidebar (`components/admin/AppSidebar.jsx`) and the seller/client sidebar (`components/dashboard/Sidebar.jsx`), both inside `components/shell/AppShell.jsx`. Collapses to an icon rail on desktop and becomes a `Sheet` below `lg`, under the site header |
+| `command` | Top bar page search in all dashboards (`components/shell/SearchCommand.jsx`, Ctrl/⌘ K) |
 | `navigation-menu` | Public `Navbar.jsx` (desktop). `sheet` is used for the mobile menu |
 | `carousel` | Service gallery, testimonials |
 
@@ -325,7 +325,7 @@ Stays custom, though built on shadcn primitives where possible: `Hero`, `Cursor`
 
 - Breakpoints: Tailwind defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536).
 - Container: `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8`.
-- Dashboards: a collapsible sidebar on `lg` and up, a `Sheet` drawer below `lg`.
+- Dashboards: a full-width sticky header (`--header-height`, 3.5rem, set on `:root`) with the logo and sidebar toggle on the left; the sidebar sits below it. A collapsible icon rail on `lg` and up, a `Sheet` drawer below `lg` that starts under the header. Full-height panels size themselves with `calc(100svh - var(--header-height) - …)`.
 - Tables become stacked cards below `md`.
 - Touch targets ≥ 44×44 px. No horizontal page scroll at 360 px width.
 

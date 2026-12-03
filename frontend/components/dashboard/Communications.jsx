@@ -258,10 +258,10 @@ export default function Communications({ missions = [], isSellerMode = false }) 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed top-[100px] bottom-0 left-0 lg:left-64 right-0 flex flex-col bg-[#020617] overflow-hidden"
+            className="flex h-[calc(100svh-var(--header-height)-1.5rem)] flex-col overflow-hidden lg:h-[calc(100svh-var(--header-height)-3rem)]"
         >
             {/* Padded inner wrapper */}
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden p-3 lg:p-6 pt-0 lg:pt-4">
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
                 {/* Communications Header Tab Bar */}
                 <div className="flex-shrink-0 flex items-center gap-1 px-1 pb-0 mb-1 border-b border-white/10">
                     <button
