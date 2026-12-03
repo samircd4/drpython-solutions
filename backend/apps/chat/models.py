@@ -38,6 +38,14 @@ class ChatMessage(models.Model):
     )
     text = models.TextField(blank=True, null=True)
     attachment = models.FileField(upload_to="chat_attachments/", blank=True, null=True)
+    reply_to = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replies",
+        help_text="The earlier message in the same thread that this one answers.",
+    )
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

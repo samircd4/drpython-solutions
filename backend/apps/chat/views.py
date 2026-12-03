@@ -17,8 +17,16 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.permissions import IsStaffUser
 from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
 from .services import create_chat_message, create_client_message, create_guest_message, guest_message_data
-from .selectors import chat_summary_annotations, guest_summary_annotations, message_page, parse_page_params
+from .selectors import (
+    chat_summary_annotations,
+    guest_summary_annotations,
+    message_page,
+    parse_page_params,
+    peer_stats as build_peer_stats,
+    team_stats as build_team_stats,
+)
 from .serializers import (
+    MESSAGE_RELATED,
     ChatMessageSerializer,
     ChatThreadSerializer,
     GuestChatMessageSerializer,
@@ -27,7 +35,7 @@ from .serializers import (
 )
 
 # Import your ClientProfile model here (adjust the app import path if needed)
-from apps.users.models import ClientProfile  
+from apps.users.models import ClientProfile, SellerProfile
 
 User = get_user_model()
 
@@ -50,10 +58,11 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
     def _find_client_user(self, pk_str):
-        """The client or seller a thread belongs to, from a CLT- profile id or a username."""
+        """The client or seller a thread belongs to, from a CLT- or SLR- profile id or a username."""
         client_user = None
-        if pk_str.startswith('CLT-'):
-            profile = ClientProfile.objects.filter(pk=pk_str).select_related('user').first()
+        if pk_str.startswith(('CLT-', 'SLR-')):
+            model = ClientProfile if pk_str.startswith('CLT-') else SellerProfile
+            profile = model.objects.filter(pk=pk_str).select_related('user').first()
             if profile:
                 client_user = profile.user
         if not client_user:
@@ -103,7 +112,7 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         if thread is None:
             # No conversation yet: nothing to read, nothing created.
             return Response({'results': [], 'has_more': False} if page else [])
-        messages = thread.messages.select_related('sender')
+        messages = thread.messages.select_related(*MESSAGE_RELATED)
 
         # Mark client messages as read when admin pulls thread logs
         updated = thread.messages.filter(is_read=False, sender__is_staff=False).update(is_read=True)
@@ -147,11 +156,29 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({'deleted': True}, status=status.HTTP_200_OK)
 
 
+    @action(detail=True, methods=['get'], url_path='peer-stats')
+    def peer_stats(self, request, pk=None):
+        """
+        GET /admin/communications/{thread_id_or_CLT-_or_SLR-_or_username}/peer-stats/
+        The client's and/or seller's totals for the chat info card. Works before
+        the first message (no thread needed) and never creates a thread.
+        """
+        pk_str = str(pk).strip()
+        user = None
+        if pk_str.isdigit():
+            thread = ChatThread.objects.select_related('client').filter(pk=int(pk_str)).first()
+            if thread:
+                user = thread.client
+        if user is None:
+            user = self._find_client_user(pk_str)
+        return Response(build_peer_stats(user))
+
     @action(detail=True, methods=['post'])
     def send_message(self, request, pk=None):
         """
         POST /admin/communications/{identifier_or_thread_id}/send_message/
-        Multipart: `text` and/or `attachment`. Broadcast live to the thread.
+        Multipart: `text` and/or `attachment`, optional `reply_to` (a message id
+        in this thread). Broadcast live to the thread.
         """
         thread = self._get_thread(pk, create=True)
         data = create_chat_message(
@@ -159,6 +186,7 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
             request.user,  # the authenticated staff member
             request.data.get('text', ''),
             request.FILES.get('attachment'),
+            request.data.get('reply_to'),
         )
         return Response(data, status=status.HTTP_201_CREATED)
 
@@ -197,24 +225,34 @@ class ClientChatViewSet(viewsets.ViewSet):
         """
         page = parse_page_params(request.query_params)
         thread = self._get_own_thread(request.user)
-        msgs = thread.messages.select_related('sender')
+        msgs = thread.messages.select_related(*MESSAGE_RELATED)
 
         # Mark inbound staff messages as read now that the client is viewing them
         data = serialize_history(msgs, page)
         thread.messages.filter(is_read=False, sender__is_staff=True).update(is_read=True)
         return Response(data)
 
+    @action(detail=False, methods=['get'], url_path='team-stats')
+    def team_stats(self, request):
+        """
+        GET /client/communications/team-stats/
+        The caller's own totals with us (as buyer and/or seller) and the team's timezone.
+        """
+        return Response(build_team_stats(request.user))
+
     @action(detail=False, methods=['post'], url_path='send_message')
     def send_message(self, request):
         """
         POST /client/communications/send_message/
         Multipart: `text` and/or `attachment` (images, PDF, TXT, CSV, DOCX,
-        XLSX, ZIP; max 10 MB). Always written to the caller's own thread.
+        XLSX, ZIP; max 10 MB), optional `reply_to` (a message id in the caller's
+        thread). Always written to the caller's own thread.
         """
         data = create_client_message(
             request.user,
             request.data.get('text', ''),
             request.FILES.get('attachment'),
+            request.data.get('reply_to'),
         )
         return Response(data, status=status.HTTP_201_CREATED)
 

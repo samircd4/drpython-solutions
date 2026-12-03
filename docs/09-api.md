@@ -383,17 +383,28 @@ All admin billing endpoints are 🛡️.
 | Method | Path                                          | Auth | Description                                             |
 | ------ | --------------------------------------------- | ---- | ------------------------------------------------------- |
 | GET    | `/client/communications/messages/`            | 👤   | My thread history. Optional `?limit=1..100&before=<message id>` → `{results, has_more}` (see below) |
-| POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
+| POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB; optional `reply_to`: a message id in your own thread, else 400). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
+| GET    | `/client/communications/team-stats/`          | 👤   | Your own totals with us for the chat info card: `{team_timezone, client, seller}` (see below) |
 | GET    | `/admin/communications/`                      | 🛡️   | All client threads (unread count, last message). Summaries are subquery annotations: the query count doesn't grow with rows |
 | GET    | `/admin/communications/{id}/`                 | 🛡️   | Thread                                                  |
 | GET    | `/admin/communications/{id}/messages/`        | 🛡️   | History (marks the client's messages read). Optional paging as for the client endpoint; the admin inbox loads 50 at a time |
-| POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply (same `text`/`attachment` rules, broadcast live) |
+| POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply (same `text`/`attachment`/`reply_to` rules, broadcast live) |
+| GET    | `/admin/communications/{id}/peer-stats/`      | 🛡️   | Info card for a client or seller. `{id}` is a thread id, `CLT-…`, `SLR-…` or a username; never creates a thread (404 unknown, 400 staff). `{user_id, name, email, joined_at, client, seller}` |
 | DELETE | `/admin/communications/{id}/clear_messages/`  | 🛡️   | Clear history                                           |
 | DELETE | `/admin/communications/{id}/delete_thread/`   | 🛡️   | Delete thread                                           |
 | GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions: summary only (`unread_count`, `last_message` with its `id`), **no `messages`** |
 | GET    | `/admin/guest-communications/{id}/`           | 🛡️   | Session with messages                                   |
 | POST   | `/admin/guest-communications/{id}/reply/`     | 🛡️   | Reply to a guest                                        |
 | POST   | `/admin/guest-communications/{id}/mark_read/` | 🛡️   | Mark read                                               |
+
+**Chat message shape** (REST and the `ws/chat/` `{"message": …}` frame): `id, text, attachment, attachment_name, attachment_size, is_read, timestamp, from_client`, plus
+- `sender`: `{name, avatar}` (full name or username; avatar is a media path or `null`).
+- `reply_to`: `null`, or `{id, text (first 140 characters), attachment_name, from_client, sender_name}` of the quoted message. It turns `null` if the original is deleted.
+
+**Chat stats blocks** (money is integer cents of **paid** invoices; "active" = project status `active` or `on_hold`; `timezone` is `null` when unset or not a real IANA zone):
+- `client`: `{id (CLT-), projects_created, projects_completed, active_orders, total_spent_cents, timezone, country}`, or `null` without a client profile.
+- `seller`: `{id (SLR-), projects_completed, active_orders, earnings_cents, timezone}` for projects assigned to the user, or `null` without a seller profile.
+- `team_timezone` (team-stats only): `SUPPORT_TIMEZONE`, falling back to `UTC`.
 
 **Paged history.** Without `limit`, the history endpoints return the whole thread as a list (oldest first), as before. With `?limit=N` (1–100) they return the newest `N` messages as `{"results": [oldest … newest], "has_more": bool}`; pass the first result's `id` as `before` to get the page before it. A bad `limit` or `before` is a 400. `/admin/clients/` and `/admin/sellers/` no longer create a thread for each row: `chat_thread_id` is `null` until the first message.
 
