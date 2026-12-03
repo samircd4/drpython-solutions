@@ -365,3 +365,36 @@ class GuestSocketTests(TransactionTestCase):
         self.assertTrue(await guest.receive_nothing(timeout=0.2))
         await guest.disconnect()
         await watch.disconnect()
+
+
+class SendAfterCloseTests(TransactionTestCase):
+    """A group event that reaches a socket the browser already closed is dropped, not fatal."""
+
+    CLOSED = RuntimeError(
+        "Unexpected ASGI message 'websocket.send', after sending 'websocket.close' or response already completed."
+    )
+
+    async def test_closed_socket_send_is_ignored(self):
+        from channels.generic.websocket import AsyncWebsocketConsumer
+        from apps.chat.consumers import ChatConsumer, GuestChatConsumer, GuestWatchConsumer
+
+        for cls in (ChatConsumer, GuestChatConsumer, GuestWatchConsumer):
+            consumer = cls()
+            with mock.patch.object(AsyncWebsocketConsumer, "send", side_effect=self.CLOSED):
+                await consumer.send(text_data="{}")  # no exception
+
+    async def test_other_runtime_errors_still_raise(self):
+        from channels.generic.websocket import AsyncWebsocketConsumer
+        from apps.chat.consumers import ChatConsumer
+
+        with mock.patch.object(AsyncWebsocketConsumer, "send", side_effect=RuntimeError("something else")):
+            with self.assertRaisesRegex(RuntimeError, "something else"):
+                await ChatConsumer().send(text_data="{}")
+
+    async def test_chat_event_after_close_does_not_crash(self):
+        from channels.generic.websocket import AsyncWebsocketConsumer
+        from apps.chat.consumers import ChatConsumer
+
+        with mock.patch.object(AsyncWebsocketConsumer, "send", side_effect=self.CLOSED) as sent:
+            await ChatConsumer().chat_event({"event": {"type": "presence", "status": "online"}})
+        sent.assert_called_once()

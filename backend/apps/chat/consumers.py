@@ -54,6 +54,25 @@ def validation_detail(exc):
     return str(detail) or "Message rejected."
 
 
+class SocketConsumer(AsyncWebsocketConsumer):
+    """
+    Base for the chat consumers. A group event can reach a consumer whose browser has
+    just closed the socket but whose disconnect hasn't been handled yet (a tab reload:
+    the new socket's "online" arrives at the old one). The server then refuses the
+    send with a RuntimeError, which used to crash the consumer before its disconnect
+    cleanup ran, leaving staff presence counts wrong. That one error is ignored here:
+    the queued disconnect still arrives and cleans up.
+    """
+
+    async def send(self, text_data=None, bytes_data=None, close=False):
+        try:
+            await super().send(text_data=text_data, bytes_data=bytes_data, close=close)
+        except RuntimeError as exc:
+            if "Unexpected ASGI message" not in str(exc):
+                raise
+            logger.debug("%s: dropped a send to a socket that already closed", type(self).__name__)
+
+
 class NotFoundConsumer(AsyncWebsocketConsumer):
     """Refuses every WebSocket path that no other route matches."""
 
@@ -103,7 +122,7 @@ def rate_limited(key, limit, window_seconds):
     return hit_rate_limit(key, limit, window_seconds)
 
 
-class ChatConsumer(AsyncWebsocketConsumer):
+class ChatConsumer(SocketConsumer):
     """
     Client or seller ↔ staff chat on one thread: ws/chat/<thread_id>/?token=<jwt>.
     Every field of an outgoing event that says who sent it (sender_id, is_staff)
@@ -306,7 +325,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         ).update(is_read=True)
 
 
-class GuestChatConsumer(AsyncWebsocketConsumer):
+class GuestChatConsumer(SocketConsumer):
     """
     Anonymous visitor chat on the public site: ws/guest/?session_id=<uuid>.
     The UUID is the visitor's only credential, so it must be a real UUID, and
@@ -489,7 +508,7 @@ class GuestChatConsumer(AsyncWebsocketConsumer):
         GuestChatMessage.objects.filter(session=session, from_guest=False, is_read=False).update(is_read=True)
 
 
-class GuestWatchConsumer(AsyncWebsocketConsumer):
+class GuestWatchConsumer(SocketConsumer):
     """
     Staff-only live feed for the admin inbox: ws/guest-watch/?token=<jwt>.
     Also carries staff typing and read receipts to a visitor's session.
