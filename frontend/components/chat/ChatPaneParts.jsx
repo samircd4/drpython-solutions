@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
-import { History } from 'lucide-react';
+import { History, Loader2, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -67,4 +67,25 @@ export function olderFromQuery(query) {
         error: query.isFetchNextPageError,
         load: () => query.fetchNextPage(),
     };
+}
+
+/**
+ * A line under a conversation's header while live updates are missing. `status` comes from
+ * `useReconnectingSocket`: "reconnecting" says we're on it, "closed" asks for a reload.
+ */
+export function ConnectionNotice({ status }) {
+    if (status !== 'reconnecting' && status !== 'closed') return null;
+    const closed = status === 'closed';
+    const Icon = closed ? WifiOff : Loader2;
+    return (
+        <div
+            role="status"
+            className="flex shrink-0 items-center justify-center gap-2 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
+        >
+            <Icon className={closed ? 'size-3.5' : 'size-3.5 animate-spin motion-reduce:animate-none'} aria-hidden />
+            {closed
+                ? 'Live updates stopped. Reload the page to reconnect.'
+                : 'Reconnecting… New messages will appear when the connection is back.'}
+        </div>
+    );
 }

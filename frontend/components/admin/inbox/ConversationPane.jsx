@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import ChatComposer from '@/components/chat/ChatComposer';
 import ChatInfoPanel, { ChatInfoSlot, InfoToggleButton } from '@/components/chat/ChatInfoPanel';
 import ChatMessageList from '@/components/chat/ChatMessageList';
-import { MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
+import { ConnectionNotice, MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
 import RowActions from '@/components/admin/RowActions';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import { PersonAvatar, canDelete, rowName } from '@/components/admin/inbox/ConversationRow';
@@ -30,6 +30,13 @@ import { toChatMessage, toReplyTarget } from '@/lib/chat-messages';
 import { queryKeys } from '@/lib/query-keys';
 
 const XL = '(min-width: 1280px)';
+
+/** The thread pane depends on two sockets (its own and the watch feed): show the worse one. */
+function worstStatus(...statuses) {
+    if (statuses.includes('closed')) return 'closed';
+    if (statuses.includes('reconnecting')) return 'reconnecting';
+    return statuses[0];
+}
 
 /** The signed-in staff member, for the avatar on our own unsent messages. */
 function useMePerson() {
@@ -56,9 +63,10 @@ function PaneShell({
     now,
     composer,
     info,
+    connection,
 }) {
     const name = rowName(row, kind);
-    const { ref, onScroll } = useStickToBottom(`${messages.length}:${typing}`, row.id);
+    const { ref, onScroll } = useStickToBottom(`${messages.at(-1)?.id}:${messages.length}:${typing}`, row.id);
     const isWide = useMediaQuery(XL);
     const panel = useInfoPanel(isWide, 'admin-chat-info-open');
 
@@ -95,6 +103,7 @@ function PaneShell({
                         </RowActions>
                     )}
                 </header>
+                <ConnectionNotice status={connection} />
 
                 <div
                     ref={ref}
@@ -144,10 +153,10 @@ function PaneShell({
 }
 
 /** A client's or seller's thread. */
-function ThreadConversation({ kind, row, onBack, onDelete, now }) {
+function ThreadConversation({ kind, row, onBack, onDelete, now, watch }) {
     const threadId = row.chat_thread_id ?? null;
     const query = useThreadMessages(threadId);
-    const { sendTyping } = useThreadSocket(threadId);
+    const { sendTyping, status: threadStatus } = useThreadSocket(threadId);
     const sendMutation = useSendThreadMessage(row);
     const { pending, run, retry } = usePendingSends(sendMutation.mutateAsync);
     const typingSignal = useTypingSignal(sendTyping);
@@ -185,6 +194,7 @@ function ThreadConversation({ kind, row, onBack, onDelete, now }) {
             typingPerson={them}
             now={now}
             statusLine={row.is_typing ? 'Typing…' : row.is_online ? 'Online' : 'Offline'}
+            connection={worstStatus(threadStatus, watch.status)}
             info={
                 <ChatInfoPanel
                     variant={kind === 'sellers' ? 'seller' : 'client'}
@@ -262,6 +272,7 @@ function GuestConversation({ row, onBack, onDelete, now, watch }) {
             typingPerson={visitor}
             now={now}
             statusLine={row.is_typing ? 'Typing…' : row.is_online ? 'On the site now' : 'Left the site'}
+            connection={watch.status}
             info={
                 <ChatInfoPanel
                     variant="visitor"
@@ -312,6 +323,6 @@ export default function ConversationPane({ kind, row, loading, onBack, onDelete,
     return kind === 'visitors' ? (
         <GuestConversation key={row.id} row={row} onBack={onBack} onDelete={onDelete} now={now} watch={watch} />
     ) : (
-        <ThreadConversation key={row.id} kind={kind} row={row} onBack={onBack} onDelete={onDelete} now={now} />
+        <ThreadConversation key={row.id} kind={kind} row={row} onBack={onBack} onDelete={onDelete} now={now} watch={watch} />
     );
 }

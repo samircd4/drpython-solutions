@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, getGuestWatchWebSocketUrl, getWebSocketUrl } from '@/lib/api';
+import { useReconnectingSocket } from '@/hooks/useReconnectingSocket';
+import { api, getFreshAccessToken, getGuestWatchWebSocketUrl, getWebSocketUrl } from '@/lib/api';
 import {
     appendToPages,
     applyClientEvent,
@@ -13,7 +14,6 @@ import {
     olderPageParam,
 } from '@/lib/admin-inbox';
 import { appendUnique, playNotificationSound, sendErrorMessage } from '@/lib/chat-messages';
-import { closeSocket } from '@/lib/close-socket';
 import { queryKeys } from '@/lib/query-keys';
 import { toList } from '@/lib/to-list';
 
@@ -29,8 +29,6 @@ import { toList } from '@/lib/to-list';
 
 const TYPING_STALE_MS = 4000;
 const LIST_KEYS = [queryKeys.admin.clients, queryKeys.admin.sellers];
-
-const token = () => (typeof window === 'undefined' ? null : window.localStorage.getItem('access_token'));
 
 /** Update a cached list (stored raw: an array or a DRF page) through `fn(rows)`. */
 function updateList(queryClient, key, fn) {
@@ -184,11 +182,11 @@ export function useDeleteConversation() {
 /**
  * The staff watch socket. `active` is the open conversation:
  * `{ kind: 'thread', userId, threadId }`, `{ kind: 'guest', id }` or null.
- * Returns `sendGuestTyping(sessionId, isTyping)` and `sendGuestRead(sessionId)`.
+ * Returns `sendGuestTyping(sessionId, isTyping)`, `sendGuestRead(sessionId)` and the socket `status`.
+ * After a reconnect the lists and the open conversation are refetched, since events were missed.
  */
 export function useInboxWatchSocket({ enabled, active }) {
     const queryClient = useQueryClient();
-    const wsRef = useRef(null);
     const activeRef = useRef(active);
     const typingTimers = useRef(new Map());
 
@@ -196,20 +194,17 @@ export function useInboxWatchSocket({ enabled, active }) {
         activeRef.current = active;
     }, [active]);
 
-    const send = useCallback((payload) => {
-        const ws = wsRef.current;
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify(payload));
-            return true;
-        }
-        return false;
+    // Typing indicators that are still waiting for their "false" are dropped on unmount.
+    useEffect(() => {
+        const timers = typingTimers.current;
+        return () => {
+            for (const t of timers.values()) clearTimeout(t);
+            timers.clear();
+        };
     }, []);
 
-    useEffect(() => {
-        const accessToken = token();
-        if (!enabled || !accessToken) return undefined;
+    const handleFrame = (data, send) => {
         const timers = typingTimers.current;
-
         // A typing "true" that never gets its "false" (tab closed mid-word) clears itself.
         const expireTyping = (key, clearEvent, apply) => {
             clearTimeout(timers.get(key));
@@ -221,7 +216,6 @@ export function useInboxWatchSocket({ enabled, active }) {
                 }, TYPING_STALE_MS),
             );
         };
-
         const applyClient = (event) => {
             const a = activeRef.current;
             const activeUserId = a?.kind === 'thread' ? a.userId : null;
@@ -232,98 +226,95 @@ export function useInboxWatchSocket({ enabled, active }) {
             const activeId = a?.kind === 'guest' ? a.id : null;
             updateList(queryClient, queryKeys.admin.guestSessions, (rows) => applyGuestEvent(rows, event, activeId));
         };
+        const a = activeRef.current;
 
-        const ws = new WebSocket(`${getGuestWatchWebSocketUrl()}?token=${accessToken}`);
-        wsRef.current = ws;
-
-        ws.onmessage = (frame) => {
-            let data;
-            try {
-                data = JSON.parse(frame.data);
-            } catch {
-                return;
-            }
-            const a = activeRef.current;
-
-            switch (data.type) {
-                // ── Clients and sellers ─────────────────────────────────────────────
-                case 'client_presence':
-                case 'client_read_receipt':
-                    applyClient(data);
-                    break;
-                case 'client_typing':
-                    applyClient(data);
-                    if (data.is_typing) {
-                        expireTyping(`c:${data.client_id}`, { ...data, is_typing: false }, applyClient);
-                    }
-                    break;
-                case 'client_message': {
-                    const m = data.message || {};
-                    const isActive = a?.kind === 'thread' && a.userId === data.client_id;
-                    if (m.from_client && (!isActive || document.hidden)) playNotificationSound();
-                    clearTimeout(timers.get(`c:${data.client_id}`));
-                    applyClient(data);
-                    // Keep a cached history current; a thread we don't know yet means a refetch.
-                    const rows = LIST_KEYS.flatMap((key) => toList(queryClient.getQueryData(key)));
-                    const row = rows.find((r) => r.user_id === data.client_id);
-                    if (row?.chat_thread_id) {
-                        queryClient.setQueryData(queryKeys.admin.chat.thread(row.chat_thread_id), (old) =>
-                            appendToPages(old, m),
-                        );
-                    } else {
-                        for (const key of LIST_KEYS) queryClient.invalidateQueries({ queryKey: key });
-                    }
-                    break;
+        switch (data.type) {
+            // ── Clients and sellers ─────────────────────────────────────────────
+            case 'client_presence':
+            case 'client_read_receipt':
+                applyClient(data);
+                break;
+            case 'client_typing':
+                applyClient(data);
+                if (data.is_typing) {
+                    expireTyping(`c:${data.client_id}`, { ...data, is_typing: false }, applyClient);
                 }
-
-                // ── Visitors ────────────────────────────────────────────────────────
-                case 'identify':
-                    applyGuest(data);
-                    break;
-                case 'presence':
-                case 'read_receipt':
-                    applyGuest(data);
-                    if (data.type === 'read_receipt' && data.from_guest) {
-                        // The visitor read our replies.
-                        queryClient.setQueryData(queryKeys.admin.chat.guest(data.session_id), (old) =>
-                            old ? { ...old, messages: markRead(old.messages, false, (m) => m.from_guest) } : old,
-                        );
-                    }
-                    break;
-                case 'typing':
-                    applyGuest(data);
-                    if (data.is_typing) {
-                        expireTyping(`g:${data.session_id}`, { ...data, is_typing: false }, applyGuest);
-                    }
-                    break;
-                case 'new_message': {
-                    const m = data.message || {};
-                    const isActive = a?.kind === 'guest' && String(a.id) === String(data.session_id);
-                    if (m.from_guest && (!isActive || document.hidden)) playNotificationSound();
-                    clearTimeout(timers.get(`g:${data.session_id}`));
-                    applyGuest(data);
-                    queryClient.setQueryData(queryKeys.admin.chat.guest(data.session_id), (old) =>
-                        old ? { ...old, messages: appendUnique(old.messages, m) } : old,
+                break;
+            case 'client_message': {
+                const m = data.message || {};
+                const isActive = a?.kind === 'thread' && a.userId === data.client_id;
+                if (m.from_client && (!isActive || document.hidden)) playNotificationSound();
+                clearTimeout(timers.get(`c:${data.client_id}`));
+                applyClient(data);
+                // Keep a cached history current; a thread we don't know yet means a refetch.
+                const rows = LIST_KEYS.flatMap((key) => toList(queryClient.getQueryData(key)));
+                const row = rows.find((r) => r.user_id === data.client_id);
+                if (row?.chat_thread_id) {
+                    queryClient.setQueryData(queryKeys.admin.chat.thread(row.chat_thread_id), (old) =>
+                        appendToPages(old, m),
                     );
-                    if (isActive && m.from_guest) {
-                        // We're looking at it: mark it read (socket first, REST if it's down).
-                        const sent = send({ type: 'read_receipt', session_id: data.session_id });
-                        if (!sent) api.markGuestSessionRead(data.session_id).catch(() => {});
-                    }
-                    break;
+                } else {
+                    for (const key of LIST_KEYS) queryClient.invalidateQueries({ queryKey: key });
                 }
-                default:
-                    break;
+                break;
             }
-        };
 
-        return () => {
-            for (const t of timers.values()) clearTimeout(t);
-            timers.clear();
-            closeSocket(ws);
-            if (wsRef.current === ws) wsRef.current = null;
-        };
-    }, [enabled, queryClient, send]);
+            // ── Visitors ────────────────────────────────────────────────────────
+            case 'identify':
+                applyGuest(data);
+                break;
+            case 'presence':
+            case 'read_receipt':
+                applyGuest(data);
+                if (data.type === 'read_receipt' && data.from_guest) {
+                    // The visitor read our replies.
+                    queryClient.setQueryData(queryKeys.admin.chat.guest(data.session_id), (old) =>
+                        old ? { ...old, messages: markRead(old.messages, false, (m) => m.from_guest) } : old,
+                    );
+                }
+                break;
+            case 'typing':
+                applyGuest(data);
+                if (data.is_typing) {
+                    expireTyping(`g:${data.session_id}`, { ...data, is_typing: false }, applyGuest);
+                }
+                break;
+            case 'new_message': {
+                const m = data.message || {};
+                const isActive = a?.kind === 'guest' && String(a.id) === String(data.session_id);
+                if (m.from_guest && (!isActive || document.hidden)) playNotificationSound();
+                clearTimeout(timers.get(`g:${data.session_id}`));
+                applyGuest(data);
+                queryClient.setQueryData(queryKeys.admin.chat.guest(data.session_id), (old) =>
+                    old ? { ...old, messages: appendUnique(old.messages, m) } : old,
+                );
+                if (isActive && m.from_guest) {
+                    // We're looking at it: mark it read (socket first, REST if it's down).
+                    const sent = send({ type: 'read_receipt', session_id: data.session_id });
+                    if (!sent) api.markGuestSessionRead(data.session_id).catch(() => {});
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    };
+
+    const { status, send } = useReconnectingSocket({
+        connectionKey: 'guest-watch',
+        enabled: Boolean(enabled),
+        getUrl: async () => {
+            const accessToken = await getFreshAccessToken();
+            return accessToken ? `${getGuestWatchWebSocketUrl()}?token=${accessToken}` : null;
+        },
+        onMessage: handleFrame,
+        onReconnect: () => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.admin.guestSessions });
+            for (const key of LIST_KEYS) queryClient.invalidateQueries({ queryKey: key });
+            const a = activeRef.current;
+            if (a?.kind === 'guest') queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.guest(a.id) });
+        },
+    });
 
     const sendGuestTyping = useCallback(
         (sessionId, isTyping) => send({ type: 'typing', session_id: sessionId, is_typing: isTyping }),
@@ -338,84 +329,44 @@ export function useInboxWatchSocket({ enabled, active }) {
         [send],
     );
 
-    return { sendGuestTyping, sendGuestRead };
+    return { sendGuestTyping, sendGuestRead, status };
 }
-
-const MAX_RECONNECTS = 5;
 
 /**
  * The open client/seller thread's socket: new messages, read receipts, and our typing status.
- * Reconnects up to 5 times with a growing delay (2 s, 4 s … capped at 10 s).
+ * Reconnects through `useReconnectingSocket`; after a reconnect the history is refetched.
+ * Returns `{ sendTyping, status }`.
  */
 export function useThreadSocket(threadId) {
     const queryClient = useQueryClient();
-    const wsRef = useRef(null);
-    const attempts = useRef(0);
-    const [retry, setRetry] = useState(0);
+    const key = queryKeys.admin.chat.thread(threadId);
 
-    useEffect(() => {
-        attempts.current = 0;
-    }, [threadId]);
-
-    useEffect(() => {
-        const accessToken = token();
-        if (threadId == null || !accessToken) return undefined;
-        const key = queryKeys.admin.chat.thread(threadId);
-        let timer;
-
-        const ws = new WebSocket(`${getWebSocketUrl(threadId)}?token=${accessToken}`);
-        wsRef.current = ws;
-        const sendJson = (payload) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(payload));
-
-        ws.onopen = () => {
-            attempts.current = 0;
-            sendJson({ type: 'presence', status: 'online' });
-            sendJson({ type: 'read_receipt' });
-        };
-        ws.onmessage = (frame) => {
-            let data;
-            try {
-                data = JSON.parse(frame.data);
-            } catch {
-                return;
-            }
+    const { status, send } = useReconnectingSocket({
+        connectionKey: threadId,
+        enabled: threadId != null,
+        getUrl: async () => {
+            const accessToken = await getFreshAccessToken();
+            return accessToken ? `${getWebSocketUrl(threadId)}?token=${accessToken}` : null;
+        },
+        onOpen: (sendNow) => {
+            sendNow({ type: 'presence', status: 'online' });
+            sendNow({ type: 'read_receipt' });
+        },
+        onMessage: (data, sendNow) => {
             if (data.message) {
                 queryClient.setQueryData(key, (old) => appendToPages(old, data.message));
-                if (data.message.from_client) sendJson({ type: 'read_receipt' });
+                if (data.message.from_client) sendNow({ type: 'read_receipt' });
             } else if (data.type === 'read_receipt') {
                 // is_staff: we read the client's messages; otherwise the client read ours.
                 queryClient.setQueryData(key, (old) =>
                     mapPages(old, (rows) => markRead(rows, Boolean(data.is_staff), (m) => m.from_client)),
                 );
             }
-        };
-        ws.onclose = () => {
-            if (attempts.current >= MAX_RECONNECTS) return;
-            const delay = Math.min(2000 * (attempts.current + 1), 10000);
-            timer = setTimeout(() => {
-                attempts.current += 1;
-                setRetry((n) => n + 1);
-            }, delay);
-        };
+        },
+        onReconnect: () => queryClient.invalidateQueries({ queryKey: key }),
+    });
 
-        return () => {
-            clearTimeout(timer);
-            if (ws.readyState === WebSocket.OPEN) {
-                try {
-                    ws.send(JSON.stringify({ type: 'presence', status: 'offline' }));
-                } catch {
-                    // Closing anyway.
-                }
-            }
-            closeSocket(ws);
-            if (wsRef.current === ws) wsRef.current = null;
-        };
-    }, [threadId, retry, queryClient]);
+    const sendTyping = useCallback((isTyping) => send({ type: 'typing', is_typing: isTyping }), [send]);
 
-    const sendTyping = useCallback((isTyping) => {
-        const ws = wsRef.current;
-        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'typing', is_typing: isTyping }));
-    }, []);
-
-    return { sendTyping };
+    return { sendTyping, status };
 }

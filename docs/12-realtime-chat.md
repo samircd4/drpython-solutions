@@ -65,8 +65,8 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 | Multiple workers | Redis layer is required. Sticky sessions aren't needed |
 | Reverse proxy | Must forward `Upgrade` and `Connection` headers for `/ws/` (see [15-deployment.md](15-deployment.md)) |
 | Timeouts | Set the proxy read timeout ≥ 1 h for idle sockets, or add client pings |
-| Reconnects | The client should reconnect with backoff and fetch history over REST after reconnecting |
-| Token expiry | The access token in the socket URL is checked only at connect time. Reconnect with a fresh token after a refresh |
+| Reconnects | Every chat socket in the dashboards goes through `hooks/useReconnectingSocket.js`: retries after 2 s, 4 s, 8 s, 16 s, then every 30 s with no limit, and at once on `online` or when the tab becomes visible again. `4003` and `4004` are final. After a reconnect the hook's caller refetches what it may have missed (the thread history; for the inbox watch socket, the three lists and the open visitor). While a socket is down the pane shows **Reconnecting…** (`ConnectionNotice` in `components/chat/ChatPaneParts.jsx`). The public widget (`Chatbot.jsx`) still has its own reconnect code |
+| Token expiry | The access token in the socket URL is checked only at connect time. Each attempt takes its token from `getFreshAccessToken()` (`lib/api.js`), which refreshes one that expires within 30 s. If the refresh fails the socket stops (`closed`) and the pane asks for a reload |
 | Rate limits and presence | Counted in the Django cache (`services.hit_rate_limit`, `user_online_*`, `active_staff_users`). With `DEBUG=False` that is Redis (`REDIS_CACHE_URL`), shared by every worker. The staff presence list is read-modified-written, so two staff connecting at the same instant on different workers can briefly miscount |
 | Client IP | Guest limits key on the IP read like DRF's throttles: with `DRF_NUM_PROXIES` set, the address the last proxy appended to `X-Forwarded-For` |
 

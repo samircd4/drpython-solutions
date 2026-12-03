@@ -80,7 +80,11 @@ export function usePendingSends(send) {
     return { pending, run, retry };
 }
 
-/** Keep the newest message in view: always on open, otherwise only if we were near the bottom. */
+/**
+ * Keep the newest message in view: always on open, otherwise only if we were near the bottom.
+ * `dep` must change whenever a new message lands. Include the newest message's id, not just the
+ * count: a refetched page of a long thread gains a message at the bottom and loses one at the top.
+ */
 export function useStickToBottom(dep, resetKey) {
     const ref = useRef(null);
     const nearBottom = useRef(true);
