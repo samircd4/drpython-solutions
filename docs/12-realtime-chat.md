@@ -9,7 +9,7 @@ Django Channels powers two kinds of conversation:
 | Socket | `/ws/chat/{thread_id}/?token=` | `/ws/guest/?session_id=` (visitor), `/ws/guest-watch/?token=` (staff) |
 | Group | `chat_{thread_id}` | Per-session group + a staff watch group |
 | Attachments | Yes (`chat_attachments/`, through REST) | No |
-| Client UI | `components/dashboard/Communications.jsx`, `ChatBody/Footer/Header` | `components/Chatbot.jsx` + `components/chat/` |
+| Client UI | `components/dashboard/Communications.jsx` over `hooks/useClientChat.js`, with the shared `components/chat/*` | `components/Chatbot.jsx` + `components/chat/` |
 | Admin UI | `components/admin/inbox/*` over `hooks/useAdminInbox.js`, `/admin/communications` | same inbox, "Visitors" tab |
 
 ## 1. Infrastructure
@@ -47,7 +47,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 
 1. The widget creates or reuses a UUID (kept in the browser) and connects to `ws/guest/?session_id=<uuid>`. A missing id or one that isn't a UUID closes the socket with `4001`. **One IP may start 10 new sessions an hour**; past that a new session is refused with `4029` (returning to an existing session always works).
 2. On connect the server sends `{"type": "history", "messages": [...]}`, marks the session online and notifies staff watchers.
-3. `{"type": "identify", "name", "email", "page"}` fills in the session details (`services.clean_guest_identity`): the name is cut to 120 characters, an invalid email is dropped, and the page is kept only if it is an `http(s)` URL.
+3. `{"type": "identify", "name", "email", "page", "timezone", "country"}` fills in the session details (`services.clean_guest_identity`): the name is cut to 120 characters, an invalid email is dropped, the page is kept only if it is an `http(s)` URL, the timezone only if it is a real IANA zone, and the country only if it looks like a name (letters and simple punctuation, no markup, digits or underscores). Any field may be left out. **30 updates a minute per session**; more are dropped, because each one writes to the database and goes to every staff member. The widget sends the full page URL and the browser's timezone on connect and on every page change, and the country (`lib/geo.js`, an IP lookup) only after the visitor opens the chat, once per browser session. Fields that changed are sent to staff watchers as `{"type": "identify", "session_id", …changed fields}`, so the inbox's visitor card follows the visitor from page to page. (Before, the widget sent only the path, `/services`, so no page was ever stored.)
 4. `{"message": "…"}` saves a `GuestChatMessage(from_guest=True)` through `services.create_guest_message` (5,000-character cap) and notifies watchers. **10 messages a minute per IP**; refused messages get a `{"type": "error"}` frame. Typing events carry only `session_id` and `is_typing`.
 5. Staff reply from the inbox: `POST /admin/guest-communications/{id}/reply/` (same 5,000-character cap; a malformed session id is a 404) or over `ws/guest-watch/`. The guest sees it live.
 6. Housekeeping: `uv run manage.py prune_guest_chats --days 30`. Schedule it daily (cron) in production.

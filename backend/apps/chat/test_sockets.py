@@ -355,6 +355,51 @@ class GuestSocketTests(TransactionTestCase):
         await guest.disconnect()
         await watch.disconnect()
 
+    async def test_identify_stores_timezone_and_country_and_tells_staff(self):
+        sid, guest, watch = await self.connect_guest_and_watch()
+        await guest.send_json_to({
+            "type": "identify",
+            "page": "https://example.com/services",
+            "timezone": "Asia/Dhaka",
+            "country": "Bangladesh",
+        })
+        frame = await receive_until(watch, lambda f: f.get("type") == "identify")
+        self.assertEqual(frame["session_id"], sid)
+        self.assertEqual(frame["page_url"], "https://example.com/services")
+        self.assertEqual(frame["timezone"], "Asia/Dhaka")
+        self.assertEqual(frame["country"], "Bangladesh")
+        session = await GuestChatSession.objects.aget(pk=sid)
+        self.assertEqual((session.timezone, session.country), ("Asia/Dhaka", "Bangladesh"))
+
+        # Moving to another page sends only what changed.
+        await guest.send_json_to({"type": "identify", "page": "https://example.com/pricing", "timezone": "Asia/Dhaka"})
+        frame = await receive_until(watch, lambda f: f.get("type") == "identify")
+        self.assertEqual(frame, {"type": "identify", "session_id": sid, "page_url": "https://example.com/pricing"})
+
+        # Junk is dropped: an unknown zone, markup or digits as a country.
+        await guest.send_json_to({"type": "identify", "timezone": "Mars/Olympus", "country": "<b>x</b>"})
+        await guest.send_json_to({"type": "identify", "country": "12345"})
+        await guest.send_json_to({"type": "identify", "country": "Bangla123"})
+        await guest.send_json_to({"type": "identify", "country": "A_b"})
+        await guest.send_json_to({"type": "read_receipt"})
+        await receive_until(watch, lambda f: f.get("type") == "read_receipt")
+        session = await GuestChatSession.objects.aget(pk=sid)
+        self.assertEqual((session.timezone, session.country), ("Asia/Dhaka", "Bangladesh"))
+        await guest.disconnect()
+        await watch.disconnect()
+
+    async def test_identify_is_rate_limited(self):
+        sid, guest, watch = await self.connect_guest_and_watch()
+        with mock.patch("apps.chat.consumers.GUEST_IDENTIFY_PER_MINUTE", 2):
+            for n in range(4):
+                await guest.send_json_to({"type": "identify", "page": f"https://example.com/p{n}"})
+            await guest.send_json_to({"type": "read_receipt"})
+            await receive_until(watch, lambda f: f.get("type") == "read_receipt")
+        session = await GuestChatSession.objects.aget(pk=sid)
+        self.assertEqual(session.page_url, "https://example.com/p1")  # the 3rd and 4th were dropped
+        await guest.disconnect()
+        await watch.disconnect()
+
     async def test_staff_typing_reaches_the_guest(self):
         sid, guest, watch = await self.connect_guest_and_watch()
         await watch.send_json_to({"type": "typing", "session_id": sid, "is_typing": True})

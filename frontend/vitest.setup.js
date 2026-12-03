@@ -8,3 +8,18 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
         disconnect() {}
     };
 }
+
+// jsdom has no matchMedia; useMediaQuery / useIsMobile read it. Default to "no match"
+// (narrow screen); a test can replace it to render the wide layout.
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+    window.matchMedia = (query) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent: () => false,
+    });
+}

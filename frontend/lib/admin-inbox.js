@@ -113,6 +113,12 @@ export function applyGuestEvent(rows, event, activeSessionId = null) {
         }
         case 'typing':
             return patch(() => ({ is_typing: Boolean(event.is_typing) }));
+        case 'identify': {
+            // Only the details that changed arrive (page, time zone, country, name, email).
+            const fields = ['name', 'email', 'page_url', 'timezone', 'country'];
+            const changed = Object.fromEntries(fields.filter((f) => f in event).map((f) => [f, event[f]]));
+            return patch(() => changed);
+        }
         case 'new_message': {
             const m = event.message || {};
             if (!rows.some(mine)) {

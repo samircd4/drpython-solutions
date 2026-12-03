@@ -1026,17 +1026,46 @@ export const api = {
      * - Staff: POST /admin/communications/{threadId}/send_message/
      * - Client: POST /client/communications/send_message/
      */
-    async sendChatMessage(threadId, text, isStaff = false) {
+    async sendChatMessage(threadId, text, isStaff = false, replyTo = null) {
+        const payload = replyTo != null ? { text, reply_to: replyTo } : { text };
         if (isStaff) {
             return request(`/admin/communications/${encodeURIComponent(threadId)}/send_message/`, {
                 method: "POST",
-                body: JSON.stringify({ text }),
+                body: JSON.stringify(payload),
             });
         }
         return request('/client/communications/send_message/', {
             method: "POST",
-            body: JSON.stringify({ text }),
+            body: JSON.stringify(payload),
         });
+    },
+
+    /**
+     * [Client/Seller] One page of the caller's own thread with the team.
+     * GET /client/communications/messages/?limit=&before= → { results: [oldest … newest], has_more }.
+     * Loading it marks the team's messages read.
+     */
+    async getClientChatMessagesPage({ limit = 50, before = null } = {}) {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (before != null) params.set('before', String(before));
+        return request(`/client/communications/messages/?${params}`);
+    },
+
+    /**
+     * [Admin] Stats for the info card beside a conversation: the person's projects, orders,
+     * money (cents) and timezone. `lookup` is a thread id, CLT-/SLR- id or username.
+     * GET /admin/communications/{lookup}/peer-stats/
+     */
+    async getChatPeerStats(lookup) {
+        return request(`/admin/communications/${encodeURIComponent(lookup)}/peer-stats/`);
+    },
+
+    /**
+     * [Client/Seller] The caller's own totals with us and the team's timezone.
+     * GET /client/communications/team-stats/
+     */
+    async getChatTeamStats() {
+        return request('/client/communications/team-stats/');
     },
 
     /**
@@ -1045,10 +1074,11 @@ export const api = {
      * validates the file (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB)
      * and broadcasts the saved message over the thread's WebSocket.
      */
-    async sendChatMessageWithAttachment(text, file) {
+    async sendChatMessageWithAttachment(text, file, replyTo = null) {
         const body = new FormData();
         if (text) body.append("text", text);
         if (file) body.append("attachment", file);
+        if (replyTo != null) body.append("reply_to", String(replyTo));
         return request('/client/communications/send_message/', {
             method: "POST",
             body,
@@ -1061,10 +1091,11 @@ export const api = {
      * client side; the server broadcasts the saved message to the thread's WebSocket.
      * `threadId` may also be a username, which starts the thread if there isn't one yet.
      */
-    async sendAdminChatMessageWithAttachment(threadId, text, file) {
+    async sendAdminChatMessageWithAttachment(threadId, text, file, replyTo = null) {
         const body = new FormData();
         if (text) body.append("text", text);
         if (file) body.append("attachment", file);
+        if (replyTo != null) body.append("reply_to", String(replyTo));
         return request(`/admin/communications/${encodeURIComponent(threadId)}/send_message/`, {
             method: "POST",
             body,

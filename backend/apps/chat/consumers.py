@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from .models import ChatMessage, ChatThread, GuestChatSession, GuestChatMessage
 from .services import (
+    GUEST_IDENTIFY_PER_MINUTE,
     GUEST_MESSAGES_PER_MINUTE,
     GUEST_SESSIONS_PER_HOUR,
     WS_MESSAGES_PER_MINUTE,
@@ -418,9 +419,26 @@ class GuestChatConsumer(SocketConsumer):
             return
 
         if event_type == "identify":
-            await self.update_session_info(
-                self.session, data.get("name"), data.get("email"), data.get("page")
+            # Each update is a database write and a message to every staff member.
+            if await rate_limited(f"guest_identify:{self.session_uuid}", GUEST_IDENTIFY_PER_MINUTE, 60):
+                return
+            changed = await self.update_session_info(
+                self.session,
+                data.get("name"),
+                data.get("email"),
+                data.get("page"),
+                data.get("timezone"),
+                data.get("country"),
             )
+            if changed:
+                # Staff see the visitor's page, time zone and country update live.
+                await self.channel_layer.group_send(
+                    "guest_admin_watch",
+                    {
+                        "type": "guest_event",
+                        "event": {"type": "identify", "session_id": self.session_uuid, **changed},
+                    },
+                )
             return
 
         if event_type is not None:
@@ -492,12 +510,15 @@ class GuestChatConsumer(SocketConsumer):
         GuestChatSession.objects.filter(pk=session.pk).update(is_online=status)
 
     @database_sync_to_async
-    def update_session_info(self, session, name, email, page):
-        update_kwargs = clean_guest_identity(name, email, page)
-        if update_kwargs:
-            GuestChatSession.objects.filter(pk=session.pk).update(**update_kwargs)
-            for k, v in update_kwargs.items():
+    def update_session_info(self, session, name, email, page, tz=None, country=None):
+        """Store the valid details; return the ones that changed (empty dict if none)."""
+        cleaned = clean_guest_identity(name, email, page, tz, country)
+        changed = {k: v for k, v in cleaned.items() if getattr(session, k) != v}
+        if changed:
+            GuestChatSession.objects.filter(pk=session.pk).update(**changed)
+            for k, v in changed.items():
                 setattr(session, k, v)
+        return changed
 
     @database_sync_to_async
     def save_message(self, session, text):

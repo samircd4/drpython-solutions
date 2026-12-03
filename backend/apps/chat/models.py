@@ -71,6 +71,14 @@ class GuestChatSession(models.Model):
     name = models.CharField(max_length=120, blank=True, default="Guest")
     email = models.EmailField(blank=True, null=True)
     page_url = models.CharField(max_length=512, blank=True, null=True)
+    timezone = models.CharField(
+        max_length=64, blank=True, default="",
+        help_text="IANA timezone reported by the visitor's browser, validated; empty if unknown.",
+    )
+    country = models.CharField(
+        max_length=64, blank=True, default="",
+        help_text="Country name the visitor's browser detected from its IP; empty if unknown.",
+    )
     is_online = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -392,7 +392,7 @@ All admin billing endpoints are 🛡️.
 | GET    | `/admin/communications/{id}/peer-stats/`      | 🛡️   | Info card for a client or seller. `{id}` is a thread id, `CLT-…`, `SLR-…` or a username; never creates a thread (404 unknown, 400 staff). `{user_id, name, email, joined_at, client, seller}` |
 | DELETE | `/admin/communications/{id}/clear_messages/`  | 🛡️   | Clear history                                           |
 | DELETE | `/admin/communications/{id}/delete_thread/`   | 🛡️   | Delete thread                                           |
-| GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions: summary only (`unread_count`, `last_message` with its `id`), **no `messages`** |
+| GET    | `/admin/guest-communications/`                | 🛡️   | Guest sessions: summary only (`page_url`, `timezone`, `country`, `unread_count`, `last_message` with its `id`), **no `messages`** |
 | GET    | `/admin/guest-communications/{id}/`           | 🛡️   | Session with messages                                   |
 | POST   | `/admin/guest-communications/{id}/reply/`     | 🛡️   | Reply to a guest                                        |
 | POST   | `/admin/guest-communications/{id}/mark_read/` | 🛡️   | Mark read                                               |
@@ -424,10 +424,10 @@ All admin billing endpoints are 🛡️.
 | `{"type": "typing", "is_typing": true}`                                | chat, guest | Typing indicator                        |
 | `{"type": "read_receipt"}`                                             | chat, guest | Marks messages read                     |
 | `{"type": "presence", …}`                                              | chat        | Presence update                         |
-| `{"type": "identify", "name": "…", "email": "…", "page": "/services"}` | guest       | Attaches visitor details to the session |
+| `{"type": "identify", "name": "…", "email": "…", "page": "https://…/services", "timezone": "Asia/Dhaka", "country": "Bangladesh"}` | guest | Attaches visitor details to the session (all fields optional; invalid ones dropped) |
 | `{"type": "typing" \| "read_receipt", "session_id": "…"}`              | guest-watch | Admin typing or read in a guest session |
 
-**Server → client events**: `history` (guest connect), message objects, `{type: "presence", status: "online" | "offline"}`, `{type: "typing", …}`, `{type: "read_receipt", …}`. The guest-watch socket also receives `client_message`, `client_typing`, `client_presence` and `client_read_receipt`.
+**Server → client events**: `history` (guest connect), message objects, `{type: "presence", status: "online" | "offline"}`, `{type: "typing", …}`, `{type: "read_receipt", …}`. The guest-watch socket also receives `client_message`, `client_typing`, `client_presence`, `client_read_receipt` and `identify` (`session_id` plus the visitor details that changed).
 
 See [12-realtime-chat.md](12-realtime-chat.md).
 

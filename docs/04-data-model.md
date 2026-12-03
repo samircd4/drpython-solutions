@@ -93,7 +93,7 @@ erDiagram
 |---|---|
 | `ChatThread` | `client` 1:1 → user (one thread per client) |
 | `ChatMessage` | thread, sender, text, attachment, `reply_to` (nullable FK to an earlier message in the **same** thread, `SET_NULL`, related name `replies`), is_read |
-| `GuestChatSession` | `id` UUID, name, email, page_url, is_online |
+| `GuestChatSession` | `id` UUID, name, email, page_url, `timezone` (IANA, from the browser; validated; empty if unknown), `country` (from the widget's IP lookup when the chat is opened; empty if unknown), is_online. Migration `chat.0004` |
 | `GuestChatMessage` | session, text, `from_guest` (False means an admin reply), is_read |
 
 ### cms

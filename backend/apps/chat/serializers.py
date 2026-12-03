@@ -131,7 +131,7 @@ class GuestChatSessionListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = GuestChatSession
-        fields = ['id', 'name', 'email', 'page_url', 'is_online', 'created_at', 'updated_at', 'unread_count', 'last_message']
+        fields = ['id', 'name', 'email', 'page_url', 'timezone', 'country', 'is_online', 'created_at', 'updated_at', 'unread_count', 'last_message']
 
     def get_last_message(self, obj):
         if obj.guest_last_at is None:
@@ -153,7 +153,7 @@ class GuestChatSessionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = GuestChatSession
-        fields = ['id', 'name', 'email', 'page_url', 'is_online', 'created_at', 'updated_at', 'unread_count', 'last_message', 'messages']
+        fields = ['id', 'name', 'email', 'page_url', 'timezone', 'country', 'is_online', 'created_at', 'updated_at', 'unread_count', 'last_message', 'messages']
 
     def get_unread_count(self, obj):
         return sum(1 for m in obj.messages.all() if m.from_guest and not m.is_read)

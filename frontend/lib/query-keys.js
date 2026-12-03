@@ -12,6 +12,12 @@ export const queryKeys = {
         blogComments: (slug) => ['public', 'blog-comments', String(slug)],
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
     },
+    client: {
+        chat: {
+            thread: ['client', 'chat', 'thread'],
+            teamStats: ['client', 'chat', 'team-stats'],
+        },
+    },
     seller: {
         projectReview: (id) => ['seller', 'project-review', String(id)],
     },
@@ -26,6 +32,7 @@ export const queryKeys = {
         chat: {
             thread: (threadId) => ['admin', 'chat', 'thread', String(threadId)],
             guest: (sessionId) => ['admin', 'chat', 'guest', String(sessionId)],
+            peerStats: (lookup) => ['admin', 'chat', 'peer-stats', String(lookup)],
         },
         billing: {
             all: ['admin', 'billing'],

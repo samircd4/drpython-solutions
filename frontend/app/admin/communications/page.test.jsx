@@ -29,6 +29,7 @@ vi.mock('@/lib/api', () => ({
         getGuestSessions: vi.fn(),
         getGuestSessionDetail: vi.fn(),
         getAdminChatMessagesPage: vi.fn(),
+        getChatPeerStats: vi.fn(),
         sendChatMessage: vi.fn(),
         sendAdminChatMessageWithAttachment: vi.fn(),
         sendGuestReply: vi.fn(),
@@ -183,8 +184,81 @@ describe('admin communications inbox', () => {
         const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
         await within(pane).findByText('And today');
         await userEvent.type(within(pane).getByRole('textbox', { name: 'Message' }), 'Hi Ada{Enter}');
-        await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalledWith(11, 'Hi Ada', true));
+        await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalledWith(11, 'Hi Ada', true, null));
         expect(await within(pane).findByText('Hi Ada')).toBeInTheDocument();
+    });
+
+    it('replies to a specific message: quote bar, reply_to sent, quote shown on the new message', async () => {
+        api.sendChatMessage.mockResolvedValue({
+            id: 4,
+            text: 'Yes, today works',
+            from_client: false,
+            is_read: false,
+            timestamp: today.toISOString(),
+            sender: { name: 'Admin Test', avatar: null },
+            reply_to: { id: 2, text: 'And today', attachment_name: null, from_client: true, sender_name: 'Ada Lovelace' },
+        });
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        await within(pane).findByText('And today');
+
+        await userEvent.click(within(pane).getByRole('button', { name: /^Reply to .*And today/ }));
+        const bar = within(pane).getByTestId('reply-bar');
+        expect(within(bar).getByText('Replying to Ada Lovelace')).toBeInTheDocument();
+
+        // The reply box has the focus, so typing goes straight in.
+        await userEvent.keyboard('Yes, today works{Enter}');
+        await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalledWith(11, 'Yes, today works', true, 2));
+        expect(within(pane).queryByTestId('reply-bar')).not.toBeInTheDocument();
+        // The saved reply quotes the original and can jump to it.
+        const quote = await within(pane).findByRole('button', { name: /Replying to \(go to message\)/ });
+        expect(within(quote).getByText('Ada Lovelace')).toBeInTheDocument();
+    });
+
+    it('cancels a reply with Escape', async () => {
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        await within(pane).findByText('And today');
+        await userEvent.click(within(pane).getByRole('button', { name: /^Reply to .*And today/ }));
+        expect(within(pane).getByTestId('reply-bar')).toBeInTheDocument();
+        await userEvent.keyboard('{Escape}');
+        expect(within(pane).queryByTestId('reply-bar')).not.toBeInTheDocument();
+    });
+
+    it('shows the client info card with their stats from peer-stats', async () => {
+        api.getChatPeerStats.mockResolvedValue({
+            user_id: 7,
+            name: 'Ada Lovelace',
+            email: 'ada@example.test',
+            joined_at: '2026-01-05T10:00:00Z',
+            client: {
+                id: 1,
+                projects_created: 4,
+                projects_completed: 2,
+                active_orders: 1,
+                total_spent_cents: 125050,
+                timezone: 'Asia/Dhaka',
+                country: 'Bangladesh',
+            },
+            seller: null,
+        });
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        // Narrow screen: the card is closed until the header button opens it as a sheet.
+        expect(screen.queryByTestId('chat-info-stats')).not.toBeInTheDocument();
+        await userEvent.click(within(pane).getByRole('button', { name: 'Show details' }));
+        const stats = await screen.findByTestId('chat-info-stats');
+        expect(api.getChatPeerStats).toHaveBeenCalledWith('CLT-001');
+        expect(within(stats).getByText('Projects created').nextSibling).toHaveTextContent('4');
+        expect(within(stats).getByText('Total spent').nextSibling).toHaveTextContent('$1,250.50');
+        expect(within(stats).getByText('Country').nextSibling).toHaveTextContent('Bangladesh');
+        expect(screen.getByRole('link', { name: /view projects/i })).toHaveAttribute(
+            'href',
+            '/admin/projects?client=CLT-001',
+        );
     });
 
     it('loads older messages above the first page', async () => {
@@ -245,6 +319,51 @@ describe('admin communications inbox', () => {
         await waitFor(() => expect(api.sendGuestReply).toHaveBeenCalledWith('aaaa1111-2222', 'We do'));
         // Opening the session told the visitor it was read.
         expect(watchSocket().sent).toContainEqual({ type: 'read_receipt', session_id: 'aaaa1111-2222' });
+    });
+
+    it('shows a visitor card that follows the visitor from page to page', async () => {
+        api.getGuestSessions.mockResolvedValue([
+            {
+                id: 'aaaa1111-2222',
+                name: 'Guest',
+                email: null,
+                page_url: 'https://example.com/services',
+                timezone: 'Asia/Dhaka',
+                country: '',
+                is_online: true,
+                unread_count: 0,
+                last_message: null,
+                created_at: '2026-12-01T10:00:00Z',
+                updated_at: '2026-12-01T10:05:00Z',
+            },
+        ]);
+        api.getGuestSessionDetail.mockResolvedValue({ id: 'aaaa1111-2222', messages: [] });
+        go('?tab=visitors&id=aaaa1111-2222');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Visitor aaaa1111' });
+        // Visitor chats have no replies.
+        expect(within(pane).queryByRole('button', { name: /^Reply to/ })).not.toBeInTheDocument();
+        await userEvent.click(within(pane).getByRole('button', { name: 'Show details' }));
+        const stats = await screen.findByTestId('chat-info-stats');
+        const value = (label) => within(stats).getByText(label).nextSibling;
+        expect(within(value('Current page')).getByRole('link', { name: '/services' })).toHaveAttribute(
+            'href',
+            'https://example.com/services',
+        );
+        expect(value('Local time')).toHaveTextContent('GMT+6');
+        // Unknown details are a dash, not a guess.
+        expect(value('Country')).toHaveTextContent('—');
+        expect(value('Email')).toHaveTextContent('—');
+        expect(within(stats).queryByText('Total spent')).not.toBeInTheDocument();
+
+        watchSocket().emit({
+            type: 'identify',
+            session_id: 'aaaa1111-2222',
+            page_url: 'https://example.com/pricing',
+            country: 'Bangladesh',
+        });
+        expect(await within(stats).findByRole('link', { name: '/pricing' })).toBeInTheDocument();
+        expect(value('Country')).toHaveTextContent('Bangladesh');
     });
 
     it('deletes a client thread by its thread id after confirming', async () => {
