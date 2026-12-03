@@ -239,6 +239,8 @@ AUTH_PASSWORD_VALIDATORS = [
 # ==============================================================================
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
+# The support team's IANA timezone, shown to clients and sellers as the team's local time in chat.
+SUPPORT_TIMEZONE = os.getenv("SUPPORT_TIMEZONE", "UTC")
 USE_I18N = True
 USE_TZ = True
 

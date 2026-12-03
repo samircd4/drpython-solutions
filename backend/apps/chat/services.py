@@ -108,9 +108,34 @@ def _broadcast(thread, serialized):
     )
 
 
-def create_chat_message(thread, sender, text, attachment=None):
+def _resolve_reply_to(thread, reply_to):
     """
-    Validate, save and broadcast a message in `thread` from `sender`.
+    The message being replied to, or None. `reply_to` is a message id (an int from
+    the socket, a string from a multipart form). It must belong to `thread`, so a
+    reply can never quote another conversation.
+    """
+    if reply_to in (None, ""):
+        return None
+    if isinstance(reply_to, bool):
+        raise ValidationError({"reply_to": "Not a valid message id."})
+    try:
+        reply_id = int(reply_to)
+    except (TypeError, ValueError):
+        raise ValidationError({"reply_to": "Not a valid message id."})
+    original = (
+        ChatMessage.objects.select_related("sender")
+        .filter(pk=reply_id, thread=thread)
+        .first()
+    )
+    if original is None:
+        raise ValidationError({"reply_to": "That message isn't in this conversation."})
+    return original
+
+
+def create_chat_message(thread, sender, text, attachment=None, reply_to=None):
+    """
+    Validate, save and broadcast a message in `thread` from `sender`, optionally
+    replying to an earlier message (`reply_to`, a message id in the same thread).
     The caller is responsible for making sure `sender` may write to `thread`.
     Returns the serialized message.
     """
@@ -118,9 +143,10 @@ def create_chat_message(thread, sender, text, attachment=None):
     validate_chat_attachment(attachment)
     if not text and not attachment:
         raise ValidationError({"detail": "Cannot send an empty message."})
+    original = _resolve_reply_to(thread, reply_to)
 
     message = ChatMessage.objects.create(
-        thread=thread, sender=sender, text=text, attachment=attachment
+        thread=thread, sender=sender, text=text, attachment=attachment, reply_to=original
     )
     thread.save()  # touch updated_at so the thread floats to the top
 
@@ -129,10 +155,10 @@ def create_chat_message(thread, sender, text, attachment=None):
     return serialized
 
 
-def create_client_message(user, text, attachment=None):
+def create_client_message(user, text, attachment=None, reply_to=None):
     """A client sends a message into their own thread (created on demand)."""
     thread, _ = ChatThread.objects.get_or_create(client=user)
-    return create_chat_message(thread, user, text, attachment)
+    return create_chat_message(thread, user, text, attachment, reply_to)
 
 
 # ── Guest (visitor) chat ─────────────────────────────────────────────────────
