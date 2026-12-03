@@ -82,7 +82,7 @@ export default function DashboardTabPanels(props) {
 
             {/* ── Communications ── */}
             {props.activeTab === 'comms' && (
-                <Communications key="comms" missions={props.projects} isSellerMode={isSellerMode} />
+                <Communications key="comms" isSellerMode={isSellerMode} />
             )}
 
             {/* ── Billing ── */}

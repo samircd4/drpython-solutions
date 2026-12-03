@@ -82,4 +82,22 @@ describe('ChatComposer', () => {
         await user.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
         expect(screen.queryByText('notes.txt')).not.toBeInTheDocument();
     });
+
+    it('shows the reply bar, focuses the box, and cancels with X or Escape', async () => {
+        const user = userEvent.setup();
+        const onCancelReply = vi.fn();
+        const replyTo = { id: 2, name: 'Ada Lovelace', text: 'And today' };
+        const { rerender } = render(<Harness replyTo={replyTo} onCancelReply={onCancelReply} />);
+        expect(screen.getByText('Replying to Ada Lovelace')).toBeInTheDocument();
+        expect(screen.getByText('And today')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+
+        await user.keyboard('{Escape}');
+        expect(onCancelReply).toHaveBeenCalledTimes(1);
+        await user.click(screen.getByRole('button', { name: 'Cancel reply' }));
+        expect(onCancelReply).toHaveBeenCalledTimes(2);
+
+        rerender(<Harness replyTo={null} onCancelReply={onCancelReply} />);
+        expect(screen.queryByTestId('reply-bar')).not.toBeInTheDocument();
+    });
 });

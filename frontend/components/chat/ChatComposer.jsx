@@ -1,8 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FileText, Image as ImageIcon, Paperclip, Send, X } from 'lucide-react';
+import { FileText, Image as ImageIcon, Paperclip, Reply, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -22,6 +22,9 @@ import {
  * `onSend({ text, file })` returns true when the message was handed off, so
  * the picked file can be cleared. The text itself is controlled by the parent
  * (it also drives the typing indicator).
+ *
+ * `replyTo` (`{ id, name, text }`) shows a "Replying to" bar above the box; X or
+ * Escape calls `onCancelReply`. The parent sends the reply and clears it.
  */
 export default function ChatComposer({
     value,
@@ -33,8 +36,17 @@ export default function ChatComposer({
     sending = false,
     inputId = 'chatbot-message-input',
     placeholder = 'Write a message…',
+    replyTo = null,
+    onCancelReply,
 }) {
     const fileInputRef = useRef(null);
+    const textareaRef = useRef(null);
+    const replyId = replyTo?.id ?? null;
+
+    // Picking a message to reply to puts the cursor in the box.
+    useEffect(() => {
+        if (replyId != null) textareaRef.current?.focus();
+    }, [replyId]);
     const [file, setFile] = useState(null);
     const [fileError, setFileError] = useState(null);
 
@@ -66,6 +78,11 @@ export default function ChatComposer({
     };
 
     const handleKeyDown = (e) => {
+        if (e.key === 'Escape' && replyTo && onCancelReply) {
+            e.preventDefault();
+            onCancelReply();
+            return;
+        }
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             submit();
@@ -83,6 +100,36 @@ export default function ChatComposer({
 
     return (
         <form onSubmit={submit} className="shrink-0 border-t border-border bg-card p-3">
+            {replyTo && (
+                <div
+                    className="mb-2 flex items-center gap-2 rounded-lg border border-border border-l-2 border-l-brand-ink bg-muted px-3 py-2"
+                    data-testid="reply-bar"
+                >
+                    <Reply className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                    <div className="min-w-0 flex-1 text-xs">
+                        <p className="truncate font-semibold text-foreground">
+                            Replying to {replyTo.name || 'message'}
+                        </p>
+                        <p className="truncate text-muted-foreground">{replyTo.text}</p>
+                    </div>
+                    {onCancelReply && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 shrink-0 cursor-pointer"
+                            onClick={() => {
+                                onCancelReply();
+                                textareaRef.current?.focus();
+                            }}
+                            aria-label="Cancel reply"
+                            title="Cancel reply (Esc)"
+                        >
+                            <X className="size-4" />
+                        </Button>
+                    )}
+                </div>
+            )}
             {file && (
                 <div className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2">
                     {isImageName(file.name) ? (
@@ -96,7 +143,7 @@ export default function ChatComposer({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="size-7 shrink-0"
+                        className="size-7 shrink-0 cursor-pointer"
                         onClick={clearFile}
                         aria-label={`Remove ${file.name}`}
                     >
@@ -127,7 +174,7 @@ export default function ChatComposer({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-11 shrink-0 text-muted-foreground hover:text-foreground"
+                            className="size-11 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
                             onClick={() => fileInputRef.current?.click()}
                             disabled={disabled || sending}
                             aria-label="Attach a file"
@@ -154,6 +201,7 @@ export default function ChatComposer({
                     Message
                 </label>
                 <Textarea
+                    ref={textareaRef}
                     id={inputId}
                     rows={1}
                     value={value}
@@ -169,7 +217,7 @@ export default function ChatComposer({
                 <Button
                     type="submit"
                     size="icon"
-                    className="size-11 shrink-0"
+                    className="size-11 shrink-0 cursor-pointer"
                     disabled={!canSend}
                     aria-label="Send message"
                 >

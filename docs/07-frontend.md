@@ -33,7 +33,7 @@ frontend/
 │   ├── services/           # ServiceForm (shared by admin and seller)
 │   ├── site/               # LOCKED public design system blocks: PublicPage, Section, SectionHeading, Reveal, Wordmark
 │   ├── home/               # home page sections (reference implementation of the public system)
-│   ├── chat/               # chat widget parts (ChatWidgetWindow, ChatMessageList, ChatComposer, ChatToggle) + MessageAttachment (shared with the dashboards)
+│   ├── chat/               # chat parts shared by the widget, the admin inbox and /dashboard/comms: ChatMessageList (avatars, replies), ChatComposer (reply bar), ChatInfoPanel (info card + ChatInfoSlot column/sheet), ChatPaneParts, MessageAttachment, widget-only ChatWidgetWindow and ChatToggle
 │   └── *.jsx               # shared shell pieces (Navbar, Footer, Chatbot, ShareModal, JsonLd, …)
 ├── hooks/                  # data and navigation hooks
 ├── lib/
@@ -97,6 +97,9 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAdminSession` | Admin shell: signed-in staff user (`queryKeys.me`), redirects to `/admin/login` when the session is gone or not staff, `logout()` clears the query cache |
 | `useAdminUnread` | Admin unread counts (new leads, new reviews, unread messages) for the sidebar badges and notifications menu. On `/admin/communications` it stops refetching the message lists, because the inbox keeps them live |
 | `useInboxLists`, `useThreadMessages(threadId)`, `useGuestSession(id)`, `useSendThreadMessage(row)`, `useSendGuestReply(id)`, `useDeleteConversation`, `useInboxWatchSocket`, `useThreadSocket(threadId)` | Admin inbox (`hooks/useAdminInbox.js`). Lists share `queryKeys.admin.clients` / `.sellers` / `.guestSessions` with `useAdminUnread`; histories use `queryKeys.admin.chat.thread(id)` / `.guest(id)`. Socket frames are applied to the cache by the pure reducers in `lib/admin-inbox.js` |
+| `usePeerStats(lookup)` | Admin info card numbers (`hooks/useAdminInbox.js`, `queryKeys.admin.chat.peerStats(lookup)`); `lookup` is the row's `CLT-`/`SLR-` id |
+| `useClientThreadMessages`, `useSendClientMessage`, `useClientThreadSocket(threadId)`, `useTeamStats` | `/dashboard/comms` (`hooks/useClientChat.js`): paged history (`queryKeys.client.chat.thread`), REST sends with files and `reply_to`, the thread socket (messages, read receipts, team typing and presence), and the team card (`queryKeys.client.chat.teamStats`) |
+| `useTypingSignal`, `usePendingSends`, `useStickToBottom`, `useInfoPanel` | Shared by every open conversation (`hooks/useChatPane.js`): typing on/off, optimistic bubbles with Retry, staying pinned to the newest message (also while images load), and the info card's open state (column from `xl`, remembered; sheet below) |
 | `useNow` | The current time, refreshed each minute, for chat day labels and clocks |
 | `useAdminSettings` | `/admin/settings` personal-info form: debounced username check, `PATCH /auth/me/`, writes the result to `queryKeys.me` |
 | `useAdminStats`, `useAdminActivity` | Admin dashboard data (`/admin/stats/`, `/admin/activity/`) |

@@ -81,4 +81,66 @@ describe('ChatMessageList', () => {
         render(<ChatMessageList messages={[]} isTyping now={now} />);
         expect(screen.getByLabelText('Support is typing')).toBeInTheDocument();
     });
+
+    it('puts an avatar beside every message when avatarFor is given', () => {
+        const avatarFor = vi.fn((msg) => ({ name: msg.fromMe ? 'Admin Test' : 'Ada Lovelace' }));
+        render(<ChatMessageList messages={messages} now={now} avatarFor={avatarFor} />);
+        const avatars = screen.getAllByTestId('message-avatar');
+        expect(avatars).toHaveLength(messages.length);
+        expect(avatars[0]).toHaveTextContent('AL');
+        expect(avatars[1]).toHaveTextContent('AT');
+    });
+
+    it('has no avatars without avatarFor (the compact public widget)', () => {
+        render(<ChatMessageList messages={messages} now={now} />);
+        expect(screen.queryByTestId('message-avatar')).not.toBeInTheDocument();
+    });
+
+    it('offers Reply on sent messages only, and passes the message to onReply', async () => {
+        const user = userEvent.setup();
+        const onReply = vi.fn();
+        const sending = { id: 'tmp-9', text: 'on its way', fromMe: true, timestamp: now, status: 'sending' };
+        render(<ChatMessageList messages={[...messages, sending]} now={now} onReply={onReply} />);
+        const buttons = screen.getAllByRole('button', { name: /^Reply to/ });
+        expect(buttons).toHaveLength(messages.length);
+        await user.click(screen.getByRole('button', { name: /^Reply to .*Morning!/ }));
+        expect(onReply).toHaveBeenCalledWith(expect.objectContaining({ id: 2, text: 'Morning!' }));
+    });
+
+    it('has no Reply buttons without onReply', () => {
+        render(<ChatMessageList messages={messages} now={now} />);
+        expect(screen.queryByRole('button', { name: /^Reply to/ })).not.toBeInTheDocument();
+    });
+
+    it('shows the quoted message on a reply and jumps to the original', async () => {
+        const user = userEvent.setup();
+        const reply = {
+            id: 5,
+            text: 'Got it, thanks',
+            fromMe: true,
+            timestamp: new Date(2026, 11, 2, 9, 10),
+            replyTo: { id: 1, text: 'Hello from yesterday', attachmentName: null, senderName: 'Ada Lovelace' },
+        };
+        render(<ChatMessageList messages={[...messages, reply]} now={now} />);
+        const quote = screen.getByRole('button', { name: /Replying to \(go to message\)/ });
+        expect(quote).toHaveTextContent('Ada Lovelace');
+        expect(quote).toHaveTextContent('Hello from yesterday');
+        const original = document.getElementById('msg-1');
+        original.scrollIntoView = vi.fn();
+        await user.click(quote);
+        expect(original.scrollIntoView).toHaveBeenCalled();
+    });
+
+    it('shows a quote without a jump when the original is not loaded', () => {
+        const reply = {
+            id: 6,
+            text: 'About that file',
+            fromMe: false,
+            timestamp: now,
+            replyTo: { id: 999, text: '', attachmentName: 'old.pdf', senderName: 'Admin Test' },
+        };
+        render(<ChatMessageList messages={[reply]} now={now} />);
+        expect(screen.queryByRole('button', { name: /Replying to/ })).not.toBeInTheDocument();
+        expect(screen.getByText('📎 old.pdf')).toBeInTheDocument();
+    });
 });
