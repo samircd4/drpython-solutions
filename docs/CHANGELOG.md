@@ -4,6 +4,19 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **One dashboard frame for admin, seller and client** (`components/shell/`). A full-width sticky header (logo, then the sidebar toggle, page search, actions) sits above the sidebar, so the header and logo stay visible with the sidebar expanded, collapsed or open as the mobile drawer. Before, the logo lived only in the sidebar and disappeared below 1024px.
+- **The seller/client sidebar is a shadcn `Sidebar`** (collapsible to icons, a drawer below `lg`), replacing the hand-built one with its own backdrop and `z-[101]` overlay. The role switch now goes through `useDashboard().handleSwitchRole`, so the dashboard data follows the new role; the old sidebar only flipped its own label.
+- **Mobile search fills the header row.** The admin search was a 36px icon below 640px, and the seller/client search box was hidden on phones and filtered nothing. All three now open a Ctrl/⌘ K page search.
+
+### Fixed
+- **Escape closes the mobile sidebar drawer.** Opening it focused the first menu item, which opened that item's hidden tooltip; the tooltip took the Escape.
+- **Client/seller Messages tab:** the chat no longer scrolls its own header and messages out of view when it opens (it used `scrollIntoView`, which also scrolled the `overflow-hidden` frame), and the panel follows the header and sidebar instead of being pinned at `top: 100px; left: 256px`.
+- `useDashboard()` now returns `activeRole` and `isSeller`; `components/dashboard/Modals.jsx` already read them and always got `undefined`.
+
+### Removed
+- `app/dashboard/DashboardView.jsx` and `components/dashboard/Billing.jsx`: old copies of the dashboard shell that nothing imported. `DashboardLoadingState` no longer draws a second sidebar and top bar inside the layout.
+
 ### Performance
 - **Chat lists cost a fixed number of queries.** `/admin/clients/`, `/admin/sellers/`, `/admin/communications/` and `/admin/guest-communications/` ran several queries per row for the unread count and last message, and the client and seller lists ran a `get_or_create` per row on every load. The summaries are now subquery annotations (`apps/chat/selectors.py`), and listing no longer creates threads (`chat_thread_id` is `null` until the first message). Tests check that the query count doesn't grow with the number of rows.
 - **The visitor list no longer sends every message of every session.** Rows carry only `unread_count` and `last_message` (now with its `id`); the open session loads its messages from the detail endpoint.

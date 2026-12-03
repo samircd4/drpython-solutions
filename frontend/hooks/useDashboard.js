@@ -56,6 +56,8 @@ function useDashboardState() {
         currentUser,
         userLoading,
         handleLogout,
+        activeRole,
+        isSeller,
         ...authAndUserSettings,
 
         // Projects Data

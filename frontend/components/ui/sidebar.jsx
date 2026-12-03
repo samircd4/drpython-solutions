@@ -27,6 +27,9 @@ import {
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 // Project change: desktop layout starts at `lg` (was `md`) to match hooks/use-mobile.js.
+// Project change: the sidebar sits below the full-width site header (components/shell/SiteHeader.jsx).
+// Desktop container and the mobile Sheet start at --header-height (set on :root in globals.css),
+// so the header and logo are never covered.
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
@@ -166,7 +169,8 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          className="top-(--header-height) h-auto w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          overlayClassName="top-(--header-height)"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE
@@ -208,7 +212,7 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear lg:flex",
+          "fixed top-(--header-height) bottom-0 z-10 hidden h-[calc(100svh-var(--header-height))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear lg:flex",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
@@ -521,7 +525,10 @@ function SidebarMenuButton({
     />
   )
 
-  if (!tooltip) {
+  // Project change: only mount the tooltip when it can show (desktop, collapsed). A hidden but
+  // open tooltip (the drawer focuses its first item on open) is the top Radix layer and swallowed
+  // the first Escape, so Escape did not close the mobile drawer.
+  if (!tooltip || isMobile || state !== "collapsed") {
     return button
   }
 
@@ -537,7 +544,6 @@ function SidebarMenuButton({
       <TooltipContent
         side="right"
         align="center"
-        hidden={state !== "collapsed" || isMobile}
         {...tooltip}
       />
     </Tooltip>

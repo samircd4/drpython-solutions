@@ -1,4 +1,4 @@
-// Project change: overlay and content use z-[200] (not z-50) so sheets sit above the fixed site header (z-[100]) and chat bubble. Close button is size-11 (44px tap target).
+// Project change: overlay and content use z-[200] (not z-50) so sheets sit above the fixed site header (z-[100]) and chat bubble. Close button is size-11 (44px tap target). SheetContent takes overlayClassName (the mobile sidebar starts its overlay below the site header).
 "use client"
 
 import * as React from "react"
@@ -52,6 +52,7 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  overlayClassName,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
@@ -59,7 +60,7 @@ function SheetContent({
   const returnFocus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus })
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         {...returnFocus}

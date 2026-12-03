@@ -3,13 +3,14 @@ import { Check, CheckCheck } from 'lucide-react';
 import MessageAttachment from '@/components/chat/MessageAttachment';
 
 export default function ChatBody({ messages, isAdminTyping = false }) {
-    const bottomRef = useRef(null);
+    const listRef = useRef(null);
 
+    // Scroll only the message list. scrollIntoView also scrolled the overflow-hidden ancestors,
+    // which pushed the chat header and messages out of view.
     useEffect(() => {
         const scrollToBottom = () => {
-            if (bottomRef.current) {
-                bottomRef.current.scrollIntoView({ behavior: 'smooth' });
-            }
+            const el = listRef.current;
+            if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
         };
         scrollToBottom();
         const timeoutId = setTimeout(scrollToBottom, 100);
@@ -17,7 +18,7 @@ export default function ChatBody({ messages, isAdminTyping = false }) {
     }, [messages, isAdminTyping]);
 
     return (
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 min-h-0 bg-[#060814] custom-scrollbar">
+        <div ref={listRef} className="flex-1 overflow-y-auto p-5 space-y-5 min-h-0 bg-[#060814] custom-scrollbar">
             {messages.map((msg) => {
                 const messageDate = msg.timestamp instanceof Date ? msg.timestamp : new Date(msg.timestamp);
                 // from_client=true → this is the client's OWN message → align right
@@ -93,7 +94,6 @@ export default function ChatBody({ messages, isAdminTyping = false }) {
                 </div>
             )}
 
-            <div ref={bottomRef} />
         </div>
     );
 }
