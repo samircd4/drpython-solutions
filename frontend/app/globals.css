@@ -66,6 +66,9 @@
 /* Teal that is safe for text on the current surface (see --color-brand-ink). */
 :root {
     --brand-ink: #2A9D8F;
+    /* Height of the dashboards' full-width site header (components/shell/SiteHeader.jsx).
+       On :root, not the shell, so the portaled mobile sidebar Sheet can read it too. */
+    --header-height: 3.5rem;
 }
 
 /* ═══ PUBLIC DESIGN SYSTEM v1 — LOCKED (2026-12-01) ═══════════════════════════════════════

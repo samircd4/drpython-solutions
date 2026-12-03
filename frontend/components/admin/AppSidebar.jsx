@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import {
     ArrowLeft,
@@ -23,7 +22,6 @@ import {
     SidebarFooter,
     SidebarGroup,
     SidebarGroupContent,
-    SidebarHeader,
     SidebarMenu,
     SidebarMenuBadge,
     SidebarMenuButton,
@@ -60,24 +58,6 @@ export default function AppSidebar({ unread, onLogout }) {
 
     return (
         <Sidebar collapsible="icon">
-            <SidebarHeader>
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" asChild tooltip="Dr.Python admin">
-                            <Link href="/admin" onClick={closeOnMobile}>
-                                <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-sidebar-border bg-sidebar-accent">
-                                    <Image src="/images/logo/logo.png" alt="" fill sizes="32px" priority className="object-contain p-1" />
-                                </span>
-                                <span className="grid leading-tight">
-                                    <span className="text-sm font-semibold text-sidebar-foreground">Dr.Python</span>
-                                    <span className="text-xs text-sidebar-primary">Admin</span>
-                                </span>
-                            </Link>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-            </SidebarHeader>
-
             <SidebarContent>
                 <SidebarGroup>
                     <SidebarGroupContent>

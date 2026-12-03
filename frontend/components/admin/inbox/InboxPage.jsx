@@ -92,7 +92,7 @@ export default function InboxPage() {
     const deleting = toDelete ? rowName(toDelete.row, toDelete.kind) : '';
 
     return (
-        <div className="-m-4 flex h-[calc(100svh-3.5rem)] flex-col overflow-hidden md:-m-6">
+        <div className="-m-4 flex h-[calc(100svh-var(--header-height))] flex-col overflow-hidden md:-m-6">
             <Tabs
                 value={tab}
                 onValueChange={(next) => setInboxUrl({ tab: next })}
