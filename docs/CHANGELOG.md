@@ -12,6 +12,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ### Fixed
 - **Escape closes the mobile sidebar drawer.** Opening it focused the first menu item, which opened that item's hidden tooltip; the tooltip took the Escape.
 - **Client/seller Messages tab:** the chat no longer scrolls its own header and messages out of view when it opens (it used `scrollIntoView`, which also scrolled the `overflow-hidden` frame), and the panel follows the header and sidebar instead of being pinned at `top: 100px; left: 256px`.
+- **The visitor's page was never stored.** The widget sent only the path (`/services`) and the server keeps only full `http(s)` URLs, so `page_url` stayed empty. It now sends the full URL, again on every page change.
 - `useDashboard()` now returns `activeRole` and `isSeller`; `components/dashboard/Modals.jsx` already read them and always got `undefined`.
 
 ### Removed
@@ -28,8 +29,20 @@ All notable changes to this project are recorded here. The format is based on [K
 - **Chat replies.** `ChatMessage.reply_to` (migration `chat.0003`) lets a message quote an earlier one in the **same** thread. Send `reply_to` with the REST form or the `ws/chat/` frame; a message from another thread, a non-integer or an unknown id is refused. Messages now carry `sender` (`{name, avatar}`) for per-row avatars and a `reply_to` preview (first 140 characters), which turns `null` if the original is deleted.
 - **Chat info-card stats.** `GET /admin/communications/{id}/peer-stats/` (staff; thread id, `CLT-`, `SLR-` or username) returns a client's projects, active orders and total paid, and a seller's completed projects, active orders and earnings, in integer cents from paid invoices. `GET /client/communications/team-stats/` returns the caller's own totals and the team's timezone from the new `SUPPORT_TIMEZONE` setting.
 - Admin thread lookups accept `SLR-` seller profile ids as well as `CLT-` ids and usernames.
+- **Visitor time zone and country** (`GuestChatSession.timezone` / `.country`, migration `chat.0004`). The widget sends the browser's time zone with its page, and looks up the country from the IP only once the visitor opens the chat (once per browser session). Staff get changes live as an `identify` event on `ws/guest-watch/`.
+- **Chat redesign, admin inbox and `/dashboard/comms`.** An avatar beside every message (each staff member's own), neutral bubbles instead of the teal fill, and no centred column: incoming messages start at the left edge and yours end at the right, each bubble sized to its content. **Reply** on each client/seller message: a quote bar above the box (Esc cancels), and the sent reply quotes the original; clicking the quote scrolls to it and highlights it. Visitor chats have no replies.
+- **Info card beside a conversation** (`components/chat/ChatInfoPanel.jsx`). Staff see a client's projects created, active orders, total spent, local time, country and joined date (with **View projects**), or a seller's projects completed, active orders, earnings and local time. For a visitor: visitor ID, the page they are on now (updated live), local time, country, email, first seen and last active. Clients and sellers see a Dr.Python team card with the team's local time and their own totals. From `xl` it is a column you can hide (remembered); below `xl` it opens from the header as a side sheet, so the chat layout doesn't change on small screens. The header line is now just Online, Offline or Typing; email and the Projects button moved into the card.
+
+### Changed
+- **`/dashboard/comms` runs on the shared chat components** (`ChatMessageList`, `ChatComposer`, `ChatInfoPanel`) over TanStack Query (`hooks/useClientChat.js`): paged history with **Load older messages**, optimistic sends with Retry, and a socket that reconnects. Attachments now send (the old footer collected files but never uploaded them). The "Sellers"/"Clients" tab of made-up people (all of them the same support thread) is removed.
+- The chat stays pinned to the newest message while images and file previews load.
+- Shared chat pane hooks moved to `hooks/useChatPane.js` and the pane parts to `components/chat/ChatPaneParts.jsx`, used by the admin inbox and the dashboard.
+
+### Removed
+- `components/dashboard/{ChatBody,ChatHeader,ChatFooter}.jsx`, replaced by the shared chat components.
 
 ### Security
+- **Visitor `identify` frames are rate-limited** (30 a minute per session). Each changed detail is a database write and a message to every staff member, so a script flipping pages could flood the inbox. The country check also stopped accepting digits and underscores after the first letter.
 - **Chat sockets no longer trust the client's frames.** A signed-in client could send `{"type": "typing", "is_staff": true, "sender_id": …}` or a `presence` event and the server relayed every field, so staff typing or presence could be faked; a visitor's typing event was spread into the admin feed the same way. Typing, presence and read-receipt events are now built by the server from the socket's user, and anything else in the frame is dropped.
 - **Chat socket messages go through the service layer.** Messages sent over `ws/chat/` skipped `services.create_chat_message`, so they had no 5,000-character cap. Visitor messages and staff replies to visitors had no cap either. All of them are now validated, and a refused message gets an `{"type": "error"}` frame.
 - **Chat rate limits (R6):** 20 socket messages a minute per user, 10 a minute per visitor IP, and 10 new visitor sessions an hour per IP. Visitor session ids must be UUIDs, and `identify` keeps only a valid email and an `http(s)` page URL.

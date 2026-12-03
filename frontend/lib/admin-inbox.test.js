@@ -116,6 +116,23 @@ describe('applyClientEvent', () => {
 describe('applyGuestEvent', () => {
     const rows = [{ id: 'aaa', name: 'Guest', unread_count: 0 }, { id: 'bbb', name: 'Grace', unread_count: 1 }];
 
+    it('applies only the visitor details that changed', () => {
+        const next = applyGuestEvent(rows, {
+            type: 'identify',
+            session_id: 'aaa',
+            page_url: 'https://example.com/pricing',
+            country: 'Bangladesh',
+        });
+        expect(next[0]).toEqual({
+            id: 'aaa',
+            name: 'Guest',
+            unread_count: 0,
+            page_url: 'https://example.com/pricing',
+            country: 'Bangladesh',
+        });
+        expect(next[1]).toBe(rows[1]);
+    });
+
     it('adds a session it has not seen, at the top', () => {
         const next = applyGuestEvent(rows, {
             type: 'new_message',

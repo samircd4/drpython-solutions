@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useMutation } from '@tanstack/react-query';
 import { api, isAuthenticated, getWebSocketUrl, getGuestWebSocketUrl } from '@/lib/api';
@@ -9,6 +10,7 @@ import ChatMessageList from '@/components/chat/ChatMessageList';
 import ChatComposer from '@/components/chat/ChatComposer';
 import ChatToggle from '@/components/chat/ChatToggle';
 import { playNotificationSound, sendErrorMessage, toChatMessage } from '@/lib/chat-messages';
+import { detectCountry } from '@/lib/geo';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -26,10 +28,41 @@ function getOrCreateGuestSessionId() {
     return id;
 }
 
-/** Returns the current page pathname for the "identify" packet. */
-function getCurrentPage() {
-    if (typeof window === 'undefined') return '';
-    return window.location.pathname;
+/**
+ * What a visitor tells staff when the chat connects or they change page: the full page URL
+ * (the server keeps only http(s) URLs) and the browser's own time zone.
+ */
+function visitorContext() {
+    if (typeof window === 'undefined') return {};
+    let timezone = '';
+    try {
+        timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+        // Very old browser: leave it out.
+    }
+    return { page: window.location.href, timezone };
+}
+
+const COUNTRY_KEY = 'chat_visitor_country';
+
+/**
+ * The visitor's country, looked up from their IP (lib/geo.js) only once they open the chat,
+ * and once per browser session. '' when the lookup fails, so staff see a dash, not a guess.
+ */
+async function visitorCountry() {
+    try {
+        const cached = sessionStorage.getItem(COUNTRY_KEY);
+        if (cached != null) return cached;
+    } catch {
+        // No storage: look it up anyway.
+    }
+    const country = await detectCountry();
+    try {
+        sessionStorage.setItem(COUNTRY_KEY, country);
+    } catch {
+        // Not cached; fine.
+    }
+    return country;
 }
 
 // ─── Main Chatbot component ───────────────────────────────────────────────────
@@ -140,10 +173,7 @@ export default function Chatbot() {
 
             // For guests: send identify packet so admin sees context
             if (!userIsAuth) {
-                socket.send(JSON.stringify({
-                    type: 'identify',
-                    page: getCurrentPage(),
-                }));
+                socket.send(JSON.stringify({ type: 'identify', ...visitorContext() }));
             }
         };
 
@@ -282,6 +312,31 @@ export default function Chatbot() {
             }
         };
     }, [authChecked, connectWebSocket]);
+
+    // A visitor moving between pages tells staff where they are now.
+    const pathname = usePathname();
+    useEffect(() => {
+        if (userIsAuth || !isConnected) return;
+        const socket = ws.current;
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: 'identify', ...visitorContext() }));
+        }
+    }, [pathname, userIsAuth, isConnected]);
+
+    // Opening the chat adds the visitor's country (looked up once per browser session).
+    useEffect(() => {
+        if (!isOpen || userIsAuth || !isConnected) return undefined;
+        let cancelled = false;
+        visitorCountry().then((country) => {
+            const socket = ws.current;
+            if (!cancelled && country && socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'identify', country }));
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, userIsAuth, isConnected]);
 
     // Keep isOpenRef in sync with isOpen state
     useEffect(() => {

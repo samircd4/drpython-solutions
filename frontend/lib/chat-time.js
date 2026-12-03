@@ -40,7 +40,7 @@ export function formatDayLabel(value, now = new Date()) {
 /**
  * Split messages (each with `timestamp`) into day groups, in order:
  * [{ key: '2026-12-02', date: Date, messages: [...] }, ...]
- * Each message also gets `groupedWithPrev`: same sender within 5 minutes,
+ * Each message also gets `groupedWithPrev`: same side and sender within 5 minutes,
  * so the UI can tighten the spacing.
  */
 export function groupMessagesByDay(messages) {
@@ -58,6 +58,7 @@ export function groupMessagesByDay(messages) {
         const groupedWithPrev = Boolean(
             prev &&
             prev.fromMe === msg.fromMe &&
+            (prev.sender?.name ?? null) === (msg.sender?.name ?? null) &&
             Math.abs(differenceInMinutes(d, toDate(prev.timestamp) || d)) < 5
         );
         day.messages.push({ ...msg, groupedWithPrev });

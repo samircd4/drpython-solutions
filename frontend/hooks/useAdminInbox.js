@@ -76,6 +76,19 @@ export function useThreadMessages(threadId) {
     });
 }
 
+/**
+ * The info card's numbers for a client or seller (projects, orders, money in cents, timezone).
+ * `lookup` is the row's CLT-/SLR- id; it works before the person has a thread.
+ */
+export function usePeerStats(lookup) {
+    return useQuery({
+        queryKey: queryKeys.admin.chat.peerStats(lookup),
+        queryFn: () => api.getChatPeerStats(lookup),
+        enabled: lookup != null,
+        staleTime: 60_000,
+    });
+}
+
 /** One visitor session with its messages. */
 export function useGuestSession(sessionId) {
     const queryClient = useQueryClient();
@@ -93,7 +106,8 @@ export function useGuestSession(sessionId) {
 }
 
 /**
- * Send to a client or seller. Text and files both go over REST, which saves the message and
+ * Send to a client or seller, optionally as a reply (`replyTo.id`, a message in this thread).
+ * Text and files both go over REST, which saves the message and
  * broadcasts it to the thread, so the client sees it live and the WS echo is deduped by id.
  * A row with no thread yet is addressed by username: the server starts the thread.
  */
@@ -101,11 +115,12 @@ export function useSendThreadMessage(row) {
     const queryClient = useQueryClient();
     const threadId = row?.chat_thread_id ?? null;
     return useMutation({
-        mutationFn: ({ text, file }) => {
+        mutationFn: ({ text, file, replyTo }) => {
             const target = threadId ?? row.username;
+            const replyId = replyTo?.id ?? null;
             return file
-                ? api.sendAdminChatMessageWithAttachment(target, text, file)
-                : api.sendChatMessage(target, text, true);
+                ? api.sendAdminChatMessageWithAttachment(target, text, file, replyId)
+                : api.sendChatMessage(target, text, true, replyId);
         },
         onSuccess: (saved) => {
             if (threadId == null) {
@@ -262,6 +277,9 @@ export function useInboxWatchSocket({ enabled, active }) {
                 }
 
                 // ── Visitors ────────────────────────────────────────────────────────
+                case 'identify':
+                    applyGuest(data);
+                    break;
                 case 'presence':
                 case 'read_receipt':
                     applyGuest(data);

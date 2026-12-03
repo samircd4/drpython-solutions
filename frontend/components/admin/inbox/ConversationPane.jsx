@@ -1,165 +1,43 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, FolderKanban, History, MessagesSquare, Trash2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, FolderKanban, Globe, MessagesSquare, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import ChatComposer from '@/components/chat/ChatComposer';
+import ChatInfoPanel, { ChatInfoSlot, InfoToggleButton } from '@/components/chat/ChatInfoPanel';
 import ChatMessageList from '@/components/chat/ChatMessageList';
+import { MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
 import RowActions from '@/components/admin/RowActions';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import { PersonAvatar, canDelete, rowName } from '@/components/admin/inbox/ConversationRow';
 import {
     useGuestSession,
+    usePeerStats,
     useSendGuestReply,
     useSendThreadMessage,
     useThreadMessages,
     useThreadSocket,
 } from '@/hooks/useAdminInbox';
-import { flattenPages } from '@/lib/admin-inbox';
-import { sendErrorMessage, toChatMessage } from '@/lib/chat-messages';
+import { useInfoPanel, usePendingSends, useStickToBottom, useTypingSignal } from '@/hooks/useChatPane';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { displayName, flattenPages } from '@/lib/admin-inbox';
+import { api } from '@/lib/api';
+import { toChatMessage, toReplyTarget } from '@/lib/chat-messages';
+import { queryKeys } from '@/lib/query-keys';
 
-const TYPING_IDLE_MS = 1500;
+const XL = '(min-width: 1280px)';
 
-/**
- * Typing status for the other side: "true" on the first keystroke, "false" after 1.5 s idle
- * or on send. `signal(isTyping)` delivers it (thread socket or guest-watch socket).
- */
-function useTypingSignal(signal) {
-    const typing = useRef(false);
-    const timer = useRef(null);
-    const set = useCallback(
-        (value) => {
-            if (typing.current === value) return;
-            typing.current = value;
-            signal(value);
-        },
-        [signal],
-    );
-    const onInput = useCallback(() => {
-        set(true);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => set(false), TYPING_IDLE_MS);
-    }, [set]);
-    const stop = useCallback(() => {
-        clearTimeout(timer.current);
-        set(false);
-    }, [set]);
-    // Leaving the conversation mid-word clears the indicator on the other side.
-    useEffect(() => stop, [stop]);
-    return { onInput, stop };
+/** The signed-in staff member, for the avatar on our own unsent messages. */
+function useMePerson() {
+    const me = useQuery({ queryKey: queryKeys.me, queryFn: () => api.getMe(), retry: false });
+    return me.data ? { name: displayName(me.data), avatar: me.data.avatar } : { name: 'You' };
 }
 
-/**
- * Optimistic bubbles while a send is in flight, kept outside the query cache. A failed send
- * stays with Retry. `send(payload)` returns the mutation promise.
- */
-function usePendingSends(send) {
-    const [pending, setPending] = useState([]);
-    const run = useCallback(
-        async (payload, id = `tmp-${Date.now()}`) => {
-            const bubble = {
-                id,
-                text: payload.text,
-                fromMe: true,
-                timestamp: new Date(),
-                is_read: false,
-                attachment: null,
-                attachment_name: payload.file?.name ?? null,
-                attachment_size: payload.file?.size ?? null,
-                status: 'sending',
-                pending: payload,
-            };
-            setPending((list) => [...list.filter((m) => m.id !== id), bubble]);
-            try {
-                await send(payload);
-                setPending((list) => list.filter((m) => m.id !== id));
-            } catch (err) {
-                setPending((list) =>
-                    list.map((m) => (m.id === id ? { ...m, status: 'failed', error: sendErrorMessage(err) } : m)),
-                );
-            }
-        },
-        [send],
-    );
-    const retry = useCallback((msg) => run(msg.pending, msg.id), [run]);
-    return { pending, run, retry };
-}
-
-/** Keep the newest message in view: always on open, otherwise only if we were near the bottom. */
-function useStickToBottom(dep, resetKey) {
-    const ref = useRef(null);
-    const nearBottom = useRef(true);
-    const onScroll = () => {
-        const el = ref.current;
-        if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    };
-    useLayoutEffect(() => {
-        nearBottom.current = true;
-    }, [resetKey]);
-    useLayoutEffect(() => {
-        const el = ref.current;
-        if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
-    }, [dep, resetKey]);
-    return { ref, onScroll };
-}
-
-/**
- * "Load older messages" above a paged thread. Older messages are added above what's on
- * screen, so the scroll position is restored to keep the same messages in view.
- */
-function OlderMessages({ older, scrollRef, count }) {
-    const restoreFrom = useRef(null);
-    useLayoutEffect(() => {
-        const el = scrollRef.current;
-        if (el && restoreFrom.current != null) {
-            el.scrollTop = el.scrollHeight - restoreFrom.current;
-            restoreFrom.current = null;
-        }
-    }, [count, scrollRef]);
-
-    if (!older?.hasMore) return null;
-    const load = () => {
-        const el = scrollRef.current;
-        if (el) restoreFrom.current = el.scrollHeight - el.scrollTop;
-        older.load();
-    };
-    return (
-        <div className="flex flex-col items-center gap-1 pb-2">
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="cursor-pointer text-muted-foreground"
-                onClick={load}
-                disabled={older.loading}
-            >
-                <History />
-                {older.loading ? 'Loading older messages…' : 'Load older messages'}
-            </Button>
-            {older.error && (
-                <p className="text-xs text-destructive" role="alert">
-                    Couldn&apos;t load older messages. Try again.
-                </p>
-            )}
-        </div>
-    );
-}
-
-function MessagesSkeleton() {
-    return (
-        <div className="space-y-4 py-2" aria-busy="true" aria-label="Loading messages">
-            <Skeleton className="h-12 w-2/3 rounded-2xl" />
-            <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl" />
-            <Skeleton className="h-16 w-3/5 rounded-2xl" />
-            <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl" />
-        </div>
-    );
-}
-
-/** Header + scrolling body + composer, shared by thread and visitor conversations. */
+/** Header + scrolling body + composer, plus the info card when there is one. */
 function PaneShell({
     kind,
     row,
@@ -172,64 +50,95 @@ function PaneShell({
     older,
     typing,
     onRetry,
+    onReply,
+    avatarFor,
+    typingPerson,
     now,
     composer,
+    info,
 }) {
     const name = rowName(row, kind);
     const { ref, onScroll } = useStickToBottom(`${messages.length}:${typing}`, row.id);
+    const isWide = useMediaQuery(XL);
+    const panel = useInfoPanel(isWide, 'admin-chat-info-open');
 
     return (
-        <section aria-label={`Conversation with ${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2.5 md:px-4">
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-10 lg:hidden"
-                    onClick={onBack}
-                    aria-label="Back to conversations"
-                >
-                    <ArrowLeft />
-                </Button>
-                <PersonAvatar row={row} kind={kind} online={row.is_online} />
-                <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
-                    <p className="truncate text-xs text-muted-foreground" aria-live="polite">
-                        {statusLine}
-                    </p>
-                </div>
-                {actions}
-                {canDelete(row, kind) && (
-                    <RowActions label={`Actions for ${name}`}>
-                        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row)}>
-                            <Trash2 />
-                            Delete conversation
-                        </DropdownMenuItem>
-                    </RowActions>
-                )}
-            </header>
-
-            <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background">
-                <div className="mx-auto max-w-3xl px-3 py-3 md:px-6">
-                    {query.isPending && query.fetchStatus !== 'idle' ? (
-                        <MessagesSkeleton />
-                    ) : query.isError ? (
-                        <ErrorState title="Could not load messages" error={query.error} onRetry={query.refetch} />
-                    ) : messages.length === 0 && !typing ? (
-                        <EmptyState
-                            icon={MessagesSquare}
-                            title="No messages yet"
-                            description={`Your first message starts the conversation with ${name}.`}
-                        />
-                    ) : (
-                        <>
-                            <OlderMessages older={older} scrollRef={ref} count={messages.length} />
-                            <ChatMessageList messages={messages} isTyping={typing} onRetry={onRetry} now={now} />
-                        </>
+        <section aria-label={`Conversation with ${name}`} className="flex min-h-0 min-w-0 flex-1">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <header className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2.5 md:px-4">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-10 cursor-pointer lg:hidden"
+                        onClick={onBack}
+                        aria-label="Back to conversations"
+                    >
+                        <ArrowLeft />
+                    </Button>
+                    <PersonAvatar row={row} kind={kind} online={row.is_online} />
+                    <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
+                        <p className="truncate text-xs text-muted-foreground" aria-live="polite">
+                            {statusLine}
+                        </p>
+                    </div>
+                    {actions}
+                    {info && (
+                        <InfoToggleButton open={panel.open} isWide={isWide} onToggle={() => panel.setOpen(!panel.open)} />
                     )}
+                    {canDelete(row, kind) && (
+                        <RowActions label={`Actions for ${name}`}>
+                            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row)}>
+                                <Trash2 />
+                                Delete conversation
+                            </DropdownMenuItem>
+                        </RowActions>
+                    )}
+                </header>
+
+                <div
+                    ref={ref}
+                    onScroll={onScroll}
+                    data-chat-scroll
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background"
+                >
+                    <div className="px-3 py-3 md:px-4">
+                        {query.isPending && query.fetchStatus !== 'idle' ? (
+                            <MessagesSkeleton />
+                        ) : query.isError ? (
+                            <ErrorState title="Could not load messages" error={query.error} onRetry={query.refetch} />
+                        ) : messages.length === 0 && !typing ? (
+                            <EmptyState
+                                icon={MessagesSquare}
+                                title="No messages yet"
+                                description={`Your first message starts the conversation with ${name}.`}
+                            />
+                        ) : (
+                            <>
+                                <OlderMessages older={older} scrollRef={ref} count={messages.length} />
+                                <ChatMessageList
+                                    messages={messages}
+                                    isTyping={typing}
+                                    onRetry={onRetry}
+                                    onReply={onReply}
+                                    avatarFor={avatarFor}
+                                    typingPerson={typingPerson}
+                                    typingLabel={`${name} is typing`}
+                                    now={now}
+                                />
+                            </>
+                        )}
+                    </div>
                 </div>
+
+                {composer}
             </div>
 
-            {composer}
+            {info && (
+                <ChatInfoSlot isWide={isWide} open={panel.open} onOpenChange={panel.setOpen} title={`About ${name}`}>
+                    {info}
+                </ChatInfoSlot>
+            )}
         </section>
     );
 }
@@ -242,20 +151,21 @@ function ThreadConversation({ kind, row, onBack, onDelete, now }) {
     const sendMutation = useSendThreadMessage(row);
     const { pending, run, retry } = usePendingSends(sendMutation.mutateAsync);
     const typingSignal = useTypingSignal(sendTyping);
+    const stats = usePeerStats(row.id);
+    const mePerson = useMePerson();
     const [text, setText] = useState('');
+    const [replyTo, setReplyTo] = useState(null);
 
+    const name = rowName(row, kind);
+    const them = { name, avatar: row.avatar };
     const messages = [...flattenPages(query.data).map((m) => toChatMessage(m, !m.from_client)), ...pending];
-    const older = {
-        hasMore: Boolean(query.hasNextPage),
-        loading: query.isFetchingNextPage,
-        error: query.isFetchNextPageError,
-        load: () => query.fetchNextPage(),
-    };
+    const avatarFor = (msg) => msg.sender ?? (msg.fromMe ? mePerson : them);
 
     const onSend = async ({ text: body, file }) => {
         typingSignal.stop();
         setText('');
-        run({ text: body, file });
+        run({ text: body, file, replyTo });
+        setReplyTo(null);
         return true;
     };
 
@@ -267,22 +177,29 @@ function ThreadConversation({ kind, row, onBack, onDelete, now }) {
             onDelete={onDelete}
             query={query}
             messages={messages}
-            older={older}
+            older={olderFromQuery(query)}
             typing={Boolean(row.is_typing)}
             onRetry={retry}
+            onReply={(msg) => setReplyTo(toReplyTarget(msg, msg.fromMe ? mePerson.name : name))}
+            avatarFor={avatarFor}
+            typingPerson={them}
             now={now}
-            statusLine={
-                row.is_typing ? 'Typing…' : `${row.is_online ? 'Online' : 'Offline'}${row.email ? ` · ${row.email}` : ''}`
-            }
-            actions={
-                kind === 'clients' ? (
-                    <Button asChild variant="ghost" size="sm" className="hidden h-9 sm:inline-flex">
-                        <Link href={`/admin/projects?client=${encodeURIComponent(row.id)}`}>
-                            <FolderKanban />
-                            Projects
-                        </Link>
-                    </Button>
-                ) : null
+            statusLine={row.is_typing ? 'Typing…' : row.is_online ? 'Online' : 'Offline'}
+            info={
+                <ChatInfoPanel
+                    variant={kind === 'sellers' ? 'seller' : 'client'}
+                    person={{ name, avatar: row.avatar, subtitle: row.email, online: Boolean(row.is_online) }}
+                    query={stats}
+                >
+                    {kind === 'clients' && (
+                        <Button asChild variant="outline" className="w-full cursor-pointer">
+                            <Link href={`/admin/projects?client=${encodeURIComponent(row.id)}`}>
+                                <FolderKanban />
+                                View projects
+                            </Link>
+                        </Button>
+                    )}
+                </ChatInfoPanel>
             }
             composer={
                 <ChatComposer
@@ -294,14 +211,16 @@ function ThreadConversation({ kind, row, onBack, onDelete, now }) {
                     onSend={onSend}
                     attach="on"
                     inputId="admin-chat-input"
-                    placeholder={`Message ${rowName(row, kind)}…`}
+                    placeholder={`Message ${name}…`}
+                    replyTo={replyTo}
+                    onCancelReply={() => setReplyTo(null)}
                 />
             }
         />
     );
 }
 
-/** A visitor's session from the public chat widget. Replies are text only. */
+/** A visitor's session from the public chat widget. Replies are text only, with no reply-to. */
 function GuestConversation({ row, onBack, onDelete, now, watch }) {
     const sessionId = row.id;
     const query = useGuestSession(sessionId);
@@ -310,6 +229,7 @@ function GuestConversation({ row, onBack, onDelete, now, watch }) {
     const { sendGuestTyping, sendGuestRead } = watch;
     const signal = useCallback((isTyping) => sendGuestTyping(sessionId, isTyping), [sendGuestTyping, sessionId]);
     const typingSignal = useTypingSignal(signal);
+    const mePerson = useMePerson();
     const [text, setText] = useState('');
 
     // Opening the session (and each refetch of it) tells the visitor we've read it.
@@ -318,6 +238,7 @@ function GuestConversation({ row, onBack, onDelete, now, watch }) {
         if (loadedAt) sendGuestRead(sessionId);
     }, [loadedAt, sessionId, sendGuestRead]);
 
+    const visitor = { name: rowName(row, 'visitors'), fallbackIcon: <Globe className="size-4" aria-hidden /> };
     const messages = [...(query.data?.messages ?? []).map((m) => toChatMessage(m, !m.from_guest)), ...pending];
 
     const onSend = async ({ text: body }) => {
@@ -327,7 +248,6 @@ function GuestConversation({ row, onBack, onDelete, now, watch }) {
         return true;
     };
 
-    const where = row.page_url ? ` · ${row.page_url}` : '';
     return (
         <PaneShell
             kind="visitors"
@@ -338,8 +258,22 @@ function GuestConversation({ row, onBack, onDelete, now, watch }) {
             messages={messages}
             typing={Boolean(row.is_typing)}
             onRetry={retry}
+            avatarFor={(msg) => (msg.fromMe ? msg.sender ?? mePerson : visitor)}
+            typingPerson={visitor}
             now={now}
-            statusLine={row.is_typing ? 'Typing…' : `${row.is_online ? 'On the site now' : 'Left the site'}${where}`}
+            statusLine={row.is_typing ? 'Typing…' : row.is_online ? 'On the site now' : 'Left the site'}
+            info={
+                <ChatInfoPanel
+                    variant="visitor"
+                    person={{
+                        name: visitor.name,
+                        fallbackIcon: <Globe className="size-6" aria-hidden />,
+                        subtitle: row.email || 'Website visitor',
+                        online: Boolean(row.is_online),
+                    }}
+                    query={{ data: row, isPending: false, isError: false }}
+                />
+            }
             composer={
                 <ChatComposer
                     value={text}
@@ -374,7 +308,7 @@ export default function ConversationPane({ kind, row, loading, onBack, onDelete,
             </div>
         );
     }
-    // Keyed by row so switching conversations resets the composer, pending sends and scroll.
+    // Keyed by row so switching conversations resets the composer, reply, pending sends and scroll.
     return kind === 'visitors' ? (
         <GuestConversation key={row.id} row={row} onBack={onBack} onDelete={onDelete} now={now} watch={watch} />
     ) : (

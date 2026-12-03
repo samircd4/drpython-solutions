@@ -17,7 +17,31 @@ export function toChatMessage(m, fromMe) {
         attachment: m.attachment || null,
         attachment_name: m.attachment_name || null,
         attachment_size: m.attachment_size ?? null,
+        // Thread messages only: who sent it ({ name, avatar }) and the quoted message, if any.
+        sender: m.sender ?? null,
+        replyTo: m.reply_to
+            ? {
+                  id: m.reply_to.id,
+                  text: m.reply_to.text || '',
+                  attachmentName: m.reply_to.attachment_name || null,
+                  senderName: m.reply_to.sender_name || '',
+              }
+            : null,
     };
+}
+
+/** One line describing a message for a reply quote: its text, else its file name. */
+export function replySnippet(msg) {
+    if (!msg) return '';
+    const text = (msg.text || '').trim();
+    if (text) return text;
+    const file = msg.attachmentName ?? msg.attachment_name;
+    return file ? `📎 ${file}` : 'Attachment';
+}
+
+/** The reply target the composer shows: `{ id, name, text }` from a list message. */
+export function toReplyTarget(msg, fallbackName) {
+    return { id: msg.id, name: msg.sender?.name || fallbackName || '', text: replySnippet(msg) };
 }
 
 /** Pull a readable message out of an API error from a chat send. */

@@ -4,6 +4,7 @@ broadcast for messages that arrive over REST (file uploads) instead of the
 WebSocket.
 """
 import os
+import re
 from urllib.parse import urlsplit
 
 from asgiref.sync import async_to_sync
@@ -188,10 +189,15 @@ def create_guest_message(session, text, from_guest):
     return message
 
 
-def clean_guest_identity(name="", email="", page=""):
+# Letters, then letters or simple punctuation: no digits, underscores or markup.
+COUNTRY_NAME_RE = re.compile(r"^[^\W\d_](?:[^\W\d_]|[ .,'()&-])*$", re.UNICODE)
+
+
+def clean_guest_identity(name="", email="", page="", tz="", country=""):
     """
     Return the visitor details that are safe to store: name trimmed to the column,
-    email only if it is a valid address, page only if it is an http(s) URL.
+    email only if it is a valid address, page only if it is an http(s) URL, timezone
+    only if it is a real IANA zone, country only if it looks like a country name.
     Anything invalid is dropped rather than rejected, so the chat keeps working.
     """
     cleaned = {}
@@ -208,6 +214,15 @@ def clean_guest_identity(name="", email="", page=""):
     page = str(page or "").strip()
     if page and urlsplit(page).scheme in ("http", "https"):
         cleaned["page_url"] = page[:GuestChatSession._meta.get_field("page_url").max_length]
+    tz = str(tz or "").strip()
+    if tz and len(tz) <= GuestChatSession._meta.get_field("timezone").max_length:
+        from apps.chat.selectors import _valid_timezone
+
+        if _valid_timezone(tz):
+            cleaned["timezone"] = tz
+    country = str(country or "").strip()
+    if country and len(country) <= GuestChatSession._meta.get_field("country").max_length and COUNTRY_NAME_RE.match(country):
+        cleaned["country"] = country
     return cleaned
 
 
@@ -218,6 +233,7 @@ def clean_guest_identity(name="", email="", page=""):
 WS_MESSAGES_PER_MINUTE = 20        # signed-in client, seller or staff, per user
 GUEST_MESSAGES_PER_MINUTE = 10     # anonymous visitor, per IP
 GUEST_SESSIONS_PER_HOUR = 10       # new visitor sessions, per IP
+GUEST_IDENTIFY_PER_MINUTE = 30     # visitor detail updates (page changes), per session
 
 
 def hit_rate_limit(key, limit, window_seconds):

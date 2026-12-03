@@ -286,7 +286,7 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `navigation-menu` | Public `Navbar.jsx` (desktop). `sheet` is used for the mobile menu |
 | `carousel` | Service gallery, testimonials |
 
-Stays custom, though built on shadcn primitives where possible: `Hero`, `Cursor`, `ScrollReveal`, `ClientMap` (react-simple-maps or leaflet), the animated marketing sections and the chat message bubbles.
+Stays custom, though built on shadcn primitives where possible: `Hero`, `Cursor`, `ScrollReveal`, `ClientMap` (react-simple-maps or leaflet), the animated marketing sections and the chat message bubbles. Bubbles are neutral, not brand-filled: your own on `bg-accent`, the other side on `bg-muted`, both with a border, and an `Avatar` (size-8) beside every row in the inbox and dashboard chat; replies quote the original with a `border-brand-ink` left rule.
 
 ### 4.3 Usage rules
 
