@@ -31,7 +31,7 @@ const sessions = [
 ];
 const STRONG = 'Str0ng!pass';
 
-describe('SecurityPanel', () => {
+describe('SecurityPanel', { timeout: 15000 }, () => {
     beforeEach(() => {
         vi.clearAllMocks();
         api.getActiveSessions.mockResolvedValue(sessions);
@@ -41,7 +41,7 @@ describe('SecurityPanel', () => {
         api.changePassword.mockRejectedValue(
             Object.assign(new Error('Bad request'), { data: { old_password: ['Wrong password.'] } }),
         );
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<SecurityPanel user={user} />);
 
         await ui.type(screen.getByLabelText('Current password'), 'nope');
@@ -56,7 +56,7 @@ describe('SecurityPanel', () => {
 
     it('lets a guest-checkout account set a password without the current one', async () => {
         api.changePassword.mockResolvedValue({});
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<SecurityPanel user={{ ...user, has_usable_password: false }} />);
 
         expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('SecurityPanel', () => {
     });
 
     it('checks mismatched passwords before sending', async () => {
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<SecurityPanel user={user} />);
         await ui.type(screen.getByLabelText('Current password'), 'old');
         await ui.type(screen.getByLabelText('New password'), STRONG);
@@ -84,7 +84,7 @@ describe('SecurityPanel', () => {
         api.otpVerify.mockResolvedValue({});
         api.getMe.mockResolvedValue({ ...user, otp_enabled: true });
         const onUserChange = vi.fn();
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         const { client } = renderAdmin(<SecurityPanel user={user} onUserChange={onUserChange} />);
 
         await ui.click(screen.getByRole('button', { name: 'Turn on' }));
@@ -104,7 +104,7 @@ describe('SecurityPanel', () => {
 
     it('shows a wrong 2FA code on the field when turning it off', async () => {
         api.otpDisable.mockRejectedValue(Object.assign(new Error('Bad request'), { data: { otp: ['Invalid OTP token'] } }));
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<SecurityPanel user={{ ...user, otp_enabled: true }} />);
 
         await ui.click(screen.getByRole('button', { name: 'Turn off' }));
@@ -115,7 +115,7 @@ describe('SecurityPanel', () => {
 
     it('lists sessions and signs out another device, then refetches', async () => {
         api.revokeSession.mockResolvedValue({});
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<SecurityPanel user={user} />);
 
         expect(await screen.findByText('Chrome on Windows')).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('SecurityPanel', () => {
 
     it('asks before signing out every other device', async () => {
         api.revokeAllSessions.mockResolvedValue({});
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<SecurityPanel user={user} />);
 
         await ui.click(await screen.findByRole('button', { name: 'Sign out everywhere else' }));

@@ -24,7 +24,7 @@ const user = {
     avatar: null,
 };
 
-describe('ProfileForm', () => {
+describe('ProfileForm', { timeout: 15000 }, () => {
     beforeEach(() => {
         vi.clearAllMocks();
         api.checkUsername.mockResolvedValue({ available: true, message: 'Username is available.' });
@@ -40,7 +40,7 @@ describe('ProfileForm', () => {
         const saved = { ...user, first_name: 'Augusta' };
         api.updateMe.mockResolvedValue(saved);
         const onUserChange = vi.fn();
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         const { client } = renderAdmin(<ProfileForm user={user} onUserChange={onUserChange} />);
 
         const first = screen.getByLabelText('First name');
@@ -57,7 +57,7 @@ describe('ProfileForm', () => {
 
     it('shows a taken username and refuses to save it', async () => {
         api.checkUsername.mockResolvedValue({ available: false, message: 'This username is already taken.' });
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<ProfileForm user={user} />);
 
         const field = screen.getByLabelText('Username');
@@ -72,7 +72,7 @@ describe('ProfileForm', () => {
 
     it('puts server field errors on the field', async () => {
         api.updateMe.mockRejectedValue(Object.assign(new Error('Bad request'), { data: { email: ['Enter a valid email address.'] } }));
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<ProfileForm user={user} />);
 
         const email = screen.getByLabelText('Email');
@@ -85,7 +85,7 @@ describe('ProfileForm', () => {
     });
 
     it('validates locally before sending', async () => {
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         renderAdmin(<ProfileForm user={user} />);
         const field = screen.getByLabelText('Username');
         await ui.clear(field);

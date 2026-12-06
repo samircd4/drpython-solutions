@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ### Changed
 - **Account settings rebuilt on shadcn, admin redesign slice 6c** (`components/settings/`, over `hooks/useAccount.js`). `/admin/settings` and the client/seller Settings tab now use the same forms: `ProfileForm` (react-hook-form + zod, a live username check, sends only the changed fields, **Discard changes**) and `SecurityPanel` (`PasswordCard`, `TwoFactorCard`, `SessionsCard`). A new password is checked against the sign-up rules with the same live checklist, and server errors land on their field. Sessions show the browser and OS, mark **This device**, and **Sign out everywhere else** asks first. After turning 2FA on or off the user is reloaded instead of the whole page. Saving the profile updates the admin header straight away.
+- **Two-factor sign-in has its own screen.** After the password, accounts with 2FA see a screen with only the 6-digit code (and who they are signing in as), instead of the username and password fields with a code field added below. A wrong code shows on the code field. **Use a different account** goes back to the sign-in form with the username kept and the password cleared.
 - The client/seller Settings tab uses shadcn `Tabs`; the dashboard no longer carries the settings form state (`useSettings` now only holds the open view).
 
 ### Fixed
