@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 export default function SetPasswordNotice({ currentUser, onSetPassword }) {
     const [dismissed, setDismissed] = useState(false);
 
-    // SecuritySettings fires this after a successful first password set.
+    // components/settings/PasswordCard fires this after a successful first password set.
     useEffect(() => {
         const hide = () => setDismissed(true);
         window.addEventListener('drpython:password-set', hide);

@@ -108,23 +108,9 @@ export default function DashboardTabPanels(props) {
                 <Settings
                     key="settings"
                     currentUser={props.currentUser}
-                    userInitials={props.userInitials}
                     settingsView={props.settingsView}
                     setSettingsView={props.setSettingsView}
-                    firstName={props.firstName}
-                    setFirstName={props.setFirstName}
-                    lastName={props.lastName}
-                    setLastName={props.setLastName}
-                    username={props.username}
-                    setUsername={props.setUsername}
-                    email={props.email}
-                    setEmail={props.setEmail}
-                    handleSaveSettings={props.handleSaveSettings}
-                    isSaving={props.isSaving}
-                    saveSuccess={props.saveSuccess}
-                    handleAvatarChange={props.handleAvatarChange}
-                    usernameStatus={props.usernameStatus}
-                    usernameCheckLoading={props.usernameCheckLoading}
+                    onUserChange={props.setCurrentUser}
                 />
             )}
         </AnimatePresence>

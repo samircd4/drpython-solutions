@@ -41,10 +41,10 @@ The access token lasts 60 minutes and the refresh token 7 days. The default perm
 | POST        | `/auth/become-buyer/`              | 🔑   | Grant the buyer role                                             |
 | POST        | `/auth/otp/generate/`              | 🔑   | Create a TOTP secret and return a QR code                        |
 | POST        | `/auth/otp/verify/`                | 🔑   | `{otp}`. Turns on 2FA                                            |
-| POST        | `/auth/otp/disable/`               | 🔑   | Turn off 2FA                                                     |
-| GET         | `/auth/sessions/`                  | 🔑   | List active sessions (refresh tokens)                            |
+| POST        | `/auth/otp/disable/`               | 🔑   | `{otp, refresh_token}`. Turn off 2FA and revoke every other session (the `refresh_token` one is kept) |
+| GET/POST    | `/auth/sessions/`                  | 🔑   | List active sessions. POST `{refresh_token}` so the caller's own is marked `is_current` |
 | POST        | `/auth/sessions/{id}/revoke/`      | 🔑   | Revoke one session                                               |
-| POST        | `/auth/sessions/revoke-all/`       | 🔑   | Revoke every session except the current one                      |
+| POST        | `/auth/sessions/revoke-all/`       | 🔑   | `{refresh_token}`. Revoke every session except that one (400 without it) |
 
 ### Example — login
 
