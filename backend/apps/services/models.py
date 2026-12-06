@@ -32,7 +32,20 @@ class ServiceCategory(models.Model):
         return self.name
 
 
+class ServiceQuerySet(models.QuerySet):
+    def live(self):
+        """What the public marketplace and checkout may show: published and approved."""
+        return self.filter(is_published=True, approval_status=Service.Approval.APPROVED)
+
+
 class Service(models.Model):
+    class Approval(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Changes requested"
+
+    objects = ServiceQuerySet.as_manager()
+
     id = models.CharField(
         max_length=20,
         primary_key=True,
@@ -117,6 +130,14 @@ class Service(models.Model):
     
     is_featured = models.BooleanField(default=False)
     is_published = models.BooleanField(default=True)
+    # Seller listings wait for staff review (apps/services/services.py); staff listings are approved on save.
+    approval_status = models.CharField(max_length=10, choices=Approval.choices, default=Approval.APPROVED, db_index=True)
+    review_note = models.TextField(blank=True, help_text="Why changes were requested (shown to the seller)")
+    submitted_at = models.DateTimeField(null=True, blank=True, help_text="When the seller last sent it for review")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        "users.CustomUser", on_delete=models.SET_NULL, null=True, blank=True, related_name="reviewed_services"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

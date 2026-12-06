@@ -58,8 +58,8 @@ def get_published_service(identifier) -> Service:
     """Look up a published service by id or slug, or raise 404."""
     if not identifier:
         raise ValidationError({"service": ["This field is required."]})
-    service = Service.objects.filter(
-        Q(slug=str(identifier)) | Q(id=str(identifier)), is_published=True
+    service = Service.objects.live().filter(
+        Q(slug=str(identifier)) | Q(id=str(identifier))
     ).first()
     if not service:
         raise NotFound("Service not found.")

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_GALLERY_IMAGES } from '@/lib/media';
 
 /** Portfolio categories, matching PortfolioItem.CATEGORY_CHOICES. */
 export const PORTFOLIO_CATEGORIES = [
@@ -32,8 +33,7 @@ const slug = z
     .max(255, 'Keep the slug under 255 characters.')
     .regex(/^[-a-zA-Z0-9_]*$/, 'Use letters, numbers and hyphens only.');
 
-/** Matches the API limit (apps/cms/services.MAX_GALLERY_IMAGES). */
-export const MAX_GALLERY_IMAGES = 12;
+export { MAX_GALLERY_IMAGES };
 
 const httpUrl = z
     .string()

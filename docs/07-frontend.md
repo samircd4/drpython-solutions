@@ -30,7 +30,8 @@ frontend/
 │   ├── admin/              # admin feature components (chat, charts, map, sidebar)
 │   ├── dashboard/          # client/seller feature components
 │   ├── shell/              # dashboard frame shared by admin, seller and client: AppShell, SiteHeader, SearchCommand
-│   ├── services/           # ServiceForm (shared by admin and seller)
+│   ├── services/           # ServiceEditor (5-step wizard) + ServiceEditorPage, ServiceFields, TierFields, ItemListFields, StringListField, ServiceReviewBar (admin approve / request changes, seller notice); shared by admin and seller
+│   ├── media/              # ImageUrlField, GalleryField (CMS and service editors; the upload hook is a prop)
 │   ├── site/               # LOCKED public design system blocks: PublicPage, Section, SectionHeading, Reveal, Wordmark
 │   ├── home/               # home page sections (reference implementation of the public system)
 │   ├── chat/               # chat parts shared by the widget, the admin inbox and /dashboard/comms: ChatMessageList (avatars, replies), ChatComposer (reply bar), ChatInfoPanel (info card + ChatInfoSlot column/sheet), ChatPaneParts, MessageAttachment, widget-only ChatWidgetWindow and ChatToggle
@@ -108,7 +109,8 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `useAdminLeads`, `useUpdateLeadStatus`, `useConvertLead` | Admin leads list and actions |
 | `useAdminClients`, `useAdminClientProjects` | Admin clients, and one client's projects (`/admin/projects/?client=`) |
 | `useAdminReviews`, `useDeleteReview` | Admin reviews |
-| `useAdminServices`, `useAdminService`, `useToggleServicePublished` (optimistic), `useDeleteService` | Admin services |
+| `useAdminServices`, `useToggleServicePublished` (optimistic), `useDeleteService`, `useReviewService` (approve / request changes) | Admin services |
+| `useEditableService(scope, id)`, `useSaveService(scope)`, `useServiceCategories`, `useUploadAdminServiceImage`, `useUploadSellerServiceImage` (`hooks/useServiceEditor.js`; `scope` is `admin` or `seller`) | Service editor, both areas. Approval labels live in `lib/service-approval.js` |
 | `useAdminCmsList(kind)`, `useAdminCmsEntry(kind, id)`, `useAdminTags`, `useSaveCmsEntry(kind)` (creates missing tags first), `useToggleCmsPublished(kind)` (optimistic), `useDeleteCmsEntry(kind)`, `useUploadCmsImage` — `kind` is `portfolio` or `blog` | Admin CMS (`hooks/useAdminCms.js`) |
 | `useBillingStats`, `useAdminInvoices`, `useAdminProposals`, `useAdminPayments`, `useInvoiceAction` (send, mark paid or unpaid), `useCreateInvoice`, `useAddInvoiceItem`, `useDeleteInvoiceItem`, `useDeleteInvoice`, `useSendProposal` | Admin billing (`/admin/invoices/…`, `/admin/proposals/…`, `/admin/payments/`, `/admin/billing/stats/`). Changes refetch every `['admin', 'billing']` query and the dashboard stats |
 | `useBuyerCommsUnread` | Client unread badge counter |

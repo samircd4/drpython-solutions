@@ -16,6 +16,7 @@ export const queryKeys = {
         blogPost: (slug) => ['public', 'blog-post', String(slug)],
         blogComments: (slug) => ['public', 'blog-comments', String(slug)],
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
+        serviceCategories: ['public', 'service-categories'],
     },
     client: {
         chat: {
@@ -25,6 +26,8 @@ export const queryKeys = {
     },
     seller: {
         projectReview: (id) => ['seller', 'project-review', String(id)],
+        services: ['seller', 'services'],
+        service: (id) => ['seller', 'services', String(id)],
     },
     admin: {
         stats: ['admin', 'stats'],

@@ -46,4 +46,17 @@ describe('admin services', () => {
         expect(await screen.findByText('No services yet')).toBeInTheDocument();
         expect(screen.getAllByRole('link', { name: /new service/i })[0]).toHaveAttribute('href', '/admin/services/new');
     });
+
+    it("shows a seller's pending listing for review instead of a publish switch", async () => {
+        api.getAdminServices.mockResolvedValue([
+            svc,
+            { ...svc, id: 8, title: 'Price tracker', approval_status: 'pending', seller_username: 'sam', seller: { name: 'Sam Seller' } },
+        ]);
+        renderAdmin(<AdminServicesPage />);
+        expect(await screen.findByText('Pending review')).toBeInTheDocument();
+        expect(screen.queryByRole('switch', { name: 'Published: Price tracker' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/admin/services/8/edit');
+        expect(screen.getByText(/1 seller listing is waiting for review/i)).toBeInTheDocument();
+        expect(screen.getByText(/by Sam Seller/)).toBeInTheDocument();
+    });
 });

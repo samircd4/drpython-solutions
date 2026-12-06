@@ -1,12 +1,11 @@
 'use client';
 
-import React from 'react';
-import ServiceForm from '@/components/services/ServiceForm';
+import ServiceEditorPage from '@/components/services/ServiceEditorPage';
 
 export default function SellerNewServicePage() {
     return (
-        <div className="min-h-screen bg-[#060814] text-white p-6 pt-24">
-            <ServiceForm isSeller={true} backUrl="/dashboard/services" />
+        <div className="w-full flex-grow px-3 pb-3 lg:px-6 lg:pb-6">
+            <ServiceEditorPage scope="seller" />
         </div>
     );
 }

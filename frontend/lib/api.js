@@ -1374,8 +1374,17 @@ export const api = {
         return request(`/admin/services/${id}/`);
     },
 
+    /** Staff review of a seller's listing: {decision: "approve" | "reject", note}. Approve also publishes. */
+    async reviewAdminService(id, { decision, note = "" }) {
+        return request(`/admin/services/${id}/review/`, {
+            method: "POST",
+            body: JSON.stringify({ decision, note }),
+        });
+    },
+
+    /** Service categories for the editor's category picker. */
     async getServiceCategories() {
-        return request("/services/categories/");
+        return request("/public/services/categories/", { skipAuth: true });
     },
 
     async getAdminProposalsGlobal() {
@@ -1486,21 +1495,17 @@ export const api = {
         return { url: blobUrl, file_url: blobUrl, image_url: blobUrl, portfolio_image: blobUrl };
     },
 
+    /** Staff: cover or gallery image for a service. JPEG/PNG/WebP/GIF up to 5 MB. */
     async uploadServiceImage(file) {
         const body = new FormData();
         body.append("file", file);
-        body.append("image", file);
-        try {
-            return await request("/admin/services/upload-image/", { method: "POST", body });
-        } catch (err) {
-            if (err.status === 405 || err.status === 404 || err.message?.includes('405') || err.message?.includes('404')) {
-                try {
-                    return await request("/admin/cms/upload-image/", { method: "POST", body });
-                } catch {
-                    return { url: URL.createObjectURL(file), image_url: URL.createObjectURL(file) };
-                }
-            }
-            throw err;
-        }
+        return request("/admin/services/upload-image/", { method: "POST", body });
+    },
+
+    /** Seller: the same upload for the seller's own listings (and their portfolio and blog). */
+    async uploadSellerServiceImage(file) {
+        const body = new FormData();
+        body.append("file", file);
+        return request("/seller/services/upload-image/", { method: "POST", body });
     },
 };
