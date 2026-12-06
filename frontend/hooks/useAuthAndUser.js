@@ -15,28 +15,10 @@ export default function useAuthAndUser() {
     });
     const mountedRef = useRef(false);
 
-    const handleUserUpdate = (updatedUser) => {
-        setCurrentUser(updatedUser);
-    };
-
     const {
         settingsView,
         setSettingsView,
-        firstName,
-        setFirstName,
-        lastName,
-        setLastName,
-        username,
-        setUsername,
-        email,
-        setEmail,
-        isSaving,
-        saveSuccess,
-        handleSaveSettings,
-        handleAvatarChange,
-        usernameStatus,
-        usernameCheckLoading,
-    } = useSettings(currentUser, handleUserUpdate);
+    } = useSettings();
 
     const handleLogout = async () => {
         try {
@@ -155,20 +137,6 @@ export default function useAuthAndUser() {
         isBoth: currentUser?.is_both || false,
         settingsView,
         setSettingsView,
-        firstName,
-        setFirstName,
-        lastName,
-        setLastName,
-        username,
-        setUsername,
-        email,
-        setEmail,
-        isSaving,
-        saveSuccess,
-        handleSaveSettings,
-        handleAvatarChange,
-        usernameStatus,
-        usernameCheckLoading,
     };
 }
 

@@ -21,25 +21,12 @@ export default function DashboardTabPage() {
         setSearchQuery,
         loading,
         currentUser,
+        setCurrentUser,
         projects,
         billingView,
         setBillingView,
         settingsView,
         setSettingsView,
-        firstName,
-        setFirstName,
-        lastName,
-        setLastName,
-        username,
-        setUsername,
-        email,
-        setEmail,
-        isSaving,
-        saveSuccess,
-        handleSaveSettings,
-        handleAvatarChange,
-        usernameStatus,
-        usernameCheckLoading,
         clientInvoices,
         clientProposals,
         billingDocsLoading,
@@ -103,10 +90,6 @@ export default function DashboardTabPage() {
     const activeProjectsCount = projects.filter((m) => m.stage !== 'Complete').length;
     const deliverablesCount = vaultFiles.length;
 
-    const userInitials = currentUser.first_name && currentUser.last_name
-        ? `${currentUser.first_name[0]}${currentUser.last_name[0]}`.toUpperCase()
-        : currentUser.username.slice(0, 2).toUpperCase();
-
     return (
         <>
             <SetPasswordNotice
@@ -150,23 +133,9 @@ export default function DashboardTabPage() {
                     onPayInvoice={handlePayInvoice}
                     onViewProposal={setSelectedProposal}
                     currentUser={currentUser}
-                    userInitials={userInitials}
+                    setCurrentUser={setCurrentUser}
                     settingsView={settingsView}
                     setSettingsView={setSettingsView}
-                    firstName={firstName}
-                    setFirstName={setFirstName}
-                    lastName={lastName}
-                    setLastName={setLastName}
-                    username={username}
-                    setUsername={setUsername}
-                    email={email}
-                    setEmail={setEmail}
-                    handleSaveSettings={handleSaveSettings}
-                    isSaving={isSaving}
-                    saveSuccess={saveSuccess}
-                    handleAvatarChange={handleAvatarChange}
-                    usernameStatus={usernameStatus}
-                    usernameCheckLoading={usernameCheckLoading}
                 />
             </div>
 

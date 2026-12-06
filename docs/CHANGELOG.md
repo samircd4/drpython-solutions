@@ -5,6 +5,22 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Account settings rebuilt on shadcn, admin redesign slice 6c** (`components/settings/`, over `hooks/useAccount.js`). `/admin/settings` and the client/seller Settings tab now use the same forms: `ProfileForm` (react-hook-form + zod, a live username check, sends only the changed fields, **Discard changes**) and `SecurityPanel` (`PasswordCard`, `TwoFactorCard`, `SessionsCard`). A new password is checked against the sign-up rules with the same live checklist, and server errors land on their field. Sessions show the browser and OS, mark **This device**, and **Sign out everywhere else** asks first. After turning 2FA on or off the user is reloaded instead of the whole page. Saving the profile updates the admin header straight away.
+- The client/seller Settings tab uses shadcn `Tabs`; the dashboard no longer carries the settings form state (`useSettings` now only holds the open view).
+
+### Fixed
+- **Turning off 2FA no longer signs you out on this device.** The server keeps only the session whose refresh token comes with the request, and the client never sent it, so every session was revoked, including the current one.
+- **A failed profile save** said "Failed to save settings" in a browser `alert`. It now shows the server's message on the field it concerns.
+- Picking a new profile photo can be undone before saving. (The old **×** looked like "remove my photo" but never removed the saved one; removing a saved photo isn't supported by the API yet.)
+
+### Removed
+- `components/dashboard/{PersonalInfoSettings,SecuritySettings,AvatarUpload}.jsx` and `hooks/useAdminSettings.js`, replaced by `components/settings/` and `hooks/useAccount.js`.
+
+### Security
+- **R15: the session endpoints no longer log refresh tokens.** `/auth/sessions/` and `/auth/sessions/revoke-all/` printed request cookies, request bodies and token prefixes to the API log on every call.
+- **R14 logged (open):** turning on 2FA sends the provisioning URI to `api.qrserver.com` to draw the QR code.
+
+### Changed
 - **Chat sockets reconnect reliably** (`hooks/useReconnectingSocket.js`, used by the admin inbox and `/dashboard/comms`). The admin inbox's live feed (`ws/guest-watch/`) never reconnected, so a dropped connection silently froze the inbox and made the team look offline to clients. The thread sockets gave up after 5 tries and never refetched, so messages sent while they were down didn't appear. Now every socket retries without a limit (2 s up to 30 s, at once when back online or back on the tab), gets a fresh access token for each attempt, refetches the history and lists after reconnecting, and shows **Reconnecting…** under the header while it's down.
 - **One dashboard frame for admin, seller and client** (`components/shell/`). A full-width sticky header (logo, then the sidebar toggle, page search, actions) sits above the sidebar, so the header and logo stay visible with the sidebar expanded, collapsed or open as the mobile drawer. Before, the logo lived only in the sidebar and disappeared below 1024px.
 - **The seller/client sidebar is a shadcn `Sidebar`** (collapsible to icons, a drawer below `lg`), replacing the hand-built one with its own backdrop and `z-[101]` overlay. The role switch now goes through `useDashboard().handleSwitchRole`, so the dashboard data follows the new role; the old sidebar only flipped its own label.

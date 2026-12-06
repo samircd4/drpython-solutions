@@ -2,6 +2,11 @@
 // See .claude/skills/data-fetching/SKILL.md. Add keys here as hooks are migrated.
 export const queryKeys = {
     me: ['me'],
+    // Signed-in account settings, the same for every role.
+    account: {
+        sessions: ['account', 'sessions'],
+        usernameCheck: (username) => ['account', 'username-check', username],
+    },
     public: {
         portfolio: (filters = {}) => ['public', 'portfolio', filters],
         portfolioItem: (idOrSlug) => ['public', 'portfolio-item', String(idOrSlug)],
@@ -52,6 +57,5 @@ export const queryKeys = {
         service: (id) => ['admin', 'services', String(id)],
         projects: (filters = {}) => ['admin', 'projects', filters],
         project: (id) => ['admin', 'project', String(id)],
-        usernameCheck: (username) => ['admin', 'username-check', username],
     },
 };
