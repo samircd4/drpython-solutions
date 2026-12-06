@@ -645,9 +645,11 @@ export const api = {
     },
 
     async otpDisable(data) {
+        // The refresh token tells the server which session to keep when it signs out the others.
+        const refreshToken = localStorage.getItem("refresh_token");
         return request("/auth/otp/disable/", {
             method: "POST",
-            body: JSON.stringify(data),
+            body: JSON.stringify({ ...data, refresh_token: refreshToken }),
         });
     },
 

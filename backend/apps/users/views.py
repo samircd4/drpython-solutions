@@ -447,10 +447,7 @@ class OTPDisableView(APIView):
             user.save()
             
             # Revoke all other sessions
-            current_token = request.COOKIES.get('refresh_token')
-            if hasattr(request, 'data'):
-                current_token = current_token or request.data.get('refresh_token') or request.data.get('refresh')
-            current_token = current_token or request.GET.get('refresh_token') or request.GET.get('refresh')
+            current_token = _current_refresh_token(request)
             user.refresh_tokens.filter(is_revoked=False).exclude(token=current_token or '').update(
                 is_revoked=True,
                 revoked_at=timezone.now()
@@ -463,6 +460,18 @@ class OTPDisableView(APIView):
 
 # ─── Active Sessions Endpoints ─────────────────────────────────────────────
 
+def _current_refresh_token(request):
+    """The caller's own refresh token: cookie first, then the body, then the query string."""
+    token = request.COOKIES.get('refresh_token')
+    if token:
+        return token
+    data = getattr(request, 'data', {}) or {}
+    token = data.get('refresh_token') or data.get('refresh')
+    if token:
+        return token
+    return request.GET.get('refresh_token') or request.GET.get('refresh')
+
+
 class ActiveSessionsListView(APIView):
     """GET/POST /api/auth/sessions/ — Lists all active sessions for the user."""
     permission_classes = [permissions.IsAuthenticated]
@@ -474,69 +483,25 @@ class ActiveSessionsListView(APIView):
         return self._list_sessions(request)
 
     def _list_sessions(self, request):
-        # Get ALL tokens for the user, including revoked and expired
-        all_tokens = RefreshToken.objects.filter(user=request.user).order_by("-created_at")
-        print(f"\n=== ActiveSessionsListView ===")
-        print(f"User: {request.user.username}")
-        print(f"All tokens in DB (including revoked/expired):")
-        for s in all_tokens:
-            print(f"  - ID: {s.id}, Token starts with: {s.token[:20]}..., Is revoked: {s.is_revoked}, Expires at: {s.expires_at}")
-        
-        current_token = self._get_current_token(request)
-        print(f"\nCurrent token found: {current_token is not None}")
-        
-        # Get active tokens
+        current_token = _current_refresh_token(request)
         sessions = RefreshToken.objects.filter(
             user=request.user,
             is_revoked=False,
             expires_at__gt=timezone.now()
         ).order_by("-created_at")
-        print(f"Active tokens count: {sessions.count()}")
-        
-        # Serialize sessions
-        data = []
-        for session in sessions:
-            is_current = session.token == current_token
-            data.append({
+
+        data = [
+            {
                 "id": session.id,
                 "user_agent": session.user_agent,
                 "ip_address": session.ip_address,
                 "created_at": session.created_at.isoformat(),
                 "expires_at": session.expires_at.isoformat(),
-                "is_current": is_current
-            })
-        print(f"Sessions to return: {[d['id'] for d in data]}")
-        
+                "is_current": bool(current_token) and session.token == current_token,
+            }
+            for session in sessions
+        ]
         return Response(data)
-    
-    def _get_current_token(self, request):
-        print("=== _get_current_token ===")
-        print(f"Request COOKIES: {request.COOKIES}")
-        print(f"Request method: {request.method}")
-        print(f"Request body: {request.body}")
-        
-        # First check cookies
-        token = request.COOKIES.get('refresh_token')
-        if token:
-            print(f"Got token from COOKIES: {token[:20]}...")
-            return token
-            
-        # Check request.data (POST)
-        request_data = getattr(request, 'data', {})
-        print(f"Request data: {request_data}")
-        token = request_data.get('refresh_token') or request_data.get('refresh')
-        if token:
-            print(f"Got token from request.data: {token[:20]}...")
-            return token
-            
-        # Check query params
-        token = request.GET.get('refresh_token') or request.GET.get('refresh')
-        if token:
-            print(f"Got token from query params: {token[:20]}...")
-            return token
-            
-        print("No token found!")
-        return None
 
 
 class RevokeSessionView(APIView):
@@ -560,71 +525,21 @@ class RevokeAllSessionsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        print("\n=== RevokeAllSessionsView ===")
-        
-        current_token = self._get_current_token(request)
-        print(f"Current token: {current_token[:20] if current_token else 'NONE'}...")
-        
+        current_token = _current_refresh_token(request)
         if not current_token:
             return Response(
                 {"detail": "Cannot identify current session"},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
-        # Get count of sessions before
-        before_count = RefreshToken.objects.filter(
-            user=request.user,
-            is_revoked=False
-        ).count()
-        print(f"Active sessions before: {before_count}")
-        
-        # Revoke all except current
-        updated = RefreshToken.objects.filter(
+
+        RefreshToken.objects.filter(
             user=request.user,
             is_revoked=False
         ).exclude(token=current_token).update(
             is_revoked=True,
             revoked_at=timezone.now()
         )
-        print(f"Sessions revoked: {updated}")
-        
-        # Get count after
-        after_count = RefreshToken.objects.filter(
-            user=request.user,
-            is_revoked=False
-        ).count()
-        print(f"Active sessions after: {after_count}")
-        
         return Response({"message": "All other sessions revoked successfully"})
-    
-    def _get_current_token(self, request):
-        print("=== _get_current_token (RevokeAll) ===")
-        print(f"Request COOKIES: {request.COOKIES}")
-        print(f"Request method: {request.method}")
-        print(f"Request body: {request.body}")
-        
-        # First check cookies
-        token = request.COOKIES.get('refresh_token')
-        if token:
-            print(f"Got token from COOKIES: {token[:20]}...")
-            return token
-            
-        # Check request.data (POST)
-        request_data = getattr(request, 'data', {})
-        print(f"Request data: {request_data}")
-        token = request_data.get('refresh_token') or request_data.get('refresh')
-        if token:
-            print(f"Got token from request.data: {token[:20]}...")
-            return token
-            
-        # Check query params
-        token = request.GET.get('refresh_token') or request.GET.get('refresh')
-        if token:
-            print(f"Got token from query params: {token[:20]}...")
-            return token
-            
-        print("No token found!")
-        return None
 
 
 class LogoutView(APIView):

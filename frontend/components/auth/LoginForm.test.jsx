@@ -41,7 +41,7 @@ describe('LoginForm', () => {
         render(<LoginForm />);
         await signIn(user);
         await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
-        expect(api.login).toHaveBeenCalledWith('ada', 'secret-pass', undefined);
+        expect(api.login).toHaveBeenCalledWith('ada', 'secret-pass');
     });
 
     it('asks for the 2FA code, then sends it', async () => {
@@ -55,6 +55,10 @@ describe('LoginForm', () => {
         await signIn(user);
 
         const code = await screen.findByLabelText('Authentication code');
+        // The code screen asks for the code only.
+        expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+        expect(screen.getByText('ada')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
         expect(await screen.findByText(/6-digit code from your authenticator app/i, { selector: '[data-slot="form-message"]' })).toBeInTheDocument();
 
@@ -62,6 +66,24 @@ describe('LoginForm', () => {
         await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
         await waitFor(() => expect(api.login).toHaveBeenLastCalledWith('ada', 'secret-pass', '123456'));
         await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/billing'));
+    });
+
+    it('shows a wrong code on the code screen, and going back forgets the password', async () => {
+        api.login
+            .mockRejectedValueOnce(Object.assign(new Error('otp'), { status: 401, data: { requires_otp: true } }))
+            .mockRejectedValueOnce(Object.assign(new Error('Bad request'), { status: 400, data: { otp: ['Invalid OTP token'] } }));
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await signIn(user);
+
+        await user.type(await screen.findByLabelText('Authentication code'), '000000');
+        await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+        expect(await screen.findByText('Invalid OTP token')).toBeInTheDocument();
+        expect(push).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole('button', { name: /use a different account/i }));
+        expect(await screen.findByLabelText('Username')).toHaveValue('ada');
+        expect(screen.getByLabelText('Password')).toHaveValue('');
     });
 
     it('shows the server message on bad credentials', async () => {
