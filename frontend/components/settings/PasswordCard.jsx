@@ -23,8 +23,9 @@ const EMPTY = { old_password: '', new_password: '', confirm_password: '' };
  */
 export default function PasswordCard({ user }) {
     const [justSet, setJustSet] = useState(false);
-    const hasPassword = justSet || user?.has_usable_password !== false;
-    const schema = useMemo(() => passwordChangeSchema({ hasPassword }), [hasPassword]);
+    // Whether the account already has a password (guest-checkout accounts start without one).
+    const alreadySet = justSet || user?.has_usable_password !== false;
+    const schema = useMemo(() => passwordChangeSchema({ hasPassword: alreadySet }), [alreadySet]);
     const form = useForm({ resolver: zodResolver(schema), defaultValues: EMPTY });
     const [error, setError] = useState('');
     const change = useChangePassword();
@@ -35,12 +36,12 @@ export default function PasswordCard({ user }) {
         const payload = {
             new_password: values.new_password,
             confirm_password: values.confirm_password,
-            ...(hasPassword ? { old_password: values.old_password } : {}),
+            ...(alreadySet ? { old_password: values.old_password } : {}),
         };
         change.mutate(payload, {
             onSuccess: () => {
                 form.reset(EMPTY);
-                if (hasPassword) {
+                if (alreadySet) {
                     toast.success('Password changed');
                 } else {
                     toast.success('Password set. You can now sign in with your email and this password.');
@@ -57,9 +58,9 @@ export default function PasswordCard({ user }) {
     return (
         <Card id="password">
             <CardHeader>
-                <CardTitle>{hasPassword ? 'Change password' : 'Set a password'}</CardTitle>
+                <CardTitle>{alreadySet ? 'Change password' : 'Set a password'}</CardTitle>
                 <CardDescription>
-                    {hasPassword
+                    {alreadySet
                         ? 'Use a password you don’t use anywhere else.'
                         : 'Your account was created at checkout. Set a password so you can sign in again later.'}
                 </CardDescription>
@@ -74,7 +75,7 @@ export default function PasswordCard({ user }) {
                         )}
                         {/* Lets password managers tie the new password to this account. */}
                         <input type="text" name="username" autoComplete="username" value={user?.username ?? ''} readOnly hidden />
-                        {hasPassword && (
+                        {alreadySet && (
                             <FormField
                                 control={form.control}
                                 name="old_password"
@@ -120,7 +121,7 @@ export default function PasswordCard({ user }) {
                     <CardFooter className="justify-end border-t pt-6">
                         <Button type="submit" disabled={busy}>
                             {busy && <Loader2 className="animate-spin" />}
-                            {hasPassword ? 'Change password' : 'Set password'}
+                            {alreadySet ? 'Change password' : 'Set password'}
                         </Button>
                     </CardFooter>
                 </form>
