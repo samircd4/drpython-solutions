@@ -44,6 +44,7 @@ from .seller_views import (
     SellerInvoiceItemDetailView,
     SellerServiceListCreateView,
     SellerServiceDetailView,
+    SellerServiceImageUploadView,
     SellerPortfolioListCreateView,
     SellerPortfolioDetailView,
     SellerBlogListCreateView,
@@ -85,6 +86,8 @@ urlpatterns = [
     path("seller/projects/<str:project_id>/invoices/<int:invoice_id>/items/", SellerInvoiceItemListCreateView.as_view(), name="seller_invoice_item_list"),
     path("seller/projects/<str:project_id>/invoices/<int:invoice_id>/items/<int:pk>/", SellerInvoiceItemDetailView.as_view(), name="seller_invoice_item_detail"),
     path("seller/services/", SellerServiceListCreateView.as_view(), name="seller_services_list"),
+    # Before <str:id>/, or "upload-image" would be read as a service id.
+    path("seller/services/upload-image/", SellerServiceImageUploadView.as_view(), name="seller_service_upload_image"),
     path("seller/services/<str:id>/", SellerServiceDetailView.as_view(), name="seller_service_detail"),
     path("seller/portfolio/", SellerPortfolioListCreateView.as_view(), name="seller_portfolio_list"),
     path("seller/portfolio/<str:id>/", SellerPortfolioDetailView.as_view(), name="seller_portfolio_detail"),

@@ -20,7 +20,9 @@ from apps.projects.serializers import (
 from apps.billing.models import Invoice, Proposal, InvoiceItem
 from apps.billing.serializers import ProposalSerializer, InvoiceSerializer, InvoiceItemSerializer
 from apps.services.models import Service, ServiceCategory
-from apps.services.serializers import ServiceSerializer, ServiceWriteSerializer
+from apps.services import services as service_rules
+from apps.services.serializers import ManagedServiceSerializer, SellerServiceWriteSerializer
+from apps.services.views import image_upload_response
 from apps.cms.models import PortfolioItem, BlogPost
 from apps.cms.serializers import (
     PortfolioItemSerializer,
@@ -68,7 +70,7 @@ class SellerStatsView(APIView):
         pending_payouts = float(pending_invoices_cents) / 100.0
 
         # Own services, portfolio, blog counts
-        services_count = Service.objects.filter(Q(seller_user=user) | Q(seller_name=user.username)).count()
+        services_count = Service.objects.filter(seller_user=user).count()
         portfolio_count = PortfolioItem.objects.filter(author=user).count()
         blog_count = BlogPost.objects.filter(author=user).count()
 
@@ -507,45 +509,59 @@ class SellerInvoiceSendView(APIView):
 # ─── Seller Services Management ──────────────────────────────────────────────
 
 class SellerServiceListCreateView(generics.ListCreateAPIView):
-    """GET/POST /api/seller/services/ — Services owned by the seller."""
+    """GET/POST /seller/services/ — the requesting seller's own services (staff see all). New ones wait for review."""
     permission_classes = [IsSellerPermission]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
     def get_serializer_class(self):
         if self.request.method == "POST":
-            return ServiceWriteSerializer
-        return ServiceSerializer
+            return SellerServiceWriteSerializer
+        return ManagedServiceSerializer
 
     def get_queryset(self):
-        user = self.request.user
-        if user.is_staff:
-            return Service.objects.all().order_by("-created_at")
-        return Service.objects.filter(Q(seller_user=user) | Q(seller_name=user.username)).order_by("-created_at")
+        return _seller_services(self.request.user).order_by("-created_at")
 
     def perform_create(self, serializer):
-        user = self.request.user
-        serializer.save(
-            seller_user=user,
-            seller_name=f"{user.first_name} {user.last_name}".strip() or user.username
-        )
+        # Pending review and unpublished until staff approve it.
+        service_rules.create_seller_service(serializer, self.request.user)
 
 
 class SellerServiceDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /api/seller/services/<id>/ — Detail & update seller's own service."""
+    """GET/PATCH/DELETE /seller/services/<id>/ — one of the seller's own services."""
     permission_classes = [IsSellerPermission]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
     lookup_field = "id"
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def get_serializer_class(self):
-        if self.request.method in ("PATCH", "PUT"):
-            return ServiceWriteSerializer
-        return ServiceSerializer
+        if self.request.method == "PATCH":
+            return SellerServiceWriteSerializer
+        return ManagedServiceSerializer
 
     def get_queryset(self):
-        user = self.request.user
-        if user.is_staff:
-            return Service.objects.all()
-        return Service.objects.filter(Q(seller_user=user) | Q(seller_name=user.username))
+        return _seller_services(self.request.user)
+
+    def perform_update(self, serializer):
+        # A content change sends an approved or rejected listing back to review.
+        service_rules.update_seller_service(serializer)
+
+
+class SellerServiceImageUploadView(APIView):
+    """POST /seller/services/upload-image/ (multipart `file`). JPEG/PNG/WebP/GIF up to 5 MB."""
+    permission_classes = [IsSellerPermission]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        file_url = service_rules.save_service_image(request.FILES.get("file") or request.FILES.get("image"))
+        return image_upload_response(request, file_url)
+
+
+def _seller_services(user):
+    """Ownership is the seller_user link only (the old seller_name match let a name claim a listing)."""
+    if user.is_staff:
+        return Service.objects.all()
+    return Service.objects.filter(seller_user=user)
 
 
 # ─── Seller Portfolio Case Studies (OWN ONLY) ────────────────────────────────

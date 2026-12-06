@@ -65,7 +65,7 @@ erDiagram
 | Model | Key fields |
 |---|---|
 | `ServiceCategory` | name, slug, `category_type` (`all`, `service`, `project`, `portfolio`, `blog`), description |
-| `Service` | `id` `SVC-NNN`, title, slug, category, seller_user, seller_profile, rating, reviews_count, cover image or URL, `gallery`, `badges`, `features`, `roadmap`, `faqs`, `tiers` (all JSON), delivery_time, views_count, `is_featured`, `is_published` |
+| `Service` | `id` `SVC-NNN`, title, slug, category, seller_user, seller_profile, rating, reviews_count, cover image or URL, `gallery`, `badges`, `features`, `roadmap`, `faqs`, `tiers` (all JSON; shapes checked in `apps/services/services.py`: `tiers` = `{basic|standard|premium: {name, price (dollars), delivery_time, revisions, description, features[]}}`), delivery_time, views_count, `is_featured`, `is_published`, `approval_status` (`pending`, `approved`, `rejected`; default `approved`), `review_note`, `submitted_at`, `reviewed_at`, `reviewed_by` → CustomUser. Public queries use `Service.objects.live()` (published **and** approved) |
 | `ServiceReview` | service, client_name, text, rating, budget, duration, avatar |
 | `UserServiceFavorite` | user, service, created_at |
 
@@ -141,4 +141,3 @@ docker compose exec drpython_backend uv run manage.py makemigrations
 docker compose exec drpython_backend uv run manage.py migrate
 ```
 
-> At the time of writing, the `services` app has model changes without a migration. Run `makemigrations` and commit the result.

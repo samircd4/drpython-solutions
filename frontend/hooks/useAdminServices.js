@@ -6,15 +6,6 @@ import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { toList } from '@/lib/to-list';
 
-/** One service for the editor (GET /admin/services/{id}/). */
-export function useAdminService(id) {
-    return useQuery({
-        queryKey: queryKeys.admin.service(id),
-        queryFn: () => api.getAdminServiceDetail(id),
-        enabled: Boolean(id),
-    });
-}
-
 export function useAdminServices() {
     return useQuery({ queryKey: queryKeys.admin.services, queryFn: () => api.getAdminServices(), select: toList });
 }
@@ -41,6 +32,20 @@ export function useToggleServicePublished() {
         },
         onSuccess: (_d, { is_published }) => toast.success(is_published ? 'Service published' : 'Service moved to draft'),
         onSettled: () => qc.invalidateQueries({ queryKey: key }),
+    });
+}
+
+/** Approve (and publish) or send back a seller's listing. Refreshes the table and the editor. */
+export function useReviewService() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, decision, note }) => api.reviewAdminService(id, { decision, note }),
+        onSuccess: (service, { id, decision }) => {
+            toast.success(decision === 'approve' ? 'Approved and published' : 'Sent back to the seller');
+            qc.setQueryData(queryKeys.admin.service(id), service);
+            qc.invalidateQueries({ queryKey: queryKeys.admin.services });
+            qc.invalidateQueries({ queryKey: ['public', 'services'] });
+        },
     });
 }
 

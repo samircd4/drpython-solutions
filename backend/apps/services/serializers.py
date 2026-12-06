@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.conf import settings
 from .models import ServiceCategory, Service, ServiceReview
+from . import services as service_rules
 
 
 def _build_abs_url(path, request=None):
@@ -131,12 +132,79 @@ class ServiceSerializer(serializers.ModelSerializer):
         return result
 
 
-class ServiceWriteSerializer(serializers.ModelSerializer):
+class SellerServiceWriteSerializer(serializers.ModelSerializer):
+    """Create/update a listing from the service editor (seller endpoints).
+
+    Only the editor's fields are writable. Ownership, rating, review count, views, slug,
+    featured, badges, publishing and the review status are never taken from the request:
+    staff publish a seller's listing by approving it (services.review_service). The JSON fields are validated
+    and normalised in apps/services/services.py.
     """
-    Write serializer for admin create/update.
-    Excludes the FK 'category' field — category is stored as plain text
-    in 'category_name'. This avoids 'Expected pk value, received str' errors.
-    """
+    title = serializers.CharField(max_length=255, trim_whitespace=True)
+    category_name = serializers.CharField(max_length=100, trim_whitespace=True)
+    delivery_time = serializers.CharField(max_length=100, trim_whitespace=True)
+    description = serializers.CharField(max_length=500, allow_blank=True, required=False)
+    long_description = serializers.CharField(max_length=20000, allow_blank=True, required=False)
+    cover_image_url = serializers.URLField(max_length=500, allow_blank=True, required=False)
+    gallery = serializers.ListField(
+        child=serializers.URLField(max_length=500),
+        max_length=service_rules.MAX_GALLERY_IMAGES,
+        required=False,
+        error_messages={"max_length": f"Add at most {service_rules.MAX_GALLERY_IMAGES} gallery images."},
+    )
+    features = serializers.JSONField(required=False)
+    faqs = serializers.JSONField(required=False)
+    roadmap = serializers.JSONField(required=False)
+    tiers = serializers.JSONField()
+
     class Meta:
         model = Service
-        exclude = ['category']  # FK field — use category_name (CharField) instead
+        fields = [
+            'id', 'slug', 'title', 'category_name', 'delivery_time', 'description', 'long_description',
+            'features', 'faqs', 'roadmap', 'tiers', 'cover_image_url', 'gallery',
+        ]
+        read_only_fields = ['id', 'slug']
+
+    def validate_features(self, value):
+        return service_rules.clean_string_list(value, "features", "Highlights")
+
+    def validate_faqs(self, value):
+        return service_rules.clean_faqs(value)
+
+    def validate_roadmap(self, value):
+        return service_rules.clean_roadmap(value)
+
+    def validate_tiers(self, value):
+        return service_rules.clean_tiers(value)
+
+
+class ServiceWriteSerializer(SellerServiceWriteSerializer):
+    """Create/update a listing from the admin editor: the seller fields plus featured and badges."""
+    badges = serializers.JSONField(required=False)
+
+    class Meta(SellerServiceWriteSerializer.Meta):
+        fields = SellerServiceWriteSerializer.Meta.fields + ['is_published', 'is_featured', 'badges']
+
+    def validate_badges(self, value):
+        return service_rules.clean_string_list(value, "badges", "Badges")
+
+    def validate_is_published(self, value):
+        service = self.instance
+        if value and service is not None and service.approval_status != Service.Approval.APPROVED:
+            raise serializers.ValidationError("Approve this service before publishing it.")
+        return value
+
+
+class ManagedServiceSerializer(ServiceSerializer):
+    """Admin and seller reads: the public fields plus the review status."""
+    seller_username = serializers.CharField(source='seller_user.username', read_only=True, default=None)
+
+    class Meta(ServiceSerializer.Meta):
+        fields = ServiceSerializer.Meta.fields + [
+            'approval_status', 'review_note', 'submitted_at', 'reviewed_at', 'seller_username', 'updated_at',
+        ]
+
+
+class ServiceReviewDecisionSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=["approve", "reject"])
+    note = serializers.CharField(required=False, allow_blank=True, max_length=2000)

@@ -1,4 +1,6 @@
 from rest_framework import generics, viewsets, status
+from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
@@ -10,11 +12,14 @@ from apps.permissions import IsStaffUser
 from apps.leads.models import Lead
 from .models import ServiceCategory, Service, ServiceReview, UserServiceFavorite
 from .serializers import (
+    ManagedServiceSerializer,
     ServiceCategorySerializer,
+    ServiceReviewDecisionSerializer,
     ServiceSerializer,
     ServiceWriteSerializer,
     ServiceReviewSerializer
 )
+from . import services as service_rules
 
 
 class PublicCategoryListView(generics.ListAPIView):
@@ -58,7 +63,7 @@ class PublicServiceListView(generics.ListAPIView):
     serializer_class = ServiceSerializer
 
     def get_queryset(self):
-        queryset = Service.objects.filter(is_published=True).prefetch_related('client_reviews')
+        queryset = Service.objects.live().prefetch_related('client_reviews')
         
         category = self.request.query_params.get('category')
         if category and category != 'All':
@@ -87,9 +92,8 @@ class PublicServiceDetailView(APIView):
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
     def get(self, request, identifier):
-        service = Service.objects.filter(
-            Q(slug=identifier) | Q(id=identifier),
-            is_published=True
+        service = Service.objects.live().filter(
+            Q(slug=identifier) | Q(id=identifier)
         ).first()
 
         if not service:
@@ -118,9 +122,8 @@ class PublicServiceOrderView(APIView):
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
     def post(self, request, identifier):
-        service = Service.objects.filter(
-            Q(slug=identifier) | Q(id=identifier),
-            is_published=True
+        service = Service.objects.live().filter(
+            Q(slug=identifier) | Q(id=identifier)
         ).first()
 
         if not service:
@@ -176,9 +179,8 @@ class PublicServiceFavoriteToggleView(APIView):
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
     def post(self, request, identifier):
-        service = Service.objects.filter(
-            Q(slug=identifier) | Q(id=identifier),
-            is_published=True
+        service = Service.objects.live().filter(
+            Q(slug=identifier) | Q(id=identifier)
         ).first()
 
         if not service:
@@ -231,12 +233,25 @@ class AdminServiceViewSet(viewsets.ModelViewSet):
     """GET/POST/PUT/PATCH/DELETE /api/admin/services/"""
     permission_classes = [IsStaffUser]
     authentication_classes = [JWTAuthentication, SessionAuthentication]
-    queryset = Service.objects.all().order_by('-created_at')
+    queryset = Service.objects.select_related('seller_user', 'seller_profile__user').order_by('-created_at')
 
     def get_serializer_class(self):
         if self.action in ['create', 'update', 'partial_update']:
             return ServiceWriteSerializer
-        return ServiceSerializer
+        return ManagedServiceSerializer
+
+    def perform_create(self, serializer):
+        service_rules.create_staff_service(serializer, self.request.user)
+
+    @action(detail=True, methods=['post'], url_path='review')
+    def review(self, request, pk=None):
+        """POST /admin/services/{id}/review/ {"decision": "approve"|"reject", "note": "…"}"""
+        data = ServiceReviewDecisionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        service = service_rules.review_service(
+            self.get_object(), reviewer=request.user, **data.validated_data
+        )
+        return Response(ManagedServiceSerializer(service, context={'request': request}).data)
 
 
 class PublicServiceReviewListView(APIView):
@@ -343,31 +358,21 @@ class PublicServiceReviewListView(APIView):
         return Response(results[:limit_num])
 
 
-from rest_framework.parsers import MultiPartParser, FormParser
-from django.core.files.storage import default_storage
-import uuid
+def image_upload_response(request, file_url):
+    """201 with the stored URL under every key the editors read."""
+    abs_url = request.build_absolute_uri(file_url)
+    return Response(
+        {"url": file_url, "file_url": file_url, "path": file_url, "image_url": abs_url, "abs_url": abs_url},
+        status=status.HTTP_201_CREATED,
+    )
+
 
 class AdminServiceUploadImageView(APIView):
-    """POST /admin/services/upload-image/"""
+    """POST /admin/services/upload-image/ (multipart `file`). JPEG/PNG/WebP/GIF up to 5 MB (R13)."""
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
-        file_obj = request.FILES.get('file') or request.FILES.get('image')
-        if not file_obj:
-            return Response({'error': 'No image file provided'}, status=status.HTTP_400_BAD_REQUEST)
-
-        filename_unique = f"services/gallery/{uuid.uuid4().hex[:10]}_{file_obj.name}"
-        saved_path = default_storage.save(filename_unique, file_obj)
-        file_url = default_storage.url(saved_path)
-        abs_url = request.build_absolute_uri(file_url)
-
-        return Response({
-            'url': file_url,
-            'file_url': file_url,
-            'image_url': abs_url,
-            'abs_url': abs_url,
-            'path': file_url
-        }, status=status.HTTP_201_CREATED)
-
+        file_url = service_rules.save_service_image(request.FILES.get("file") or request.FILES.get("image"))
+        return image_upload_response(request, file_url)

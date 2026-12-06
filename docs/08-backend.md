@@ -88,6 +88,8 @@ Full list: [09-api.md](09-api.md).
 ### Services layer (decided, [ADR-0011](adr/0011-services-layer.md))
 New and touched code puts business rules in `apps/<app>/services.py` as plain keyword-argument functions, using `transaction.atomic` when they write more than one record and computing amounts server-side in cents. Views keep only the permission, an owner-filtered queryset, serializer validation and the service call. Admin, seller and client views share the same functions. Template: `.claude/skills/fullstack-feature/templates.md`.
 
+**Service listings** (`apps/services/services.py`). `save_service_image` stores editor uploads (validated like CMS images). `clean_tiers`, `clean_faqs`, `clean_roadmap` and `clean_string_list` validate and normalise the JSON fields for `SellerServiceWriteSerializer` (sellers) and `ServiceWriteSerializer` (staff, adds `is_featured` and `badges`).
+
 **Project lifecycle** (`apps/projects/services.py`). `stage` is the board column; `status` is the lifecycle. Every staff and seller PATCH goes through `save_project_update`, and client cancels go through `cancel_project_by_client`:
 - **Staff** can move any project to any stage and set any status. **Sellers** can't change the stage of a completed or cancelled project (400 on `stage`); resending the same stage is fine.
 - Stage `Complete` and status `completed` change together, whichever one the request sets. `completed_at` is stamped by `Project.save()` and cleared when the project is reopened.

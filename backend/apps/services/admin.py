@@ -9,8 +9,8 @@ class ServiceCategoryAdmin(admin.ModelAdmin):
 
 
 class ServiceAdmin(admin.ModelAdmin):
-    list_display = ["id", "title", "category_name", "seller_profile_name", "is_featured", "is_published", "created_at"]
-    list_filter = ["is_published", "is_featured", "category_name", "created_at"]
+    list_display = ["id", "title", "category_name", "seller_profile_name", "approval_status", "is_featured", "is_published", "created_at"]
+    list_filter = ["approval_status", "is_published", "is_featured", "category_name", "created_at"]
     search_fields = ["id", "title", "slug", "description", "about_service", "seller_profile__display_name", "seller_profile__user__username"]
     readonly_fields = ["id", "created_at", "updated_at", "views_count"]
     prepopulated_fields = {"slug": ("title",)}

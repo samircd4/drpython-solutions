@@ -23,8 +23,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { useUploadCmsImage } from '@/hooks/useAdminCms';
-import { MAX_GALLERY_IMAGES } from '@/lib/schemas/cms';
+import { ACCEPTED_IMAGE_TYPES, MAX_GALLERY_IMAGES } from '@/lib/media';
 
 const isHttpUrl = (v) => /^https?:\/\/\S+$/i.test(v.trim());
 
@@ -48,11 +47,13 @@ function Thumb({ src, label }) {
  * Markdown body, remove.
  *
  * `value` / `onChange`: the gallery array. `cover` / `onCoverChange`: the cover URL.
- * `onInsert(url)`: put the image into the body at the cursor.
+ * `onInsert(url)`, optional: put the image into the body at the cursor.
+ * `useUpload`: the upload mutation hook for the area (it shows its own error toast).
+ * `allowUrl={false}`: upload from the computer only (no "paste an image URL" box).
  */
-export default function CmsGalleryField({ id, value = [], onChange, cover, onCoverChange, onInsert, disabled, ...aria }) {
+export default function GalleryField({ id, value = [], onChange, cover, onCoverChange, onInsert, useUpload, allowUrl = true, disabled, ...aria }) {
     const fileRef = useRef(null);
-    const upload = useUploadCmsImage();
+    const upload = useUpload();
     const [uploading, setUploading] = useState(0);
     const [url, setUrl] = useState('');
     const [urlError, setUrlError] = useState('');
@@ -76,7 +77,7 @@ export default function CmsGalleryField({ id, value = [], onChange, cover, onCov
                 next = [...next, uploaded];
                 onChange(next);
             } catch {
-                // useUploadCmsImage already shows a toast with the server's reason.
+                // The upload hook already shows a toast with the server's reason.
             }
         }
         setUploading(0);
@@ -179,7 +180,7 @@ export default function CmsGalleryField({ id, value = [], onChange, cover, onCov
                 <input
                     ref={fileRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept={ACCEPTED_IMAGE_TYPES}
                     multiple
                     className="hidden"
                     tabIndex={-1}
@@ -192,36 +193,39 @@ export default function CmsGalleryField({ id, value = [], onChange, cover, onCov
                 />
             </div>
 
-            <div className="space-y-1">
-                <div className="flex gap-2">
-                    <Input
-                        type="url"
-                        inputMode="url"
-                        className="h-9"
-                        placeholder="Or paste an image URL"
-                        aria-label="Image URL to add to the gallery"
-                        aria-invalid={Boolean(urlError)}
-                        value={url}
-                        onChange={(e) => {
-                            setUrl(e.target.value);
-                            setUrlError('');
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault(); // don't submit the whole form
-                                addUrl();
-                            }
-                        }}
-                        disabled={busy || full}
-                    />
-                    <Button type="button" variant="outline" className="h-9" onClick={addUrl} disabled={busy || full || !url.trim()}>
-                        <Plus />
-                        Add
-                    </Button>
+            {allowUrl && (
+                <div className="space-y-1">
+                    <div className="flex gap-2">
+                        <Input
+                            type="url"
+                            inputMode="url"
+                            className="h-9"
+                            placeholder="Or paste an image URL"
+                            aria-label="Image URL to add to the gallery"
+                            aria-invalid={Boolean(urlError)}
+                            value={url}
+                            onChange={(e) => {
+                                setUrl(e.target.value);
+                                setUrlError('');
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault(); // don't submit the whole form
+                                    addUrl();
+                                }
+                            }}
+                            disabled={busy || full}
+                        />
+                        <Button type="button" variant="outline" className="h-9" onClick={addUrl} disabled={busy || full || !url.trim()}>
+                            <Plus />
+                            Add
+                        </Button>
+                    </div>
+                    {urlError && <p className="text-sm text-destructive dark:text-red-400">{urlError}</p>}
+                    {full && <p className="text-xs text-muted-foreground">The gallery is full. Remove an image to add another.</p>}
                 </div>
-                {urlError && <p className="text-sm text-destructive dark:text-red-400">{urlError}</p>}
-                {full && <p className="text-xs text-muted-foreground">The gallery is full. Remove an image to add another.</p>}
-            </div>
+            )}
+            {!allowUrl && full && <p className="text-xs text-muted-foreground">The gallery is full. Remove an image to add another.</p>}
         </div>
     );
 }

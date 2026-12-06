@@ -86,11 +86,18 @@ stateDiagram-v2
 
 ## 7. Admin publishes a service
 
-1. `/admin/services/new`: fill in basics, flags, descriptions, images (upload through `/admin/services/upload-image/`), badges, features, roadmap, FAQs and tiers.
-2. `POST /admin/services/` creates `SVC-NNN` with a slug.
-3. With `is_published` on, it appears at `/services`. With `is_featured` on, it also appears on the home page.
+1. `/admin/services/new`, step by step (each Next checks the step): overview → packages (at least one, each with a price) → details (highlights, FAQ, roadmap) → images (uploaded from the computer through `/admin/services/upload-image/`) → review, where staff set Published, Featured and badges and click **Create service**.
+2. `POST /admin/services/` validates the packages and lists, and creates `SVC-NNN` with a slug, already approved.
+3. With `is_published` on, it appears at `/services`. `is_featured` is stored and filterable (`/public/services/?featured=true`); no public page uses it yet.
 
-Sellers do the same from `/dashboard/services/new` (`/seller/services/`).
+## 7b. Seller submits a service for review
+
+1. `/dashboard/services/new`: the same five steps (images through `/seller/services/upload-image/`), without Published, Featured or badges. **Submit for review** posts to `/seller/services/`.
+2. The listing is saved with `approval_status=pending`, `is_published=false` and `submitted_at`; it belongs to the signed-in seller and is hidden from `/services`. The seller sees *Pending review*.
+3. Staff see it in `/admin/services` (filter *Pending review*), open **Review**, and either:
+   - **Approve and publish** → `POST /admin/services/{id}/review/ {decision: "approve"}`: approved and published, live at `/services`; or
+   - **Request changes** → `{decision: "reject", note}`: *Changes requested*, still hidden; the seller sees the note on the listing and in the editor.
+4. When the seller saves changes (to a rejected or an approved listing), it goes back to *Pending review* and is hidden until approved again.
 
 ## 8. Becoming a seller
 

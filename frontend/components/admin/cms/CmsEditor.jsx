@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
@@ -17,10 +17,11 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import Markdown from '@/components/content/Markdown';
-import CmsGalleryField from '@/components/admin/cms/CmsGalleryField';
-import CmsImageField from '@/components/admin/cms/CmsImageField';
+import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
+import GalleryField from '@/components/media/GalleryField';
+import ImageUrlField from '@/components/media/ImageUrlField';
 import TagPicker from '@/components/admin/cms/TagPicker';
-import { CMS, cmsListHref, useAdminTags, useSaveCmsEntry } from '@/hooks/useAdminCms';
+import { CMS, cmsListHref, useAdminTags, useSaveCmsEntry, useUploadCmsImage } from '@/hooks/useAdminCms';
 import {
     PORTFOLIO_CATEGORIES,
     blogPostSchema,
@@ -113,19 +114,6 @@ function TextField({ control, name, label, description, placeholder, disabled, c
             )}
         />
     );
-}
-
-/** Warn before closing the tab or reloading with unsaved edits. In-app links are not blocked. */
-function useUnsavedWarning(dirty) {
-    useEffect(() => {
-        if (!dirty) return undefined;
-        const onBeforeUnload = (e) => {
-            e.preventDefault();
-            e.returnValue = '';
-        };
-        window.addEventListener('beforeunload', onBeforeUnload);
-        return () => window.removeEventListener('beforeunload', onBeforeUnload);
-    }, [dirty]);
 }
 
 /**
@@ -368,7 +356,7 @@ export default function CmsEditor({ kind, entry }) {
                                         <FormItem>
                                             <FormLabel>Cover image</FormLabel>
                                             <FormControl>
-                                                <CmsImageField {...field} disabled={pending} onInsert={insertIntoBody} />
+                                                <ImageUrlField {...field} disabled={pending} onInsert={insertIntoBody} useUpload={useUploadCmsImage} label="cover image" />
                                             </FormControl>
                                             {hasUploadedCover && (
                                                 <FormDescription>
@@ -386,7 +374,8 @@ export default function CmsEditor({ kind, entry }) {
                                         <FormItem>
                                             <FormLabel>Gallery</FormLabel>
                                             <FormControl>
-                                                <CmsGalleryField
+                                                <GalleryField
+                                                    useUpload={useUploadCmsImage}
                                                     value={field.value}
                                                     onChange={(next) => field.onChange(next)}
                                                     cover={form.getValues('cover_image_url')}

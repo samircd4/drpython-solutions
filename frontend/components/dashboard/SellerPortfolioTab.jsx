@@ -16,8 +16,8 @@ function ImageUploadField({ label, value, onChange, disabled }) {
         if (!file) return;
         setUploading(true);
         try {
-            const result = await api.uploadServiceImage ? await api.uploadServiceImage(file) : null;
-            const url = result?.url || result?.file_url || result?.image_url || URL.createObjectURL(file);
+            const result = await api.uploadSellerServiceImage(file);
+            const url = result?.image_url || result?.url || URL.createObjectURL(file);
             onChange(url);
             setPreview(url);
         } catch {

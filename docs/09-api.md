@@ -103,8 +103,9 @@ POST /auth/register/
 | GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials)                               |
 | GET                  | `/client/services/favorites/`                                | 🔑   | My favorite services                                         |
 | GET POST             | `/admin/services/`                                           | 🛡️   | ViewSet: list and create                                     |
-| GET PUT PATCH DELETE | `/admin/services/{id}/`                                      | 🛡️   | ViewSet: detail                                              |
-| POST                 | `/admin/services/upload-image/`                              | 🛡️   | Upload an image and get its URL                              |
+| GET PUT PATCH DELETE | `/admin/services/{id}/`                                      | 🛡️   | ViewSet: detail. Writes: see *Service write payload* below    |
+| POST                 | `/admin/services/{id}/review/`                               | 🛡️   | Review a seller's listing: `{"decision": "approve"}` (approved and published) or `{"decision": "reject", "note": "…"}` (note required, ≤ 2,000 characters; unpublished). Returns the service |
+| POST                 | `/admin/services/upload-image/`                              | 🛡️   | Multipart `file`. JPEG, PNG, WebP or GIF (detected from the bytes), ≤ 5 MB, stored as `services/YYYY/MM/<uuid>.<ext>`. Returns `url` (relative) and `image_url` (absolute); 400 `{"file": ["…"]}` otherwise |
 
 ### Example — service list item
 
@@ -165,6 +166,37 @@ POST /auth/register/
   "created_at": "2026-05-01T09:00:00Z"
 }
 ```
+
+### Service write payload (admin and seller editor)
+
+`POST /admin/services/`, `PATCH /admin/services/{id}/`, and the same on `/seller/services/`. Only these fields are written; anything else (`rating`, `reviews_count`, `views_count`, `slug`, `seller_*`) is ignored. `is_published`, `is_featured` and `badges` are staff-only (ignored on `/seller/services/`). Rules and the review workflow live in `apps/services/services.py`.
+
+**Review.** A seller's create is saved as `approval_status: "pending"`, `is_published: false`. A seller PATCH that changes anything sets it back to `pending` (and unpublishes) and clears `review_note`; a PATCH with no changes leaves it alone. Staff creates are `approved`. Staff can't set `is_published: true` on a listing that isn't approved (400 `{"is_published": ["Approve this service before publishing it."]}`). Admin and seller reads add `approval_status`, `review_note`, `submitted_at`, `reviewed_at`, `seller_username`, `updated_at`. Public endpoints and checkout only see approved, published services.
+
+```json
+{
+  "title": "Data pipeline",
+  "category_name": "Data & Automation",
+  "delivery_time": "Up to 5 days",
+  "description": "≤ 500 characters",
+  "long_description": "## Markdown",
+  "features": ["≤ 20 items, ≤ 150 characters each"],
+  "faqs": [{ "q": "≤ 300", "a": "≤ 3000" }],
+  "roadmap": [{ "title": "Scope", "desc": "" }],
+  "tiers": {
+    "basic": { "name": "Basic", "price": 149.5, "delivery_time": "3 days", "revisions": 1, "description": "", "features": [] }
+  },
+  "cover_image_url": "https://…",
+  "gallery": ["https://…"],
+  "is_published": true,
+  "is_featured": false,
+  "badges": ["≤ 6, staff only"]
+}
+```
+
+- `tiers`: at least one of `basic`, `standard`, `premium`. `price` is dollars (> 0, ≤ 1,000,000, at most 2 decimals) and is stored as a JSON number; checkout converts it to cents (`resolve_tier_price`). `revisions` is 0–100. Older `title` / `desc` / `delivery` keys are read and saved under the new names.
+- `roadmap` steps are renumbered 1..n in the order sent. `gallery` takes up to 12 `http(s)` URLs.
+- Errors: `{"title": ["…"]}`, list errors as `{"faqs": ["Add at most 20 questions."]}`, and tier errors nested by tier and field: `{"tiers": {"premium": {"price": ["The price must be more than $0."]}}}`.
 
 ---
 
@@ -329,7 +361,8 @@ All admin billing endpoints are 🛡️.
 | POST · GET PATCH DELETE     | `/seller/projects/{id}/invoices/` · `/{pk}/`                            | Invoices                    |
 | POST                        | `/seller/projects/{id}/invoices/{pk}/send/`                             | Send an invoice             |
 | GET POST · PATCH DELETE     | `/seller/projects/{project_id}/invoices/{invoice_id}/items/` · `/{pk}/` | Line items                  |
-| GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/`                                          | My services                 |
+| GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/`                                          | My services (`seller_user` = you; staff see all). Same payload as admin without `is_published`, `is_featured` and `badges`; creates and changes wait for staff review; no PUT |
+| POST                        | `/seller/services/upload-image/`                                        | Image upload, same rules as `/admin/services/upload-image/`. Also used by the seller portfolio and blog tabs |
 | GET POST · GET PATCH DELETE | `/seller/portfolio/` · `/{id}/`                                         | My portfolio                |
 | GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/`                                              | My blog posts               |
 
