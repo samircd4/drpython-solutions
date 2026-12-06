@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, ImageIcon, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ClipboardCheck, ExternalLink, ImageIcon, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
@@ -12,11 +12,28 @@ import DataTable, { SortHeader } from '@/components/admin/DataTable';
 import RowActions from '@/components/admin/RowActions';
 import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
 import { useAdminServices, useDeleteService, useToggleServicePublished } from '@/hooks/useAdminServices';
+import { APPROVAL, SERVICE_STATUS_OPTIONS, serviceStatusLabel } from '@/lib/service-approval';
 
 const TIER_ORDER = ['basic', 'standard', 'premium'];
 
+/** Seller listings waiting for review (or sent back) can't be toggled live; they open in the editor's review bar. */
+function ReviewStatus({ service }) {
+    const status = APPROVAL[service.approval_status] ?? APPROVAL.pending;
+    return (
+        <div className="flex flex-col items-start gap-1">
+            <Badge variant={status.variant}>{status.label}</Badge>
+            {service.approval_status === 'pending' && (
+                <Link href={`/admin/services/${service.id}/edit`} className="text-xs text-primary underline-offset-4 hover:underline">
+                    Review
+                </Link>
+            )}
+        </div>
+    );
+}
+
 function PublishSwitch({ service }) {
     const toggle = useToggleServicePublished();
+    if (service.approval_status && service.approval_status !== 'approved') return <ReviewStatus service={service} />;
     const id = `publish-${service.id}`;
     return (
         <div className="flex items-center gap-2">
@@ -42,14 +59,11 @@ export default function AdminServicesPage() {
             (data ?? []).map((s) => ({
                 ...s,
                 categoryLabel: s.category_name || s.category || '',
-                statusLabel: s.is_published ? 'Published' : 'Draft',
+                statusLabel: serviceStatusLabel(s),
             })),
         [data],
     );
-    const categories = useMemo(
-        () => [...new Set(rows.map((r) => r.categoryLabel).filter(Boolean))].sort(),
-        [rows],
-    );
+    const pendingCount = rows.filter((r) => r.approval_status === 'pending').length;
 
     const columns = useMemo(
         () => [
@@ -76,7 +90,10 @@ export default function AdminServicesPage() {
                                 >
                                     {s.title}
                                 </Link>
-                                <div className="max-w-72 truncate text-xs text-muted-foreground">{s.description}</div>
+                                <div className="max-w-72 truncate text-xs text-muted-foreground">
+                                    {s.seller_username ? `by ${s.seller?.name || s.seller_username} · ` : ''}
+                                    {s.description}
+                                </div>
                             </div>
                         </div>
                     );
@@ -128,7 +145,15 @@ export default function AdminServicesPage() {
                                     Edit
                                 </Link>
                             </DropdownMenuItem>
-                            {s.is_published && (
+                            {s.approval_status === 'pending' && (
+                                <DropdownMenuItem asChild>
+                                    <Link href={`/admin/services/${s.id}/edit`}>
+                                        <ClipboardCheck />
+                                        Review
+                                    </Link>
+                                </DropdownMenuItem>
+                            )}
+                            {s.is_published && s.approval_status !== 'pending' && (
                                 <DropdownMenuItem asChild>
                                     <a href={`/services/${s.slug || s.id}`} target="_blank" rel="noreferrer">
                                         <ExternalLink />
@@ -153,7 +178,11 @@ export default function AdminServicesPage() {
         <div className="space-y-4">
             <PageHeader
                 title="Services"
-                description="Marketplace services, their pricing tiers and whether they're live."
+                description={
+                    pendingCount > 0
+                        ? `${pendingCount} seller ${pendingCount === 1 ? 'listing is' : 'listings are'} waiting for review. Filter by "Pending review" to see ${pendingCount === 1 ? 'it' : 'them'}.`
+                        : "Marketplace services, their pricing tiers and whether they're live. Seller listings wait here for review."
+                }
                 actions={
                     <Button asChild className="h-9">
                         <Link href="/admin/services/new">
@@ -170,24 +199,13 @@ export default function AdminServicesPage() {
                     columns={columns}
                     data={rows}
                     isLoading={isPending}
-                    searchKeys={['title', 'description', 'categoryLabel']}
+                    searchKeys={['title', 'description', 'categoryLabel', 'seller_username']}
                     searchPlaceholder="Search services…"
-                    filter={
-                        categories.length > 1
-                            ? {
-                                  columnId: 'categoryLabel',
-                                  label: 'Categories',
-                                  options: categories.map((c) => ({ value: c, label: c })),
-                              }
-                            : {
-                                  columnId: 'statusLabel',
-                                  label: 'Statuses',
-                                  options: [
-                                      { value: 'Published', label: 'Published' },
-                                      { value: 'Draft', label: 'Draft' },
-                                  ],
-                              }
-                    }
+                    filter={{
+                        columnId: 'statusLabel',
+                        label: 'Statuses',
+                        options: SERVICE_STATUS_OPTIONS.map((v) => ({ value: v, label: v })),
+                    }}
                     initialSorting={[{ id: 'title', desc: false }]}
                     empty={
                         <EmptyState icon={Layers} title="No services yet" description="Create the first one to list it on the marketplace.">

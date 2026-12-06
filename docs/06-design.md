@@ -256,7 +256,7 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 |---|---|
 | Public site | NavigationMenu + Sheet (navbar, mobile service filters), Card (service, portfolio, blog), Tabs (tiers, All/Saved, pricing toggle), Select (service filters), Accordion (FAQs), Dialog (`marketplace/OrderDialog`, `ShareModal`), Form (order brief, contact, start-project, login, register), Carousel (gallery, testimonials) |
 | Admin dashboard | Sidebar, Table, Tabs, Sheet (project drawer), Chart, Command (search), Calendar + Popover |
-| Seller dashboard | Sidebar, Table, Sheet (`SellerProjectDrawer`), Form (`ServiceForm`), Card (`SellerEarningsCard`), Tabs |
+| Seller dashboard | Sidebar, Table, Sheet (`SellerProjectDrawer`), Form (`ServiceEditor`), Card (`SellerEarningsCard`), Tabs |
 | Client dashboard | Sidebar, Card, Progress, Badge, Tabs, ScrollArea (chat), Dialog (cancel or complete project, review) |
 
 | shadcn component | Replaces / used for |

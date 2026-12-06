@@ -4,6 +4,14 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Store, Star, Trash2, Edit3, Clock, CheckCircle2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { serviceStatusLabel } from '@/lib/service-approval';
+
+// Old seller styling until phase 4; the status words come from lib/service-approval.
+const STATUS_TONE = {
+    Published: 'text-emerald-400',
+    'Pending review': 'text-amber-400',
+    'Changes requested': 'text-red-400',
+};
 
 export default function SellerServicesTab() {
     const router = useRouter();
@@ -92,10 +100,18 @@ export default function SellerServicesTab() {
                                             <Clock size={10} /> {svc.delivery_time}
                                         </span>
                                     )}
-                                    <span className={`flex items-center gap-1 ${svc.is_published ? 'text-emerald-400' : 'text-slate-500'}`}>
-                                        <CheckCircle2 size={10} /> {svc.is_published ? 'Published' : 'Draft'}
+                                    <span className={`flex items-center gap-1 ${STATUS_TONE[serviceStatusLabel(svc)] ?? 'text-slate-500'}`}>
+                                        <CheckCircle2 size={10} /> {serviceStatusLabel(svc)}
                                     </span>
                                 </div>
+                                {svc.approval_status === 'pending' && (
+                                    <p className="mt-2 text-[11px] text-slate-400">An admin checks new listings and changes before they go live.</p>
+                                )}
+                                {svc.approval_status === 'rejected' && svc.review_note && (
+                                    <p className="mt-2 rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-[11px] text-red-300">
+                                        <span className="font-bold">Changes requested:</span> {svc.review_note}
+                                    </p>
+                                )}
                             </div>
 
                             <div className="pt-4 border-t border-white/5 flex items-center justify-between">

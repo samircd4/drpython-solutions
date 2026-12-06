@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { uploadErrorMessage } from '@/lib/media';
 import { queryKeys } from '@/lib/query-keys';
 import { toList } from '@/lib/to-list';
 
@@ -157,7 +158,7 @@ export function useUploadCmsImage() {
             if (!url) throw new Error('The server did not return an image URL.');
             return url;
         },
-        onError: (err) => toast.error(err?.message || 'Upload failed'),
+        onError: (err) => toast.error(uploadErrorMessage(err)),
     });
 }
 

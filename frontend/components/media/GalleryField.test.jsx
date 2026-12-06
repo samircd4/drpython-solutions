@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { renderAdmin } from '@/test/admin-utils';
-import CmsGalleryField from './CmsGalleryField';
+import GalleryField from './GalleryField';
+import { useUploadCmsImage } from '@/hooks/useAdminCms';
 
 vi.mock('@/lib/api', () => ({ api: { uploadCMSImage: vi.fn() } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -20,7 +21,8 @@ function Harness({ initial = [], cover: initialCover = '', onInsert, spy }) {
     const [cover, setCover] = useState(initialCover);
     spy({ gallery, cover });
     return (
-        <CmsGalleryField
+        <GalleryField
+            useUpload={useUploadCmsImage}
             value={gallery}
             onChange={setGallery}
             cover={cover}
@@ -36,7 +38,7 @@ async function openMenu(user, n) {
     await user.click(screen.getByRole('button', { name: `Actions for Gallery image ${n}` }));
 }
 
-describe('CmsGalleryField', () => {
+describe('GalleryField', () => {
     let latest;
     const spy = (v) => {
         latest = v;

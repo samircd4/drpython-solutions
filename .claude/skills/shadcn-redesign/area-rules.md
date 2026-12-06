@@ -32,7 +32,7 @@ All areas share `components/ui/`. The dashboards use the dark navy brand (`--bac
 ## Seller dashboard — `theme-seller` (calm, dense)
 - **Accent:** indigo, the same as client for now. Change it only in the `.theme-seller` CSS rule.
 - **Shell:** same as client. The class switches with `active_role`.
-- **Patterns:** `Table` for services, portfolio, blog and projects. `SellerProjectDrawer` → `Sheet` with `Tabs` (milestones, files, proposals, invoices). `ServiceForm` → multi-section `Form` with dynamic field arrays (features, roadmap, FAQs, tiers). The earnings `Card` has a small chart.
+- **Patterns:** `Table` for services, portfolio, blog and projects. `SellerProjectDrawer` → `Sheet` with `Tabs` (milestones, files, proposals, invoices). `ServiceEditor` (shared with admin) is a multi-section `Form`: package `Tabs`, `useFieldArray` for FAQs and roadmap, `StringListField` for highlights and package features. The earnings `Card` has a small chart.
 - **Motion:** ≤ 150 ms.
 
 ## Shared requirements

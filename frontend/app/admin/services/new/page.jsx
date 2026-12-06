@@ -1,12 +1,7 @@
 'use client';
 
-import React from 'react';
-import ServiceForm from '@/components/services/ServiceForm';
+import ServiceEditorPage from '@/components/services/ServiceEditorPage';
 
 export default function AdminNewServicePage() {
-    return (
-        <div className="text-foreground">
-            <ServiceForm isSeller={false} backUrl="/admin/services" />
-        </div>
-    );
+    return <ServiceEditorPage scope="admin" />;
 }
