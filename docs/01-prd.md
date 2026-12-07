@@ -159,8 +159,10 @@ Phase 4 ships in four slices: 4a) projects and services tabs plus the earnings c
 What phase 5 (public site) inherits:
 - Every dashboard area (admin, client, seller) is on shadcn, and `npm run lint` has no warnings. Keep it that way: new warnings are regressions.
 - The raw elements left in shared components are deliberate: hidden file inputs (`ChatComposer`, `GalleryField`, `ImageUrlField`, `AvatarField`), the carousel dots in `content/ImageGallery`, the reply quote in `ChatMessageList` and the step buttons in `ServiceEditor`. Each has a label and a focus ring.
-- Hard-coded slate colours remain in public components: `blog/BlogCatalog`, `blog/PostCard`, `home/HomeTestimonials`, `marketplace/ServiceCatalog`, `portfolio/ProjectCard`, plus `services/TierFields` (shared with the service editor).
-- `components/MockupSection.jsx` isn't imported anywhere. Delete it rather than migrate it.
+- ~~Hard-coded slate colours in public components~~: the 5a sweep found none left. `blog/BlogCatalog`, `blog/PostCard`, `home/HomeTestimonials`, `marketplace/ServiceCatalog`, `portfolio/ProjectCard` and `services/TierFields` already use tokens.
+- ~~`components/MockupSection.jsx` isn't imported anywhere~~: deleted in 5a.
+
+Phase 5 ships in two slices: 5a) token sweep and dead-code removal ✅, 5b) Lighthouse accessibility ≥ 95 on `/`, `/services/[id]` and `/start-project`, then close-out. The 5a sweep found no raw palette colours (slate, purple, gray, emerald and the rest), `text-white`, hex values or inline colour styles in the public components or routes. The one `bg-white` outside `components/ui/` is the QR code backing in `settings/TwoFactorCard`, which must stay white so scanners can read it.
 
 Phases 3 and 4 share `components/dashboard/**`, so shared pieces (Sidebar, Topbar, Settings) are migrated once in phase 3.
 

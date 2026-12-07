@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Public redesign slice 5a: token sweep.** Deleted the unused `components/MockupSection.jsx` (hard-coded navy, slate and emerald, imported nowhere). A sweep of the public components and routes found no other raw palette colours, `text-white`, hex values or inline colour styles: the slate colours the phase 4 handoff listed were already replaced. The PRD now plans phase 5 as two slices, with 5b for the Lighthouse accessibility target.
 - **Seller redesign slice 4d: phase 4 close-out.** `npm run lint` has no warnings left. The last one, React Compiler skipping `components/admin/DataTable.jsx` (`react-hooks/incompatible-library`, because `useReactTable()` returns functions that can't be memoized), is expected and is now suppressed on that line with a comment. A sweep of the seller tabs found no raw form elements, hard-coded slate or purple colours, or hand-made overlays. The PRD marks phase 4 done and lists what phase 5 (public site) inherits, including the unused `components/MockupSection.jsx`.
 
 ### Added
