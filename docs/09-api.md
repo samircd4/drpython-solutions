@@ -364,7 +364,8 @@ All admin billing endpoints are 🛡️.
 | GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/`                                          | My services (`seller_user` = you; staff see all). Same payload as admin without `is_published`, `is_featured` and `badges`; creates and changes wait for staff review; no PUT |
 | POST                        | `/seller/services/upload-image/`                                        | Image upload, same rules as `/admin/services/upload-image/`. Also used by the seller portfolio and blog tabs |
 | GET POST · GET PATCH DELETE | `/seller/portfolio/` · `/{id}/`                                         | My portfolio                |
-| GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/`                                              | My blog posts               |
+| GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/`                                              | My blog posts. Same fields as the admin journal, but `tags` is a list of names: a name matches an existing tag case-insensitively, any other name becomes a new tag, and blanks and repeats are dropped. At most 10 tags of up to 50 characters (400 otherwise). Leaving `tags` out of a PATCH keeps them. The response has the read shape (`tags: [{ id, name }]`) |
+| GET                         | `/seller/tags/`                                                         | Every tag `[{ id, name }]` by name, unpaginated, for the blog editor's suggestions. Read-only: renaming, merging and deleting stay on `/admin/cms/tags/` |
 
 ---
 

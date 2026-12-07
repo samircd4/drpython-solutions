@@ -147,6 +147,8 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
                               const total = Number(row.original.comments_total ?? row.original.comments_count ?? 0);
                               const hidden = Number(row.original.comments_hidden || 0);
                               if (!total) return <span className="text-muted-foreground">0</span>;
+                              // The seller list has no moderation: just the count.
+                              if (!onComments) return <span className="tabular-nums">{total}</span>;
                               return (
                                   <button
                                       type="button"
@@ -223,7 +225,7 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
     if (isError) {
         return (
             <ErrorState
-                title={kind === 'portfolio' ? 'Could not load case studies' : 'Could not load posts'}
+                title={kind === 'portfolio' ? 'Could not load case studies' : `Could not load ${cfg.noun.toLowerCase()}s`}
                 error={error}
                 onRetry={refetch}
             />
@@ -237,7 +239,7 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
             data={rows}
             isLoading={isPending}
             searchKeys={['title', 'slug', 'id', 'tagsText', 'client_name']}
-            searchPlaceholder={kind === 'portfolio' ? 'Search case studies…' : 'Search posts…'}
+            searchPlaceholder={kind === 'portfolio' ? 'Search case studies…' : `Search ${cfg.noun.toLowerCase()}s…`}
             filter={{
                 columnId: 'statusLabel',
                 label: 'Statuses',
@@ -250,7 +252,7 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
             empty={
                 <EmptyState
                     icon={kind === 'portfolio' ? Briefcase : BookOpen}
-                    title={kind === 'portfolio' ? 'No case studies yet' : 'No posts yet'}
+                    title={kind === 'portfolio' ? 'No case studies yet' : `No ${cfg.noun.toLowerCase()}s yet`}
                     description={
                         kind === 'portfolio'
                             ? 'Case studies appear on the public portfolio once published.'

@@ -34,12 +34,13 @@ from apps.services.models import Service, ServiceCategory
 from apps.services import services as service_rules
 from apps.services.serializers import ManagedServiceSerializer, SellerServiceWriteSerializer
 from apps.services.views import image_upload_response
-from apps.cms.models import PortfolioItem, BlogPost
+from apps.cms.models import PortfolioItem, BlogPost, TechTag
 from apps.cms.serializers import (
     PortfolioItemSerializer,
     PortfolioItemWriteSerializer,
     BlogPostSerializer,
-    BlogPostWriteSerializer,
+    SellerBlogPostWriteSerializer,
+    TechTagSerializer,
 )
 
 
@@ -659,7 +660,7 @@ class SellerBlogListCreateView(generics.ListCreateAPIView):
 
     def get_serializer_class(self):
         if self.request.method == "POST":
-            return BlogPostWriteSerializer
+            return SellerBlogPostWriteSerializer
         return BlogPostSerializer
 
     def get_queryset(self):
@@ -679,9 +680,21 @@ class SellerBlogDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_serializer_class(self):
         if self.request.method in ("PATCH", "PUT"):
-            return BlogPostWriteSerializer
+            return SellerBlogPostWriteSerializer
         return BlogPostSerializer
 
     def get_queryset(self):
         user = self.request.user
         return BlogPost.objects.filter(author=user)
+
+
+class SellerTagListView(generics.ListAPIView):
+    """GET /seller/tags/ — every tag name, for the blog editor's suggestions (read-only).
+    Sellers add tags by naming them on a post; renaming, merging and deleting stay staff-only."""
+    permission_classes = [IsSellerPermission]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = TechTagSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return TechTag.objects.order_by("name")

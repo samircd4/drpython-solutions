@@ -45,6 +45,9 @@ export const queryKeys = {
         stats: ['seller', 'stats'],
         // The seller's own case studies; one entry is keyed under the list (see useCmsEntry).
         portfolio: ['seller', 'portfolio'],
+        // The seller's own blog posts (one post keyed under the list), and tag names for the editor.
+        blog: ['seller', 'blog'],
+        tags: ['seller', 'tags'],
         services: ['seller', 'services'],
         service: (id) => ['seller', 'services', String(id)],
     },

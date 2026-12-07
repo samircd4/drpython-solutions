@@ -14,6 +14,9 @@ vi.mock('@/lib/api', () => ({
         createSellerPortfolio: vi.fn(),
         updateSellerPortfolio: vi.fn(),
         uploadSellerServiceImage: vi.fn(),
+        getSellerTags: vi.fn(),
+        createSellerBlog: vi.fn(),
+        updateSellerBlog: vi.fn(),
     },
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -66,5 +69,57 @@ describe('CMS editor in seller scope', () => {
                 expect.objectContaining({ slug: 'lead-scraper', technologies: ['Python', 'Playwright'] }),
             ),
         );
+    });
+
+    it('blog: suggests existing tags, sends new names as tags through the seller endpoint', async () => {
+        api.getSellerTags.mockResolvedValue([{ id: 1, name: 'Django' }]);
+        api.createSellerBlog.mockResolvedValue({ id: 'BLG-010' });
+        const user = userEvent.setup();
+        renderAdmin(<CmsEditor kind="blog" scope="seller" entry={null} />);
+        expect(screen.getByRole('link', { name: 'My articles' })).toHaveAttribute('href', '/dashboard/blog');
+
+        await user.type(screen.getByLabelText('Title'), 'Scaling Celery');
+        await user.type(screen.getByLabelText('Content (Markdown)'), 'Body');
+        await user.click(screen.getByRole('combobox', { name: 'Tags' }));
+        await user.click(await screen.findByRole('option', { name: 'Django' }));
+        await user.type(await screen.findByPlaceholderText(/search or create/i), 'Celery');
+        await user.click(await screen.findByRole('option', { name: /create .celery./i }));
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: /create article/i }));
+
+        await waitFor(() => expect(api.createSellerBlog).toHaveBeenCalled());
+        const body = api.createSellerBlog.mock.calls[0][0];
+        expect(body).toMatchObject({ title: 'Scaling Celery', published: false });
+        expect([...body.tags].sort()).toEqual(['Celery', 'Django']);
+        expect(api.getAdminTags).not.toHaveBeenCalled();
+        expect(api.createAdminTag).not.toHaveBeenCalled();
+        await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard/blog'));
+    });
+
+    it('blog: refuses more than 10 tags before calling the API', async () => {
+        api.getSellerTags.mockResolvedValue([]);
+        const user = userEvent.setup();
+        const entry = {
+            id: 'BLG-011',
+            title: 'Tag heavy',
+            slug: 'tag-heavy',
+            content_markdown: 'Body',
+            tags: Array.from({ length: 11 }, (_, i) => ({ id: i, name: `t${i}` })),
+            published: false,
+        };
+        renderAdmin(<CmsEditor kind="blog" scope="seller" entry={entry} />);
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        expect(await screen.findByText('Add at most 10 tags.')).toBeInTheDocument();
+        expect(api.updateSellerBlog).not.toHaveBeenCalled();
+    });
+
+    it('blog: shows a nested tag error from the API on the field', async () => {
+        api.getSellerTags.mockResolvedValue([]);
+        api.updateSellerBlog.mockRejectedValue({ status: 400, data: { tags: { 0: ['Ensure this field has no more than 50 characters.'] } } });
+        const user = userEvent.setup();
+        const entry = { id: 'BLG-012', title: 'Post', slug: 'post', content_markdown: 'Body', tags: [{ id: 1, name: 'Django' }], published: true };
+        renderAdmin(<CmsEditor kind="blog" scope="seller" entry={entry} />);
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        expect(await screen.findByText('Ensure this field has no more than 50 characters.')).toBeInTheDocument();
     });
 });

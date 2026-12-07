@@ -581,6 +581,13 @@ export const api = {
     async getSellerBlog() {
         return request("/seller/blog/");
     },
+    async getSellerBlogPost(id) {
+        return request(`/seller/blog/${encodeURIComponent(id)}/`);
+    },
+    /** Every tag name, for the seller blog editor's suggestions. New names on a post become tags. */
+    async getSellerTags() {
+        return request("/seller/tags/");
+    },
     async createSellerBlog(data) {
         const isFormData = data instanceof FormData;
         return request("/seller/blog/", {

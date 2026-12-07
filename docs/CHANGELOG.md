@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- **Sellers can tag their blog posts, and create tags.** `POST`/`PATCH /seller/blog/` take `tags` as names. A name matches an existing tag case-insensitively; any other name becomes a new tag (`resolve_tag_names` in `apps/cms/services.py`, `SellerBlogPostWriteSerializer`). The limit is 10 tags per post, each up to 50 characters. The new read-only `GET /seller/tags/` feeds the editor's suggestions. Renaming, merging and deleting tags stay staff-only.
+
+### Changed
+- **Seller redesign slice 4c: the blog tab on the admin CMS table and editor.** **My articles** (`SellerBlogTab`) is now `CmsTable` in the seller scope, like My portfolio in 4b. Writing and editing open `/dashboard/blog/new` and `/dashboard/blog/[id]/edit` (`CmsEditor`, `SELLER_CMS.blog`), with validation, a Markdown preview, cover and gallery uploads, and an unsaved-changes warning. Sellers can now edit a post (before, they could only create and delete). The seller list shows the comment count as plain text, because moderation is staff-only.
+
+### Fixed
+- **Seller blog posts save what the form shows.** The old seller form sent `content` and `is_published`, but the API takes `content_markdown` and `published`. A new post was therefore saved with an empty body and stayed unpublished. Its other fields (`sub_headline`, `excerpt`, `category`, `skill_level`, `read_time`, `key_takeaways`) don't exist and were dropped. Tags that didn't exist yet failed the whole save, and a failed image upload showed a preview that was never saved.
+- The CMS editor shows a nested API error (such as one bad tag) on its field instead of "[object Object]".
+
 ### Changed
 - **Seller redesign slice 4b: the portfolio tab on the admin CMS table and editor.** **My portfolio** (`SellerPortfolioTab`) is now `CmsTable` in a seller scope (search, status filter, Published switch, row menu, delete confirmation). Writing and editing open full pages, `/dashboard/portfolio/new` and `/dashboard/portfolio/[id]/edit`, built on `CmsEditor` in the same scope, with validation, a Markdown preview, cover and gallery uploads, and an unsaved-changes warning. Sellers can now edit a case study (before, they could only create and delete). The scope lives in `hooks/useAdminCms.js` (`SELLER_CMS`, `cmsConfig`, `useCmsList`, `useCmsEntry`); the hooks take `scope = 'admin'` by default, so the admin CMS is unchanged. The new `components/admin/cms/CmsEditorPage.jsx` (loading, not-found, error) serves both the admin edit page and the seller pages. In the seller scope the editor's tag list saves to `technologies`, because the tag endpoints are staff-only.
 - The CMS tables hide the cover thumbnail below `sm`, so the row menu fits at 360 px (admin and seller).

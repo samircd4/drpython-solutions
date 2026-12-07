@@ -305,3 +305,68 @@ class CmsTagManagementTests(CmsAdminBase):
             self.assertEqual(self.api.post(f"/admin/cms/tags/{self.py2.id}/merge/", {"into": self.py.id}, format="json").status_code, 403)
             self.assertEqual(self.api.delete(f"/admin/cms/tags/{self.py2.id}/").status_code, 403)
         self.assertTrue(TechTag.objects.filter(pk=self.py2.pk).exists())
+
+
+class SellerBlogTagTests(CmsAdminBase):
+    """Sellers tag their own posts by name; unknown names become tags (resolve_tag_names)."""
+
+    def setUp(self):
+        super().setUp()
+        self.django = TechTag.objects.create(name="Django")
+        self.api.force_authenticate(self.seller)
+
+    def create(self, **extra):
+        data = {"title": "Seller post", "content_markdown": "Body", "published": False, **extra}
+        return self.api.post("/seller/blog/", data, format="json")
+
+    def names(self, post_id):
+        return list(BlogPost.objects.get(pk=post_id).tags.order_by("name").values_list("name", flat=True))
+
+    def test_create_reuses_existing_tags_and_creates_new_ones(self):
+        res = self.create(tags=["django", "Web  Scraping", "web scraping", " "])
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(self.names(res.data["id"]), ["Django", "Web Scraping"])
+        self.assertEqual(TechTag.objects.count(), 2)
+        # The response is the read shape, with tag objects.
+        self.assertEqual(sorted(t["name"] for t in res.data["tags"]), ["Django", "Web Scraping"])
+        self.assertEqual(BlogPost.objects.get(pk=res.data["id"]).author, self.seller)
+
+    def test_patch_replaces_tags_and_omitting_them_keeps_them(self):
+        post_id = self.create(tags=["Django"]).data["id"]
+        res = self.api.patch(f"/seller/blog/{post_id}/", {"tags": ["Celery"]}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(self.names(post_id), ["Celery"])
+        res = self.api.patch(f"/seller/blog/{post_id}/", {"title": "Renamed"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(self.names(post_id), ["Celery"])
+
+    def test_too_many_or_too_long_tags_are_refused(self):
+        before = TechTag.objects.count()
+        self.assertEqual(self.create(tags=[f"t{i}" for i in range(11)]).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.create(tags=["x" * 51]).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(TechTag.objects.count(), before)
+        self.assertFalse(BlogPost.objects.filter(author=self.seller).exists())
+
+    def test_seller_cannot_retag_someone_elses_post(self):
+        res = self.api.patch(f"/seller/blog/{self.post.id}/", {"tags": ["Hijack"]}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(TechTag.objects.filter(name="Hijack").exists())
+
+    def test_non_sellers_cannot_post(self):
+        for user in (None, self.buyer):
+            self.api.force_authenticate(user)
+            self.assertIn(self.create(tags=["Spam"]).status_code, (401, 403))
+        self.assertFalse(TechTag.objects.filter(name="Spam").exists())
+
+    def test_tag_list_is_for_sellers_and_staff_only(self):
+        res = self.api.get("/seller/tags/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual([t["name"] for t in res.data], ["Django"])
+        self.api.force_authenticate(self.staff)
+        self.assertEqual(self.api.get("/seller/tags/").status_code, status.HTTP_200_OK)
+        for user in (None, self.buyer):
+            self.api.force_authenticate(user)
+            self.assertIn(self.api.get("/seller/tags/").status_code, (401, 403))
+
+    def test_tag_list_is_read_only(self):
+        self.assertEqual(self.api.post("/seller/tags/", {"name": "New"}, format="json").status_code, 405)

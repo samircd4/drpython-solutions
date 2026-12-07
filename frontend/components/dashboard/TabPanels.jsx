@@ -40,7 +40,7 @@ export default function DashboardTabPanels(props) {
 
             {/* ── Seller: My Blog Articles ── */}
             {props.activeTab === 'blog' && isSellerMode && (
-                <SellerBlogTab key="seller-blog" currentUser={props.currentUser} />
+                <SellerBlogTab key="seller-blog" />
             )}
 
             {/* ── Vault ── */}
