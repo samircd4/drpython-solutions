@@ -19,12 +19,18 @@ export const queryKeys = {
         serviceCategories: ['public', 'service-categories'],
     },
     client: {
+        // Projects with their detail (files, milestones), as the buyer dashboard shows them.
+        projects: ['client', 'projects'],
+        // Invoices and proposals across the buyer's projects; keyed by the project ids they cover.
+        billing: (projectIds = []) => ['client', 'billing', projectIds],
         chat: {
             thread: ['client', 'chat', 'thread'],
             teamStats: ['client', 'chat', 'team-stats'],
         },
     },
     seller: {
+        // Assigned projects with their detail (invoices and proposals are embedded).
+        projects: ['seller', 'projects'],
         projectReview: (id) => ['seller', 'project-review', String(id)],
         services: ['seller', 'services'],
         service: (id) => ['seller', 'services', String(id)],

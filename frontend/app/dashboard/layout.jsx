@@ -3,7 +3,7 @@
 import { Suspense, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { DashboardProvider } from '@/hooks/useDashboard';
-import useDashboard from '@/hooks/useDashboard';
+import useDashboard, { useDashboardData } from '@/hooks/useDashboard';
 import { useReportTimezone } from '@/hooks/useReportTimezone';
 import AppShell from '@/components/shell/AppShell';
 import DashboardSidebar, { dashboardNav } from '@/components/dashboard/Sidebar';
@@ -17,10 +17,9 @@ function DashboardLayoutInner({ children }) {
         activeRole,
         handleLogout,
         handleSwitchRole,
-        pendingInvoiceCount,
-        pendingProposalCount,
         hasUnreadComms,
     } = useDashboard();
+    const { pendingInvoiceCount, pendingProposalCount } = useDashboardData();
     useReportTimezone(currentUser);
 
     const isSellerMode = activeRole === 'seller';

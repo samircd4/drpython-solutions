@@ -32,7 +32,7 @@ The marketing site is dark, animated (framer-motion) and uses glassmorphism. Eve
 
 ## 2. Client (buyer) dashboard — `/dashboard`
 
-Requires login. Tabs come from `hooks/useDashboardNavigation.js`.
+Requires login. Each tab is a route, `app/dashboard/[tab]/page.jsx`. Projects and billing documents load through TanStack Query (`hooks/useDashboardProjects.js`, `hooks/useDashboardBilling.js`), shared by the layout, the tabs and the project page.
 
 | Route | Feature | API |
 |---|---|---|

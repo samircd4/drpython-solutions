@@ -268,14 +268,14 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `alert-dialog` | `components/admin/ConfirmDialog.jsx` for delete, cancel project, reject proposal (`ConfirmDangerModal` is gone, 6e) |
 | `sheet` | Admin project drawer, `SellerProjectDrawer.jsx`, mobile navigation |
 | `dropdown-menu` | `UserAvatarDropdown.jsx`, `NotificationDropdown.jsx`, row actions |
-| `popover` + `calendar` | `components/ui/DatePicker.jsx` |
+| `popover` + `calendar` | `components/admin/DateField.jsx` (the old `components/ui/DatePicker.jsx` is gone, 3a) |
 | `tabs` | Admin billing tabs, CMS tabs, service tiers, pricing toggle |
 | `table` | Admin projects (list view), clients, leads, invoices, payments, reviews |
 | `card` | Stat cards, project, service and portfolio cards |
 | `badge` | Status, stage, priority and tag pills |
 | `progress` | Project progress bars |
 | `avatar` | User and client avatars |
-| `tooltip` | Replaces the `react-tooltip` dependency |
+| `tooltip` | Icon-button hints (`react-tooltip` is uninstalled, 3a) |
 | `sonner` | Toasts ("Message sent", "Invoice paid") |
 | `accordion` | Service FAQs, pricing FAQ |
 | `scroll-area` | Chat bodies, long lists |

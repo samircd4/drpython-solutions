@@ -73,7 +73,7 @@ Shared code: `apps/permissions.py` (`IsStaffUser`, `IsOwnerOrStaff`, `IsPublic`)
 
 ```mermaid
 flowchart LR
-    Pages[app/** pages<br/>public · dashboard · admin] --> Hooks[hooks/*<br/>useDashboard, useBillingData…]
+    Pages[app/** pages<br/>public · dashboard · admin] --> Hooks[hooks/*<br/>useDashboard, useDashboardBilling…]
     Pages --> Comp[components/*<br/>feature components]
     Comp --> UI[components/ui/*<br/>shadcn primitives]
     Hooks --> API[lib/api.js<br/>api.* methods → request() + token refresh]
