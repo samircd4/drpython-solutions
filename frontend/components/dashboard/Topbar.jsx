@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { MessageSquare } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import NotificationDropdown from '@/components/NotificationDropdown';
+import NotificationsMenu from '@/components/dashboard/NotificationsMenu';
 import UserAvatarDropdown from '@/components/UserAvatarDropdown';
 import SearchCommand from '@/components/shell/SearchCommand';
 import SiteHeader from '@/components/shell/SiteHeader';
@@ -62,7 +62,7 @@ export default function DashboardTopbar({ currentUser, isSellerMode, navItems })
                             )}
                         </Link>
                     </Button>
-                    <NotificationDropdown />
+                    <NotificationsMenu role={isSellerMode ? 'seller' : 'buyer'} />
                     {currentUser && (
                         <UserAvatarDropdown
                             currentUser={currentUser}

@@ -16,6 +16,8 @@ import logging
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
+from apps.notifications import services as notifications
+
 from .models import ActivityLog, Project, ProjectReview, SellerReview
 
 COMPLETE_STAGE = "Complete"
@@ -100,6 +102,7 @@ def sync_stage_and_status(project, old_stage, old_status, actor=None):
         _log(project, f"Status: {_STATUS_LABELS.get(old_status, old_status)} → {_STATUS_LABELS.get(project.status, project.status)}.")
     if actor is not None and old_status != "completed" and project.status == "completed":
         _notify_client_completed(project, actor)
+    notifications.project_changed(project, old_stage, old_status, actor=actor)
 
 
 @transaction.atomic
@@ -133,6 +136,7 @@ def cancel_project_by_client(project):
     project.status = "cancelled"
     project.save(update_fields=["status", "updated_at"])
     _log(project, f"Status: {_STATUS_LABELS[old_status]} → Cancelled (by the client).")
+    notifications.project_cancelled_by_client(project)
     return project
 
 
@@ -150,6 +154,7 @@ def submit_client_review(project, user, validated):
         except Exception:
             logger.exception("Could not refresh the rating of service %s", project.service_id)
     _log(project, f"Client submitted review ({review.average_rating}★).")
+    notifications.client_reviewed(project, review)
     return review
 
 
@@ -162,4 +167,5 @@ def submit_seller_review(project, user, validated):
         raise ValidationError({"detail": "You have already reviewed this client."})
     review = SellerReview.objects.create(project=project, seller=user, **validated)
     _log(project, f"Seller reviewed the client ({review.average_rating}★).")
+    notifications.seller_reviewed(project, review)
     return review

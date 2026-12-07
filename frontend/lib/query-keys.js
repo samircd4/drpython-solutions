@@ -23,6 +23,8 @@ export const queryKeys = {
         projects: ['client', 'projects'],
         // Invoices and proposals across the buyer's projects; keyed by the project ids they cover.
         billing: (projectIds = []) => ['client', 'billing', projectIds],
+        notifications: ['client', 'notifications'],
+        notificationsUnread: ['client', 'notifications', 'unread'],
         chat: {
             thread: ['client', 'chat', 'thread'],
             teamStats: ['client', 'chat', 'team-stats'],
@@ -31,6 +33,8 @@ export const queryKeys = {
     seller: {
         // Assigned projects with their detail (invoices and proposals are embedded).
         projects: ['seller', 'projects'],
+        notifications: ['seller', 'notifications'],
+        notificationsUnread: ['seller', 'notifications', 'unread'],
         projectReview: (id) => ['seller', 'project-review', String(id)],
         services: ['seller', 'services'],
         service: (id) => ['seller', 'services', String(id)],

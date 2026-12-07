@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- **In-app notifications for clients and sellers (client redesign slice 3b).** A new `apps/notifications` app (`Notification` model, migration `notifications.0001`) and four endpoints per dashboard: `GET /client|seller/notifications/`, `GET …/unread-count/`, `POST …/{id}/read/`, `POST …/read-all/`. Clients hear about invoices sent and paid, proposals sent, project stage or status changes, completed milestones and the seller's review; sellers about invoices paid, proposals answered, a client cancel, the client's review and staff changes to their projects. Billing and milestone notices fire on status changes (signals), so every path is covered, Stripe webhook included; a failed notice is logged and never blocks the change. The header bell is rebuilt on shadcn `DropdownMenu` with an unread badge, mark-as-read on click, **Mark all read**, and loading, empty and error states (`components/dashboard/NotificationsMenu.jsx`, `hooks/useNotifications.js`). The count is polled every minute. ADR-0013.
+
+### Fixed
+- **A seller's invoice is created in one step.** `POST /seller/projects/{id}/invoices/` saved a sent invoice with a 0 total and then added its lines, outside a transaction; a failure in between left a half-made invoice. It is now built as a draft, totalled and sent inside one transaction.
+
+### Removed
+- `components/NotificationDropdown.jsx` (placeholder items).
+
 ### Changed
 - **Client redesign slice 3a: the dashboard's data moves to TanStack Query.** Nothing looks different. Projects, invoices and proposals now load through `hooks/useDashboardProjects.js` and `hooks/useDashboardBilling.js` (query keys `client.projects`, `client.billing`, `seller.projects`). The layout, the tab pages and `/dashboard/projects/[id]` share one cache, so each request runs once. `useDashboard` only carries the signed-in user, role and the comms dot. Accepting or declining a proposal reloads billing from the server instead of patching local state. A failed checkout start is a toast.
 
