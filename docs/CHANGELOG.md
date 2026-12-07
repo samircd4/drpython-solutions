@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Public redesign slice 5b: accessibility and phase 5 close-out.** Lighthouse accessibility is 100 on `/`, `/services/[id]` and `/start-project`, on mobile and desktop. The PRD marks phase 5 done, which finishes the shadcn redesign of all four areas. The testing doc explains how to run Lighthouse.
 - **Public redesign slice 5a: token sweep.** Deleted the unused `components/MockupSection.jsx` (hard-coded navy, slate and emerald, imported nowhere). A sweep of the public components and routes found no other raw palette colours, `text-white`, hex values or inline colour styles: the slate colours the phase 4 handoff listed were already replaced. The PRD now plans phase 5 as two slices, with 5b for the Lighthouse accessibility target.
 - **Seller redesign slice 4d: phase 4 close-out.** `npm run lint` has no warnings left. The last one, React Compiler skipping `components/admin/DataTable.jsx` (`react-hooks/incompatible-library`, because `useReactTable()` returns functions that can't be memoized), is expected and is now suppressed on that line with a comment. A sweep of the seller tabs found no raw form elements, hard-coded slate or purple colours, or hand-made overlays. The PRD marks phase 4 done and lists what phase 5 (public site) inherits, including the unused `components/MockupSection.jsx`.
 
@@ -15,6 +16,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - **Seller redesign slice 4c: the blog tab on the admin CMS table and editor.** **My articles** (`SellerBlogTab`) is now `CmsTable` in the seller scope, like My portfolio in 4b. Writing and editing open `/dashboard/blog/new` and `/dashboard/blog/[id]/edit` (`CmsEditor`, `SELLER_CMS.blog`), with validation, a Markdown preview, cover and gallery uploads, and an unsaved-changes warning. Sellers can now edit a post (before, they could only create and delete). The seller list shows the comment count as plain text, because moderation is staff-only.
 
 ### Fixed
+- **Service page package tabs pointed at a missing panel.** In `marketplace/ServicePricingCard`, the active tier tab's `aria-controls` named a tab panel that was never rendered, which cost `/services/[id]` 5 accessibility points. The tier details now render inside `TabsContent`, which has a visible focus ring. `ServicePricingCard.test.jsx` covers it.
 - **Seller blog posts save what the form shows.** The old seller form sent `content` and `is_published`, but the API takes `content_markdown` and `published`. A new post was therefore saved with an empty body and stayed unpublished. Its other fields (`sub_headline`, `excerpt`, `category`, `skill_level`, `read_time`, `key_takeaways`) don't exist and were dropped. Tags that didn't exist yet failed the whole save, and a failed image upload showed a preview that was never saved.
 - The CMS editor shows a nested API error (such as one bad tag) on its field instead of "[object Object]".
 
