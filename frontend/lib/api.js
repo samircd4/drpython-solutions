@@ -607,6 +607,17 @@ export const api = {
             method: "DELETE",
         });
     },
+    /** The signed-in seller's public-profile fields, plus is_visible / hidden_reason. */
+    async getSellerProfile() {
+        return request("/seller/profile/");
+    },
+    async updateSellerProfile(data) {
+        return request("/seller/profile/", { method: "PATCH", body: JSON.stringify(data) });
+    },
+    /** Leads sent through "Contact seller" on this seller's public profile (newest first). */
+    async getSellerLeads() {
+        return request("/seller/leads/");
+    },
 
 
     async updateMe(data) {
@@ -1067,6 +1078,10 @@ export const api = {
 
     async getAdminSellers() {
         return request("/admin/sellers/");
+    },
+    /** Staff edit a seller's public profile, level and status, and can force-hide it. */
+    async updateAdminSeller(id, data) {
+        return request(`/admin/sellers/${encodeURIComponent(id)}/`, { method: "PATCH", body: JSON.stringify(data) });
     },
 
     // ─── Chat: Client & Admin Communications ─────────────────────────────────

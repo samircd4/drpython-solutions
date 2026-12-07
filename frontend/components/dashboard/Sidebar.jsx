@@ -15,6 +15,7 @@ import {
     MessageSquare,
     Settings,
     Store,
+    UserRound,
     Zap,
 } from 'lucide-react';
 import {
@@ -40,6 +41,7 @@ export function dashboardNav({ isSellerMode, hasUnreadComms = false, billingDot 
               { id: 'services', label: 'My services', icon: Store },
               { id: 'portfolio', label: 'My portfolio', icon: FolderKanban },
               { id: 'blog', label: 'My articles', icon: BookOpen },
+              { id: 'profile', label: 'Public profile', icon: UserRound },
               { id: 'comms', label: 'Messages', icon: MessageSquare, dot: hasUnreadComms },
               { id: 'billing', label: 'Seller invoices', icon: CreditCard, dot: billingDot },
               { id: 'vault', label: 'Deliverables vault', icon: Box },

@@ -9,7 +9,7 @@ import BillingNotice from '@/components/dashboard/BillingNotice';
 import SetPasswordNotice from '@/components/dashboard/SetPasswordNotice';
 import DashboardLoadingState from '@/components/dashboard/DashboardLoadingState';
 
-const VALID_TABS = ['projects', 'services', 'portfolio', 'blog', 'vault', 'comms', 'billing', 'settings'];
+const VALID_TABS = ['projects', 'services', 'portfolio', 'blog', 'profile', 'vault', 'comms', 'billing', 'settings'];
 
 export default function DashboardTabPage() {
     const { tab } = useParams() || {};
