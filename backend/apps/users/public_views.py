@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.leads.models import Lead
+from apps.services.models import Service
 
 from .models import SellerProfile
 from .serializers import (
@@ -33,9 +34,17 @@ def public_sellers():
     return (
         SellerProfile.objects.public()
         .select_related("user")
-        .annotate(completed_projects=Count(
-            "user__assigned_projects", filter=Q(user__assigned_projects__stage="Complete"), distinct=True
-        ))
+        .annotate(
+            completed_projects=Count(
+                "user__assigned_projects", filter=Q(user__assigned_projects__stage="Complete"), distinct=True
+            ),
+            # Live listings only (published and approved), the same rule as /public/services/.
+            services_count=Count(
+                "services",
+                filter=Q(services__is_published=True, services__approval_status=Service.Approval.APPROVED),
+                distinct=True,
+            ),
+        )
     )
 
 

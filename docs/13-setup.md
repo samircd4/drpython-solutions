@@ -52,6 +52,7 @@ docker compose exec drpython_backend uv run manage.py makemigrations
 docker compose exec drpython_backend uv run manage.py migrate
 docker compose exec drpython_backend uv run manage.py seed_services
 docker compose exec drpython_backend uv run manage.py seed
+docker compose exec drpython_backend uv run manage.py seed_demo_marketplace   # local only: 20 sellers, 20 clients, services, reviews
 docker compose logs -f drpython_backend
 docker compose up -d --build drpython_frontend   # after changing NEXT_PUBLIC_* vars
 docker compose down
@@ -86,6 +87,7 @@ uv run manage.py migrate
 uv run manage.py createsuperuser
 uv run manage.py seed_services     # optional demo data
 uv run manage.py seed              # optional CMS demo data
+uv run manage.py seed_demo_marketplace   # optional, local only: sellers, clients, services, reviews
 uv run uvicorn config.asgi:application --reload --port 8000
 # (or: uv run manage.py runserver — Channels makes it ASGI-capable)
 ```

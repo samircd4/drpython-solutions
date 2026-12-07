@@ -55,7 +55,13 @@ export default async function BlogPostPage({ params }) {
                         description: postExcerpt(post.content_markdown, 160) || post.title,
                         image: absolute(post.cover_url || post.featured_image) ? [post.cover_url || post.featured_image] : undefined,
                         datePublished: post.published_at || post.created_at,
-                        author: { '@type': 'Person', name: post.author_username || 'Dr Python' },
+                        author: {
+                            '@type': 'Person',
+                            name: post.author_username || 'Dr Python',
+                            url: post.author_seller_slug
+                                ? `${SITE}/sellers/${encodeURIComponent(post.author_seller_slug)}`
+                                : undefined,
+                        },
                         publisher: {
                             '@type': 'Organization',
                             name: 'Dr Python Solutions',

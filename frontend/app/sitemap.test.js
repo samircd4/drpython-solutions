@@ -28,6 +28,7 @@ describe('sitemap.xml', () => {
                 { path: '/blog/a', title: 'A', lastModified: older },
                 { path: '/blog/b', title: 'B', lastModified: newer },
             ],
+            sellers: [{ path: '/sellers/jane-doe', title: 'Jane Doe', image: 'https://cdn/j.png' }],
         });
         const entries = await sitemap();
         const byUrl = Object.fromEntries(entries.map((e) => [e.url, e]));
@@ -39,6 +40,8 @@ describe('sitemap.xml', () => {
         expect(byUrl[`${SITE}/portfolio`].lastModified).toBeUndefined();
         expect(byUrl[`${SITE}/services/scraping`]).toEqual({ url: `${SITE}/services/scraping`, lastModified: older, images: ['https://cdn/x.png'] });
         expect(byUrl[`${SITE}/blog/b`]).toEqual({ url: `${SITE}/blog/b`, lastModified: newer });
+        expect(byUrl[`${SITE}/sellers`]).toEqual({ url: `${SITE}/sellers` });
+        expect(byUrl[`${SITE}/sellers/jane-doe`]).toEqual({ url: `${SITE}/sellers/jane-doe`, images: ['https://cdn/j.png'] });
         for (const entry of entries) {
             expect(entry).not.toHaveProperty('priority');
             expect(entry).not.toHaveProperty('changeFrequency');
@@ -46,7 +49,7 @@ describe('sitemap.xml', () => {
     });
 
     it('still returns the static pages when the API is down', async () => {
-        getSitemapContent.mockResolvedValue({ failed: ['services', 'portfolio', 'blog'], services: [], portfolio: [], blog: [] });
+        getSitemapContent.mockResolvedValue({ failed: ['services', 'portfolio', 'blog', 'sellers'], services: [], portfolio: [], blog: [], sellers: [] });
         const urls = (await sitemap()).map((e) => e.url);
         expect(urls).toContain(`${SITE}/services`);
         expect(urls).toContain(`${SITE}/about`);

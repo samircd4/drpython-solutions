@@ -53,16 +53,20 @@ describe('getSitemapContent', () => {
             '/public/services/': () => ok([{ id: 'SVC-001', slug: 'scraping', title: 'Scraping' }]),
             '/public/portfolio/': () => ok({ results: [{ id: 'PF-001', title: 'Store' }] }),
             '/public/blog/': () => ok([{ id: 'BLG-001', slug: 'post', title: 'Post' }]),
+            '/public/sellers/': () => ok([{ slug: 'jane-doe', name: 'Jane Doe', avatar_url: 'https://api.example.com/media/a.png' }]),
         });
         const content = await getSitemapContent();
         expect(content.failed).toEqual([]);
         expect(content.services.map((i) => i.path)).toEqual(['/services/scraping']);
         expect(content.portfolio.map((i) => i.path)).toEqual(['/portfolio/PF-001']);
         expect(content.blog.map((i) => i.path)).toEqual(['/blog/post']);
+        expect(content.sellers).toEqual([
+            { path: '/sellers/jane-doe', title: 'Jane Doe', lastModified: undefined, image: 'https://api.example.com/media/a.png' },
+        ]);
         expect(fetchMock.mock.calls.every(([, init]) => init.next.revalidate === 3600)).toBe(true);
         // Never the detail endpoints, which count views.
         expect(fetchMock.mock.calls.map(([url]) => url.replace(PUBLIC_API_BASE_URL, '')).sort())
-            .toEqual(['/public/blog/', '/public/portfolio/', '/public/services/']);
+            .toEqual(['/public/blog/', '/public/portfolio/', '/public/sellers/', '/public/services/']);
     });
 
     it('keeps the other sections when one fails, and retries it on a short window', async () => {
@@ -71,6 +75,7 @@ describe('getSitemapContent', () => {
             '/public/services/': () => ok([{ id: 'SVC-001', title: 'S' }]),
             '/public/portfolio/': () => ({ ok: false, status: 502, json: async () => ({}) }),
             '/public/blog/': () => ok([]),
+            '/public/sellers/': () => ok([]),
         });
         const content = await getSitemapContent();
         expect(content.failed).toEqual(['portfolio']);
@@ -85,7 +90,7 @@ describe('STATIC_ROUTES and newestDate', () => {
     it('lists every public marketing page once', () => {
         const paths = STATIC_ROUTES.map((r) => r.path);
         expect(new Set(paths).size).toBe(paths.length);
-        for (const path of ['/', '/about', '/contact', '/pricing', '/our-process', '/tech-stack', '/start-project', '/services', '/portfolio', '/blog', '/sitemap']) {
+        for (const path of ['/', '/about', '/contact', '/pricing', '/our-process', '/tech-stack', '/start-project', '/services', '/portfolio', '/blog', '/sellers', '/sitemap']) {
             expect(paths).toContain(path);
         }
         expect(paths.some((p) => p.startsWith('/admin') || p.startsWith('/dashboard'))).toBe(false);

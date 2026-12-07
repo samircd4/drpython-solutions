@@ -8,10 +8,10 @@ import { queryKeys } from '@/lib/query-keys';
 const toList = (data) => (Array.isArray(data) ? data : data?.results ?? []);
 
 /** Published posts, newest first as the API returns them. */
-export function usePublicBlogPosts() {
+export function usePublicBlogPosts(filters = {}) {
     return useQuery({
-        queryKey: queryKeys.public.blog(),
-        queryFn: () => api.getBlogPosts(),
+        queryKey: queryKeys.public.blog(filters),
+        queryFn: () => api.getBlogPosts(filters),
         select: toList,
     });
 }

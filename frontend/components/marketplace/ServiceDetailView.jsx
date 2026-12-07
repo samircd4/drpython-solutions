@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Eye, Heart, Share2, Star } 
 import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import SellerByline from '@/components/sellers/SellerByline';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -264,14 +264,13 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
                 {lede ? <p className="mt-5 max-w-prose text-lg leading-relaxed text-muted-foreground">{lede}</p> : null}
 
                 <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-                    <span className="flex items-center gap-2">
-                        <Avatar className="size-8">
-                            <AvatarFallback className="bg-accent font-semibold text-brand-ink">
-                                {sellerName.charAt(0).toUpperCase()}
-                            </AvatarFallback>
-                        </Avatar>
-                        <span className="font-medium text-foreground">{sellerName}</span>
-                    </span>
+                    <SellerByline
+                        name={sellerName}
+                        avatar={service.seller?.avatar}
+                        slug={service.seller?.slug}
+                        className="min-h-11"
+                        nameClassName="font-medium text-foreground"
+                    />
                     {summary.average != null ? (
                         <a href="#reviews" className="flex min-h-11 items-center gap-1.5 rounded-sm text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <Star className="size-4 fill-current text-brand-ink" aria-hidden="true" />

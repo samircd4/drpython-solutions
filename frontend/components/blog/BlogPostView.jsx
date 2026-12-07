@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Bookmark, Eye, Heart, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import SellerByline from '@/components/sellers/SellerByline';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -110,14 +110,13 @@ export default function BlogPostView({ slug, initialPost }) {
                         </h1>
 
                         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
-                            <span className="flex items-center gap-2">
-                                <Avatar className="size-8">
-                                    <AvatarFallback className="bg-accent text-xs font-semibold text-brand-ink">
-                                        {author.slice(0, 1).toUpperCase()}
-                                    </AvatarFallback>
-                                </Avatar>
-                                <span className="font-medium text-foreground">{author}</span>
-                            </span>
+                            <SellerByline
+                                name={author}
+                                avatar={post.author_avatar_url}
+                                slug={post.author_seller_slug}
+                                className="min-h-11"
+                                nameClassName="font-medium text-foreground"
+                            />
                             {date ? <time dateTime={post.published_at || post.created_at}>{date}</time> : null}
                             {post.read_time_minutes ? <span className="font-mono">{post.read_time_minutes} min read</span> : null}
                             {Number(post.views_count) > 0 ? (

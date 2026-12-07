@@ -26,6 +26,7 @@ frontend/
 │   ├── about/ contact/ start-project/  # TrackRecord, ContactForm, StartProjectForm
 │   ├── portfolio/          # /portfolio and /portfolio/[id]: ProjectCard (also on home), PortfolioCatalog, ProjectDetailView
 │   ├── content/            # Markdown (+ CodeBlock with copy) for admin-authored markdown on public pages
+│   ├── sellers/            # /sellers and /sellers/[slug]: SellerDirectory, SellerCard, SellerProfileView, SellerContactDialog, SellerReviews, SellerByline, SellerAvatar
 │   ├── marketplace/        # /services and /services/[id]: catalogue, card, filters, detail view, gallery, pricing card, compare, reviews, OrderDialog
 │   ├── admin/              # admin feature components (chat, charts, map, sidebar)
 │   ├── dashboard/          # client/seller feature components
@@ -63,7 +64,7 @@ Path alias: `@/*` → `./*` (`jsconfig.json`).
 
 | Area | Routes |
 |---|---|
-| Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/sitemap` (HTML sitemap) |
+| Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/sellers`, `/sellers/[slug]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/sitemap` (HTML sitemap) |
 | Metadata files | `/sitemap.xml` (`app/sitemap.js`), `/robots.txt` (`app/robots.js`): see [SEO files](#seo-files) |
 | Auth | `/admin/login`, `/admin/register` |
 | Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`; seller mode adds `services`, `portfolio`, `blog`, `profile`, and `projects` shows the seller's orders), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit`, `/dashboard/portfolio/new`, `/dashboard/portfolio/[id]/edit`, `/dashboard/blog/new`, `/dashboard/blog/[id]/edit` |
@@ -134,6 +135,7 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | `usePublicPortfolio`, `usePublicPortfolioItem`, `usePublicReviews` | TanStack Query hooks for the public pages (`GET /public/portfolio/`, `GET /public/portfolio/{id-or-slug}/`, `GET /public/reviews/`) |
 | `usePublicBlogPosts`, `usePublicBlogPost`, `useBlogComments`, `useCreateBlogComment`, `usePostReactions` | Journal list, post (accepts server `initialData`), comments and likes/bookmarks |
 | `useCreateLead` | `POST /public/leads/` for the contact form and start-project wizard |
+| `usePublicSellers(filters)`, `usePublicSellerFacets`, `usePublicSeller(slug, initialData)`, `usePublicSellerReviews(slug, page)`, `useContactSeller(slug)` (`hooks/usePublicSellers.js`) | Seller directory, profile (server `initialData`), paginated reviews and the contact dialog. `usePublicServices`, `usePublicPortfolio` and `usePublicBlogPosts` take `{ seller: slug }` for the profile sections |
 
 There's no global store. State lives in hooks and component state. Prefer server components for public pages that only read data, and client components (`"use client"`) for dashboards.
 

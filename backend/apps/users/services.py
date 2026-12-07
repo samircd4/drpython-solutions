@@ -181,6 +181,12 @@ def completed_projects_count(profile):
     return Project.objects.filter(assigned_to=profile.user_id, stage="Complete").count()
 
 
+def live_services_count(profile):
+    from apps.services.models import Service
+
+    return Service.objects.live().filter(seller_profile=profile).count()
+
+
 def mask_reviewer_name(user):
     """'Sarah K.' — first name and last initial, falling back to 'Client'."""
     if not user:

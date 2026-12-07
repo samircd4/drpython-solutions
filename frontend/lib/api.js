@@ -717,6 +717,7 @@ export const api = {
         } else if (typeof params === 'object' && params !== null) {
             if (params.tag && params.tag !== 'All') query.append('tags__name', params.tag);
             if (params.search) query.append('search', params.search);
+            if (params.seller) query.append('seller', params.seller);
         }
         const str = query.toString();
         if (str) url += `?${str}`;
@@ -761,6 +762,7 @@ export const api = {
             if (params.category && params.category !== 'All') query.append('category', params.category);
             if (params.tag) query.append('tags__name', params.tag);
             if (params.search) query.append('search', params.search);
+            if (params.seller) query.append('seller', params.seller);
         }
         const str = query.toString();
         if (str) url += `?${str}`;
@@ -1491,8 +1493,45 @@ export const api = {
         if (params.category && params.category !== "All") qs.set("category", params.category);
         if (params.search) qs.set("search", params.search);
         if (params.featured) qs.set("featured", "true");
+        if (params.seller) qs.set("seller", params.seller);
         const url = qs.toString() ? `/public/services/?${qs.toString()}` : "/public/services/";
         return request(url, { skipAuth: true });
+    },
+
+    // ─── Public seller profiles ───────────────────────────────────────────────
+
+    /** Public sellers (an array). Optional `search`, `skill`, `level`, `ordering`. */
+    async getPublicSellers(params = {}) {
+        const qs = new URLSearchParams();
+        for (const key of ["search", "skill", "level", "ordering"]) {
+            if (params[key]) qs.set(key, params[key]);
+        }
+        const url = qs.toString() ? `/public/sellers/?${qs.toString()}` : "/public/sellers/";
+        return request(url, { skipAuth: true });
+    },
+
+    /** `{ skills: [{ name, count }], levels: [] }` for the directory filters. */
+    async getPublicSellerFacets() {
+        return request("/public/sellers/facets/", { skipAuth: true });
+    },
+
+    /** One public seller profile by slug. */
+    async getPublicSeller(slug) {
+        return request(`/public/sellers/${encodeURIComponent(slug)}/`, { skipAuth: true });
+    },
+
+    /** `{ count, next, previous, results }` of client reviews of this seller's work. */
+    async getPublicSellerReviews(slug, { page = 1 } = {}) {
+        return request(`/public/sellers/${encodeURIComponent(slug)}/reviews/?page=${page}`, { skipAuth: true });
+    },
+
+    /** POST /public/sellers/<slug>/contact/: a lead tagged to this seller. */
+    async contactSeller(slug, data) {
+        return request(`/public/sellers/${encodeURIComponent(slug)}/contact/`, {
+            method: "POST",
+            body: JSON.stringify(data),
+            skipAuth: true,
+        });
     },
 
     /** One published service by id or slug. */

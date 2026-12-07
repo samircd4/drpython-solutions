@@ -57,7 +57,7 @@ const ChatWidgetWindow = forwardRef(function ChatWidgetWindow(
                     </div>
                     <div className="min-w-0 flex-1">
                         <h2 id="chat-widget-title" className="text-sm leading-tight font-semibold">
-                            DrPython support
+                            Dr Python support
                         </h2>
                         <p className="mt-0.5 text-xs text-muted-foreground" aria-live="polite">
                             {s.label}

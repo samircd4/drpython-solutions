@@ -135,7 +135,7 @@ Standardize the UI on **shadcn/ui** (Radix primitives + Tailwind v4) for accessi
 
 | Surface | Routes | Theme wrapper |
 |---|---|---|
-| Public site (marketing frontend) | `/`, `/services/**`, `/portfolio/**`, `/blog/**`, `/pricing`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/admin/login`, `/admin/register` | `.theme-public` (teal) |
+| Public site (marketing frontend) | `/`, `/services/**`, `/portfolio/**`, `/blog/**`, `/sellers/**`, `/pricing`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/admin/login`, `/admin/register` | `.theme-public` (teal) |
 | Admin dashboard | `/admin`, `/admin/**` | `.theme-admin` (teal) |
 | Seller dashboard | `/dashboard/projects`, `/dashboard/services`, `/dashboard/portfolio`, `/dashboard/blog` in seller mode, `/dashboard/services/new`, `/dashboard/services/[id]/edit`, `/dashboard/portfolio/new`, `/dashboard/portfolio/[id]/edit`, `/dashboard/blog/new`, `/dashboard/blog/[id]/edit` | `.theme-seller` (indigo for now, same as client) |
 | Client dashboard | `/dashboard/projects`, `/dashboard/projects/[id]`, `/dashboard/billing`, `/dashboard/comms`, `/dashboard/vault`, `/dashboard/settings` | `.theme-client` (indigo) |
@@ -163,6 +163,8 @@ What phase 5 (public site) inherits:
 - ~~`components/MockupSection.jsx` isn't imported anywhere~~: deleted in 5a.
 
 Phase 5 ships in two slices: 5a) token sweep and dead-code removal ✅, 5b) Lighthouse accessibility ≥ 95 on `/`, `/services/[id]` and `/start-project`, then close-out ✅. **Phase 5 is done, and with it the shadcn redesign of all four areas.** The 5a sweep found no raw palette colours (slate, purple, gray, emerald and the rest), `text-white`, hex values or inline colour styles in the public components or routes. The one `bg-white` outside `components/ui/` is the QR code backing in `settings/TwoFactorCard`, which must stay white so scanners can read it. In 5b, `/` and `/start-project` scored 100 at the first audit. `/services/[id]` scored 95: the package tabs had no tab panel, so the active tab's `aria-controls` pointed at an id that didn't exist. `marketplace/ServicePricingCard` now renders the tier details inside `TabsContent`, and all three pages score 100 on mobile and desktop (Lighthouse 12.8, production build, 2026-12-07).
+
+Phase 6 (public seller profiles) ships in three slices: 6a) backend API ✅, 6b) seller editor and `/admin/sellers` ✅, 6c) public pages `/sellers` and `/sellers/<slug>`, seller links and sitemap ✅. **Phase 6 is done.** Follow-ups: R20 (blog commenter emails) and R21 (full names on `/public/reviews/`), a banner image, social links and slug redirect history.
 
 Phases 3 and 4 share `components/dashboard/**`, so shared pieces (Sidebar, Topbar, Settings) are migrated once in phase 3.
 

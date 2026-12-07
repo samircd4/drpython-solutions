@@ -30,3 +30,8 @@ export async function fetchPublicJson(path, fetchOptions = { cache: 'no-store' }
 export function fetchPublicPortfolioItem(identifier, fetchOptions) {
     return fetchPublicJson(`/public/portfolio/${encodeURIComponent(identifier)}/`, fetchOptions);
 }
+
+/** One public seller profile by slug. */
+export function fetchPublicSeller(slug, fetchOptions) {
+    return fetchPublicJson(`/public/sellers/${encodeURIComponent(slug)}/`, fetchOptions);
+}
