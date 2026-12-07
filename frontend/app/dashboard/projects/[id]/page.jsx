@@ -27,6 +27,7 @@ import SellerInvoiceDialog from '@/components/dashboard/project-detail/SellerInv
 import SellerProposalDialog from '@/components/dashboard/project-detail/SellerProposalDialog';
 import ReviewSection from '@/components/dashboard/project-detail/ReviewSection';
 import SellerReviewSection from '@/components/dashboard/project-detail/SellerReviewSection';
+import { getStoredActiveRole } from '@/lib/active-role';
 
 export default function ClientProjectDetail() {
     const { id } = useParams();
@@ -90,7 +91,7 @@ export default function ClientProjectDetail() {
 
                 // Determine whether to try seller endpoint first. Use localStorage (instant) as a hint
                 // so refreshing the page while in seller mode will attempt the seller API immediately.
-                const storedRole = typeof window !== 'undefined' ? localStorage.getItem('active_role') : null;
+                const storedRole = getStoredActiveRole();
                 const trySellerFirst = storedRole === 'seller' || isSellerView;
 
                 if (trySellerFirst) {

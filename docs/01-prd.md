@@ -152,7 +152,7 @@ The migration has five phases:
 
 Phase 2 ships in six slices, one PR each: 1) shell (sidebar, top bar, command palette, notifications, Sonner, admin query hooks) ✅, 2) dashboard and charts ✅, 3) leads, clients, reviews and services tables ✅, 4) billing ✅, 5) projects list and detail (fixes the missing `cancelAdminProject` and the N+1 list load) ✅, 6) CMS ✅ (6a), communications ✅ (6b), account settings ✅ (6c), the service editor (6d, shared with sellers, with R13) ✅ and a close-out sweep (6e) ✅: `AdminModal` and `ConfirmDangerModal` are deleted and their client-dashboard users moved to `Dialog` / `AlertDialog`. **Phase 2 is done.** Unreachable code found in the inventory (the `ProjectDrawer` in `projects/page.jsx`, the services edit modal, the unused billing modals in `projects/[id]`) is deleted, not rebuilt.
 
-Phase 3 ships in six slices: 3a) data layer on TanStack Query and a dead-code sweep ✅, 3b) real notifications (backend app + dropdown) ✅, 3c) shell leftovers (avatar menu, notices), 3d) projects list, vault and billing, 3e) project detail, 3f) close-out.
+Phase 3 ships in six slices: 3a) data layer on TanStack Query and a dead-code sweep ✅, 3b) real notifications (backend app + dropdown) ✅, 3c) shell leftovers (avatar menu, notices) ✅, 3d) projects list, vault and billing, 3e) project detail, 3f) close-out.
 
 Phases 3 and 4 share `components/dashboard/**`, so shared pieces (Sidebar, Topbar, Settings) are migrated once in phase 3.
 

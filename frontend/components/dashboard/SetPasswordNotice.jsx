@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { KeyRound } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -21,24 +22,20 @@ export default function SetPasswordNotice({ currentUser, onSetPassword }) {
     if (dismissed || currentUser?.has_usable_password !== false) return null;
 
     return (
-        <div className="px-3 lg:px-6 pb-4">
-            <div
-                role="status"
-                className="flex flex-col gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 p-4 text-amber-100 sm:flex-row sm:items-center sm:justify-between"
-            >
-                <div className="flex items-start gap-3">
-                    <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <div>
-                        <p className="text-sm font-semibold">Set a password for your account</p>
-                        <p className="text-xs text-amber-100/80">
-                            Your account was created at checkout. Set a password so you can sign in again with {currentUser.email}.
-                        </p>
-                    </div>
-                </div>
-                <Button size="sm" onClick={onSetPassword} className="shrink-0">
-                    Set password
-                </Button>
-            </div>
+        <div className="px-3 pb-4 lg:px-6">
+            <Alert variant="warning" role="status">
+                <KeyRound aria-hidden="true" />
+                <AlertTitle>Set a password for your account</AlertTitle>
+                <AlertDescription className="gap-3 sm:flex sm:items-center sm:justify-between">
+                    <p>
+                        Your account was created at checkout. Set a password so you can sign in again with{' '}
+                        <span className="break-all">{currentUser.email}</span>.
+                    </p>
+                    <Button size="sm" onClick={onSetPassword} className="shrink-0 cursor-pointer">
+                        Set password
+                    </Button>
+                </AlertDescription>
+            </Alert>
         </div>
     );
 }

@@ -69,7 +69,6 @@ export default function DashboardTopbar({ currentUser, isSellerMode, navItems })
                             userDisplayName={displayName(currentUser)}
                             userInitials={initials(currentUser)}
                             handleLogout={handleLogout}
-                            router={router}
                         />
                     )}
                 </>

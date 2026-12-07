@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **Client redesign slice 3c: shell leftovers.** The account menu (`components/UserAvatarDropdown.jsx`, in the public navbar and the client/seller top bar) is rebuilt on shadcn `DropdownMenu` + `Avatar`. It keeps switch mode, become a seller, activate buyer profile, dashboard, settings, marketplace and sign out. Role actions run as a mutation, keep the menu open with a spinner, and show an error in the menu if they fail. In the navbar it uses the teal public theme. Staff "Settings" now goes to `/admin/settings`. The payment-return and set-password notices are shadcn `Alert`s with new `success` and `warning` variants.
+
+### Fixed
+- **No hydration mismatch in seller mode.** `useAuthAndUser` read `localStorage` in a `useState` initializer, so the server rendered "Client" and the browser "Seller". The stored role now comes from `lib/active-role.js` (`useSyncExternalStore`). `TabPanels` reads the role from the dashboard context instead of polling `localStorage` every 200 ms.
+- **No console error after signing out from the public navbar.** `useMe` returns `null` instead of `undefined` when `/auth/me` fails after sign-out.
+
 ### Added
 - **In-app notifications for clients and sellers (client redesign slice 3b).** A new `apps/notifications` app (`Notification` model, migration `notifications.0001`) and four endpoints per dashboard: `GET /client|seller/notifications/`, `GET …/unread-count/`, `POST …/{id}/read/`, `POST …/read-all/`. Clients hear about invoices sent and paid, proposals sent, project stage or status changes, completed milestones and the seller's review; sellers about invoices paid, proposals answered, a client cancel, the client's review and staff changes to their projects. Billing and milestone notices fire on status changes (signals), so every path is covered, Stripe webhook included; a failed notice is logged and never blocks the change. The header bell is rebuilt on shadcn `DropdownMenu` with an unread badge, mark-as-read on click, **Mark all read**, and loading, empty and error states (`components/dashboard/NotificationsMenu.jsx`, `hooks/useNotifications.js`). The count is polled every minute. ADR-0013.
 

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { AnimatePresence } from 'framer-motion';
+import useDashboard from '@/hooks/useDashboard';
 import Communications from './Communications';
 import Settings from './Settings';
 import BillingTab from './BillingTab';
@@ -12,32 +13,8 @@ import SellerPortfolioTab from './SellerPortfolioTab';
 import SellerBlogTab from './SellerBlogTab';
 
 export default function DashboardTabPanels(props) {
-    // Read from localStorage — same source of truth as the Sidebar
-    const getStoredRole = () => {
-        if (typeof window !== 'undefined') {
-            return localStorage.getItem('active_role') || props.currentUser?.active_role || 'buyer';
-        }
-        return props.currentUser?.active_role || 'buyer';
-    };
-
-    const [activeRole, setActiveRole] = useState(getStoredRole);
-
-    // Re-sync when currentUser prop changes (after API call resolves)
-    useEffect(() => {
-        if (props.currentUser?.active_role) {
-            setActiveRole(props.currentUser.active_role);
-        }
-    }, [props.currentUser?.active_role]);
-
-    // Also poll localStorage for Sidebar-driven changes (instant switch)
-    useEffect(() => {
-        const interval = setInterval(() => {
-            const stored = localStorage.getItem('active_role') || 'buyer';
-            setActiveRole(prev => prev !== stored ? stored : prev);
-        }, 200);
-        return () => clearInterval(interval);
-    }, []);
-
+    // Same role the shell uses (useAuthAndUser), so tabs and theme never disagree.
+    const { activeRole } = useDashboard();
     const isSellerMode = activeRole === 'seller';
 
 

@@ -92,7 +92,7 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 
 | Hook | Responsibility |
 |---|---|
-| `useAuthAndUser` | Current user, role, redirects |
+| `useAuthAndUser` | Current user, role, redirects. `activeRole` is the user's `active_role`, or until `/auth/me` answers the last stored role from `lib/active-role.js` (`useStoredActiveRole`, a `useSyncExternalStore` over `localStorage.active_role`: `buyer` on the server and first paint, so seller mode no longer causes a hydration mismatch). Write the role only with `setStoredActiveRole` |
 | `useDashboard` | Context for `/dashboard/**`: the auth fields from `useAuthAndUser` plus the comms unread dot. `useDashboardData()` adds projects, invoices, proposals and the sidebar's pending counts for the active role |
 | `useDashboardProjects` | Projects for the active role with each project's detail (`queryKeys.client.projects` / `queryKeys.seller.projects`); `vaultFilesOf`, `projectStats` derive the vault list and header numbers |
 | `useDashboardBilling` | Buyer invoices and proposals across projects (`queryKeys.client.billing(ids)`; sellers read them from the embedded project detail), `useRespondToProposal`, `usePayInvoice` (Stripe Checkout), `useCheckoutReturn` (the banner and payment sync after Stripe), `openInvoicePrint` |

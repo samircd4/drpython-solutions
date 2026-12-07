@@ -267,7 +267,8 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `dialog` | Dashboard `modals/` (`AdminModal` is gone, 6e) |
 | `alert-dialog` | `components/admin/ConfirmDialog.jsx` for delete, cancel project, reject proposal (`ConfirmDangerModal` is gone, 6e) |
 | `sheet` | Admin project drawer, `SellerProjectDrawer.jsx`, mobile navigation |
-| `dropdown-menu` | `UserAvatarDropdown.jsx`, `NotificationDropdown.jsx`, row actions |
+| `dropdown-menu` | `UserAvatarDropdown.jsx` (public navbar + client/seller top bar, 3c), `dashboard/NotificationsMenu.jsx`, row actions |
+| `alert` | Form errors (`destructive`). Project variants `success` (emerald) and `warning` (amber) for status notices: `dashboard/BillingNotice.jsx`, `dashboard/SetPasswordNotice.jsx` (3c) |
 | `popover` + `calendar` | `components/admin/DateField.jsx` (the old `components/ui/DatePicker.jsx` is gone, 3a) |
 | `tabs` | Admin billing tabs, CMS tabs, service tiers, pricing toggle |
 | `table` | Admin projects (list view), clients, leads, invoices, payments, reviews |
