@@ -21,7 +21,8 @@ import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 import GalleryField from '@/components/media/GalleryField';
 import ImageUrlField from '@/components/media/ImageUrlField';
 import TagPicker from '@/components/admin/cms/TagPicker';
-import { CMS, cmsListHref, useAdminTags, useSaveCmsEntry, useUploadCmsImage } from '@/hooks/useAdminCms';
+import { cmsConfig, useAdminTags, useSaveCmsEntry, useUploadCmsImage } from '@/hooks/useAdminCms';
+import { useUploadSellerServiceImage } from '@/hooks/useServiceEditor';
 import {
     PORTFOLIO_CATEGORIES,
     blogPostSchema,
@@ -116,21 +117,28 @@ function TextField({ control, name, label, description, placeholder, disabled, c
     );
 }
 
+const nameList = (items) => (items ?? []).map((t) => (typeof t === 'string' ? t : t?.name)).filter(Boolean);
+
 /**
  * Full-page editor for a portfolio case study (`kind="portfolio"`) or journal post (`kind="blog"`).
- * `entry` is the record to edit, or null for a new one. After saving it returns to the list tab.
+ * `entry` is the record to edit, or null for a new one. After saving it returns to the list.
+ * `scope="seller"` edits the seller's own entries (see SELLER_CMS): seller endpoints and image
+ * upload, and a free-text Technologies list instead of the staff-managed tags.
  */
-export default function CmsEditor({ kind, entry }) {
+export default function CmsEditor({ kind, entry, scope = 'admin' }) {
     const router = useRouter();
-    const cfg = CMS[kind];
+    const cfg = cmsConfig(kind, scope);
     const isNew = !entry;
     const noun = cfg.noun.toLowerCase();
-    const listHref = cmsListHref(kind);
+    const listHref = cfg.listHref;
+    const usesTags = cfg.tagsField === 'tags';
+    const useUpload = scope === 'seller' ? useUploadSellerServiceImage : useUploadCmsImage;
     const schema = kind === 'portfolio' ? portfolioSchema : blogPostSchema;
     const defaults = toFormValues(kind, entry);
+    if (!usesTags) defaults.tags = nameList(entry?.[cfg.tagsField]);
     const form = useForm({ resolver: zodResolver(schema), defaultValues: defaults });
-    const save = useSaveCmsEntry(kind);
-    const tags = useAdminTags();
+    const save = useSaveCmsEntry(kind, scope);
+    const tags = useAdminTags({ enabled: usesTags });
     const pending = save.isPending;
     const { control } = form;
     const published = useWatch({ control, name: cfg.publishedField });
@@ -162,7 +170,7 @@ export default function CmsEditor({ kind, entry }) {
         });
         toast.success('Image inserted into the content');
     }
-    const hasUploadedCover = Boolean(entry && (entry.image || entry.featured_image));
+    const hasUploadedCover = scope === 'admin' && Boolean(entry && (entry.image || entry.featured_image));
 
     useUnsavedWarning(form.formState.isDirty && !pending && !save.isSuccess);
 
@@ -190,7 +198,7 @@ export default function CmsEditor({ kind, entry }) {
                 <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
                     <Link href={listHref}>
                         <ArrowLeft />
-                        {kind === 'portfolio' ? 'Portfolio' : 'Journal'}
+                        {cfg.listLabel}
                     </Link>
                 </Button>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -356,7 +364,7 @@ export default function CmsEditor({ kind, entry }) {
                                         <FormItem>
                                             <FormLabel>Cover image</FormLabel>
                                             <FormControl>
-                                                <ImageUrlField {...field} disabled={pending} onInsert={insertIntoBody} useUpload={useUploadCmsImage} label="cover image" />
+                                                <ImageUrlField {...field} disabled={pending} onInsert={insertIntoBody} useUpload={useUpload} label="cover image" />
                                             </FormControl>
                                             {hasUploadedCover && (
                                                 <FormDescription>
@@ -375,7 +383,7 @@ export default function CmsEditor({ kind, entry }) {
                                             <FormLabel>Gallery</FormLabel>
                                             <FormControl>
                                                 <GalleryField
-                                                    useUpload={useUploadCmsImage}
+                                                    useUpload={useUpload}
                                                     value={field.value}
                                                     onChange={(next) => field.onChange(next)}
                                                     cover={form.getValues('cover_image_url')}
@@ -408,13 +416,13 @@ export default function CmsEditor({ kind, entry }) {
                                     name="tags"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Tags</FormLabel>
+                                            <FormLabel>{usesTags ? 'Tags' : 'Technologies'}</FormLabel>
                                             <FormControl>
                                                 <TagPicker
                                                     value={field.value}
                                                     onChange={field.onChange}
-                                                    options={tags.data ?? []}
-                                                    loading={tags.isPending}
+                                                    options={usesTags ? tags.data ?? [] : []}
+                                                    loading={usesTags && tags.isPending}
                                                     disabled={pending}
                                                 />
                                             </FormControl>

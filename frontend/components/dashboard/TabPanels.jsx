@@ -35,7 +35,7 @@ export default function DashboardTabPanels(props) {
 
             {/* ── Seller: My Portfolio ── */}
             {props.activeTab === 'portfolio' && isSellerMode && (
-                <SellerPortfolioTab key="seller-portfolio" currentUser={props.currentUser} />
+                <SellerPortfolioTab key="seller-portfolio" />
             )}
 
             {/* ── Seller: My Blog Articles ── */}

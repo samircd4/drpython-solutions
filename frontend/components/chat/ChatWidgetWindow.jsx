@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 export const STATUS = {
     typing: { label: 'Typing…', dot: 'bg-emerald-400' },
     online: { label: 'Online now', dot: 'bg-emerald-400' },
-    away: { label: 'We reply within a few hours', dot: 'bg-muted-foreground' },
+    away: { label: 'We reply within a few minutes', dot: 'bg-muted-foreground' },
     connecting: { label: 'Connecting…', dot: 'bg-muted-foreground/50' },
 };
 

@@ -5,6 +5,13 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Seller redesign slice 4b: the portfolio tab on the admin CMS table and editor.** **My portfolio** (`SellerPortfolioTab`) is now `CmsTable` in a seller scope (search, status filter, Published switch, row menu, delete confirmation). Writing and editing open full pages, `/dashboard/portfolio/new` and `/dashboard/portfolio/[id]/edit`, built on `CmsEditor` in the same scope, with validation, a Markdown preview, cover and gallery uploads, and an unsaved-changes warning. Sellers can now edit a case study (before, they could only create and delete). The scope lives in `hooks/useAdminCms.js` (`SELLER_CMS`, `cmsConfig`, `useCmsList`, `useCmsEntry`); the hooks take `scope = 'admin'` by default, so the admin CMS is unchanged. The new `components/admin/cms/CmsEditorPage.jsx` (loading, not-found, error) serves both the admin edit page and the seller pages. In the seller scope the editor's tag list saves to `technologies`, because the tag endpoints are staff-only.
+- The CMS tables hide the cover thumbnail below `sm`, so the row menu fits at 360 px (admin and seller).
+
+### Fixed
+- **Seller case studies save what the form shows.** The old seller form sent `architecture` and `impact_list`, which the API doesn't accept, so they were silently dropped. A new case study could also be submitted from a later section with no title (fields in hidden sections were never checked), and a failed image upload showed a preview that was never saved.
+
+### Changed
 - **Seller redesign slice 4a: projects and services tabs on shadcn.** Seller mode's **Active orders** (`SellerProjectsTab`) and **My services** (`SellerServicesTab`) are tables on the shared `DataTable` with search, a status filter and sorting, and read TanStack Query (`useDashboardData()`, and the new `hooks/useSellerDashboard.js`: `useSellerStats`, `useSellerServices`, `useDeleteSellerService`). Deleting a service uses a confirmation dialog instead of `confirm()` and shows a toast. The earnings cards use the shared `components/dashboard/StatCard.jsx` (moved out of the client `ProjectsTab`). Below `sm`, status moves under the title so the tables fit at 360 px.
 
 ### Fixed
