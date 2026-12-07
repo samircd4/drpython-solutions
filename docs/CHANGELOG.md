@@ -4,6 +4,29 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Security
+- **R18: sellers can no longer mark their own invoice paid or accept their own proposal.** Seller PATCH on `/seller/projects/{id}/proposals/{pk}/` and `…/invoices/{pk}/` used the full serializers, which let status, payment fields, totals and the project be written. They now take only the wording, budget and dates (`SellerProposalUpdateSerializer`, `SellerInvoiceUpdateSerializer`, `SellerInvoiceItemSerializer`). The rules in `apps/billing/services.py` also enforce:
+  - Answered proposals are locked, and sending a new proposal never overwrites an accepted one.
+  - Paid or void invoices, and invoices with a checkout in progress, can't be edited or given new lines.
+  - Only drafts can be deleted.
+  - Every lookup is scoped to the URL's project and the seller's projects, so anything else returns 404 (adding a line used to fail with a 500).
+
+### Fixed
+- **Sending a seller's draft proposal or invoice no longer fails.** `seller_views.py` used `timezone` without importing it, so `…/send/` raised a 500. A proposal sent from the project page now also gets its `sent_at`.
+- **The invoice made when a client accepts a proposal now gets a number** (`INV-…`). It used to be saved without one and showed as `#<id>`. Failures while building it are now logged, not swallowed.
+- **Signing out no longer logs "Query data cannot be undefined".** The notification queries fall back to an empty count and list when the request ends in a 401.
+
+### Changed
+- **Client redesign slice 3d: projects, vault and billing tabs on shadcn.** **Projects** shows three stat `Card`s and one card per project. Each card has a five-step stage indicator (`components/dashboard/ProjectStageSteps.jsx`), a `Progress` bar, value, deadline and milestone count, and links to the project page. The empty state links to `/start-project`. **Vault** is a `Table` (a card list on phones) with real file sizes and a Download button per file. **Billing** uses `Tabs` for invoices and proposals, with a count badge on each tab and a warning `Alert` when a proposal is waiting for an answer. `components/dashboard/Modals.jsx` is replaced by shadcn dialogs in `components/dashboard/billing/`. `InvoiceDialog` shows dates, the line-item table, notes and Print / Pay. `ProposalDialog` shows the rendered Markdown with Accept, and Decline asks for confirmation in an `AlertDialog`. Sellers get Edit (react-hook-form + zod) and Send for drafts in `ProposalDialog`, and Send plus "Add a line" in `InvoiceDialog`. Each tab reads its own data from `useDashboardData()` and has loading, empty and error states. The open dialog follows the live query, so it refreshes after every action. The proposal Markdown renderer is shared with admin as `components/billing/ProposalMarkdown.jsx`.
+
+### Fixed
+- **Project stages show where a project really is.** The old pipeline used stage names the backend doesn't have ("Requirements", "Deploying"), so the dots were wrong. Stages now come from `lib/project-stages.js`, which mirrors `Project.STAGE_CHOICES` (Analysis, Architecture, Dev, QA, Complete).
+- **Sellers can add an invoice line with a price.** The old dialog sent `unit_amount`, which the API ignores, so every added line cost $0. It now sends `unit_amount_cents`. Editing a proposal's budget sent `amount`, which was also ignored; it now saves `amount_cents`. Both use the new mutations in `hooks/useSellerProjectBilling.js`, which refresh `seller.projects`.
+- **Sellers no longer see buyer actions.** Pay now and Accept/Decline only show in buyer mode. Print is hidden for sellers, because the print view (`/client/projects/{id}/invoices/{pk}/print/`) only allows the invoice's client and returned "Not found" to the seller.
+
+### Removed
+- `components/dashboard/Modals.jsx` and the props `TabPanels` passed down for projects, vault and billing.
+
 ### Changed
 - **Client redesign slice 3c: shell leftovers.** The account menu (`components/UserAvatarDropdown.jsx`, in the public navbar and the client/seller top bar) is rebuilt on shadcn `DropdownMenu` + `Avatar`. It keeps switch mode, become a seller, activate buyer profile, dashboard, settings, marketplace and sign out. Role actions run as a mutation, keep the menu open with a spinner, and show an error in the menu if they fail. In the navbar it uses the teal public theme. Staff "Settings" now goes to `/admin/settings`. The payment-return and set-password notices are shadcn `Alert`s with new `success` and `warning` variants.
 

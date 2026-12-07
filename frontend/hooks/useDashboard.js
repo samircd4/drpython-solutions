@@ -44,6 +44,7 @@ export function useDashboardData() {
         projects: projectsQuery.projects,
         projectsLoading: projectsQuery.isLoading,
         projectsError: projectsQuery.error,
+        refetchProjects: projectsQuery.refetch,
         invoices: billing.invoices,
         proposals: billing.proposals,
         billingLoading: projectsQuery.isLoading || billing.isLoading,

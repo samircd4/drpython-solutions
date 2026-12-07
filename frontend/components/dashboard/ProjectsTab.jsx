@@ -1,141 +1,185 @@
-import React from 'react';
+'use client';
+
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import {
-    Zap,
-    Box,
-    ChevronRight,
-    CheckCircle2,
-    Clock,
-    CreditCard,
-} from 'lucide-react';
+import { Box, CalendarClock, ChevronRight, CircleDollarSign, FolderKanban, Plus, Zap } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
+import StatusBadge from '@/components/admin/StatusBadge';
+import ProjectStageSteps from '@/components/dashboard/ProjectStageSteps';
+import { useDashboardData } from '@/hooks/useDashboard';
+import { projectStats } from '@/hooks/useDashboardProjects';
+import { stageLabel } from '@/lib/project-stages';
 import { valueToMoney } from '@/lib/utils/formatters';
-import { getStatusClasses } from '@/lib/utils/project-utils';
 
-export default function ProjectsTab({
-    filteredProjects,
-    totalInvestment,
-    activeProjectsCount,
-    deliverablesCount,
-    searchQuery,
-}) {
+/** "2026-12-31" (a DateField) → local date text, without the UTC shift `new Date(str)` gives. */
+function formatDay(value) {
+    if (!value) return null;
+    const [y, m, d] = String(value).split('-').map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function StatCard({ icon: Icon, label, value, hint }) {
     return (
-        <motion.div key="projects" initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}>
-            <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-black text-white mb-1 tracking-tight uppercase">My Projects</h1>
-                    <p className="text-muted text-xs">Track your active projects and deliverables.</p>
+        <Card className="gap-0 py-4">
+            <CardContent className="flex items-start justify-between gap-3 px-4">
+                <div className="min-w-0">
+                    <p className="text-sm text-muted-foreground">{label}</p>
+                    <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{value}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
                 </div>
-                <div className="flex gap-2">
-                    <Link href="/contact" className="px-5 py-2 bg-brand-teal text-primary rounded-lg text-[9px] font-black uppercase tracking-widest flex items-center gap-2 shadow-glow-teal hover:-translate-y-0.5 transition-all">
-                        Request New Project <Zap size={12} />
-                    </Link>
-                </div>
-            </div>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Icon className="size-4" aria-hidden="true" />
+                </span>
+            </CardContent>
+        </Card>
+    );
+}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                {[
-                    { label: 'Total Invested', value: `$${totalInvestment.toLocaleString()}`, icon: <CreditCard className="text-brand-teal" />, sub: 'Aggregated project value' },
-                    { label: 'Active Projects', value: String(activeProjectsCount), icon: <Zap className="text-brand-red" />, sub: 'In Development / QA' },
-                    { label: 'Secure Deliverables', value: String(deliverablesCount), icon: <Box className="text-brand-indigo" />, sub: 'Files in vault' },
-                ].map((stat, i) => (
-                    <div key={i} className="p-5 rounded-xl glass border border-white/5 relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                            {React.cloneElement(stat.icon, { size: 24 })}
+function ProjectCard({ project }) {
+    const milestones = project.milestones || [];
+    const doneCount = milestones.filter((m) => m.done).length;
+    const progress = Math.max(0, Math.min(100, Number(project.progress) || 0));
+    const deadline = formatDay(project.deadline);
+    const tags = project.tags || [];
+
+    return (
+        <Link
+            href={`/dashboard/projects/${project.id}`}
+            className="group block rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+            <Card className="gap-4 py-4 transition-colors duration-150 group-hover:border-primary/40">
+                <CardContent className="space-y-4 px-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="font-mono text-xs text-muted-foreground">{project.id}</p>
+                            <h2 className="mt-0.5 text-base font-semibold text-foreground group-hover:text-primary">{project.title}</h2>
                         </div>
-                        <div className="text-[9px] font-black text-muted uppercase tracking-[0.2em] mb-2">{stat.label}</div>
-                        <div className="text-2xl font-black text-white mb-0.5">{stat.value}</div>
-                        <div className="text-[9px] font-bold text-brand-teal">{stat.sub}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {project.status && <StatusBadge status={project.status} />}
+                            {project.priority && (
+                                <StatusBadge status={project.priority}>{project.priority} priority</StatusBadge>
+                            )}
+                        </div>
                     </div>
-                ))}
-            </div>
 
-            <div className="space-y-4">
-                {filteredProjects.length === 0 ? (
-                    <div className="p-8 text-center bg-white/[0.01] border border-white/5 rounded-xl text-muted text-sm">
-                        No active projects matching your query.
+                    <ProjectStageSteps stage={project.stage} />
+
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">
+                                Stage: <span className="text-foreground">{stageLabel(project.stage)}</span>
+                            </span>
+                            <span className="font-medium tabular-nums text-foreground">{progress}%</span>
+                        </div>
+                        <Progress value={progress} aria-label={`${project.title} progress`} />
                     </div>
-                ) : (
-                    filteredProjects.map((project) => {
-                        const statusStageMap = { Requirements: 1, Architecture: 1, Dev: 2, QA: 3, Deploying: 4, Complete: 5 };
-                        const stageIdx = statusStageMap[project.stage] ?? 2;
-                        const milestones = project.milestones || [];
-                        const projectTags = project.tags || [];
 
-                        return (
-                            <Link href={`/dashboard/projects/${project.id}`} key={project.id}>
-                                <div className="rounded-2xl bg-white/[0.02] border border-white/5 hover:border-brand-teal/20 transition-all group overflow-hidden cursor-pointer">
-                                    <div className="p-5">
-                                        <div className="flex flex-col lg:flex-row lg:items-start gap-5">
-                                            <div className="lg:w-[38%]">
-                                                <div className="text-[9px] font-black text-brand-teal uppercase tracking-widest mb-1">{project.id}</div>
-                                                <h3 className="text-sm font-black text-white group-hover:text-brand-teal transition-colors mb-2 uppercase leading-tight">{project.title}</h3>
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    <span className="px-2 py-0.5 rounded-md bg-white/5 text-[7px] font-black text-muted uppercase tracking-widest">{project.priority || 'Standard'} Priority</span>
-                                                    {projectTags.slice(0, 3).map((tag) => (
-                                                        <span key={tag} className="px-2 py-0.5 rounded-md bg-white/5 text-[7px] font-black text-secondary uppercase tracking-widest">{tag}</span>
-                                                    ))}
-                                                </div>
-                                            </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-sm">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                            <span className="inline-flex items-center gap-1.5">
+                                <CircleDollarSign className="size-4" aria-hidden="true" />
+                                <span className="tabular-nums text-foreground">${valueToMoney(project.value)}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <CalendarClock className="size-4" aria-hidden="true" />
+                                {deadline ? `Due ${deadline}` : 'No deadline'}
+                            </span>
+                            <span>
+                                {milestones.length > 0
+                                    ? `${doneCount} of ${milestones.length} milestones done`
+                                    : 'No milestones yet'}
+                            </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 font-medium text-primary">
+                            View project <ChevronRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                        </span>
+                    </div>
 
-                                            <div className="flex-grow">
-                                                <div className="hidden md:flex items-center mb-2">
-                                                    {['Requirements', 'Architecture', 'Development', 'QA', 'Deployment', 'Complete'].map((s, si, arr) => (
-                                                        <div key={s} className="flex items-center flex-1 min-w-0">
-                                                            <div className={`shrink-0 w-2.5 h-2.5 rounded-full border-2 ${si < stageIdx ? 'bg-brand-teal border-brand-teal' : si === stageIdx ? 'bg-brand-teal/30 border-brand-teal animate-pulse' : 'bg-white/5 border-white/10'}`} />
-                                                            {si < arr.length - 1 && <div className={`flex-1 h-px ${si < stageIdx ? 'bg-brand-teal' : 'bg-white/10'}`} />}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                                <div className="flex justify-between mb-1.5">
-                                                    <span className="text-[8px] font-black text-brand-teal uppercase tracking-widest">Stage: {project.stage}</span>
-                                                    <span className="text-[8px] font-black text-white">{project.progress}%</span>
-                                                </div>
-                                                <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
-                                                    <motion.div initial={{ width: 0 }} animate={{ width: `${project.progress}%` }} className={`h-full rounded-full ${project.progress === 100 ? 'bg-emerald-400' : 'bg-brand-teal'}`} />
-                                                </div>
-                                            </div>
+                    {tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                            {tags.slice(0, 4).map((tag) => (
+                                <Badge key={tag} variant="outline" className="font-normal text-muted-foreground">
+                                    {tag}
+                                </Badge>
+                            ))}
+                            {tags.length > 4 && (
+                                <Badge variant="outline" className="font-normal text-muted-foreground">+{tags.length - 4}</Badge>
+                            )}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+        </Link>
+    );
+}
 
-                                            <div className="lg:w-36 flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-center gap-2">
-                                                <div className="text-right">
-                                                    <div className="text-xs font-black text-brand-teal">${Number(project.value || 0).toLocaleString()}</div>
-                                                    <div className="text-[8px] text-muted font-bold uppercase tracking-widest">Deadline: {project.deadline || 'Flexible'}</div>
-                                                </div>
-                                                <button
-                                                    className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-teal/10 hover:bg-brand-teal text-brand-teal hover:text-primary rounded-lg text-[8px] font-black uppercase tracking-widest transition-all"
-                                                >
-                                                    Details <ChevronRight size={10} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-
-
-                                    <div className="border-t border-white/5 px-5 py-3 flex justify-between items-center bg-white/[0.01]">
-                                        <div className="flex gap-2 overflow-x-auto">
-                                            {milestones.length > 0 ? (
-                                                milestones.slice(0, 5).map((m, mi) => (
-                                                    <div key={mi} className={`flex items-center gap-1.5 shrink-0 text-[7px] font-black uppercase tracking-widest ${m.done ? 'text-emerald-400' : 'text-dim'}`}>
-                                                        {m.done ? <CheckCircle2 size={10} /> : <Clock size={10} />}
-                                                        {m.label}
-                                                        {mi < milestones.slice(0, 5).length - 1 && <span className="ml-1 text-slate-800">›</span>}
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <span className="text-[7px] font-black uppercase tracking-widest text-muted">No Milestones</span>
-                                            )}
-                                        </div>
-                                        <span className={`px-2 py-0.5 rounded-md text-[7px] font-black uppercase tracking-widest ${getStatusClasses(project.status)}`}>
-                                            {project.status}
-                                        </span>
-                                    </div>
-                                </div>
-                            </Link>
-                        );
-                    })
-                )}
+function ProjectsSkeleton() {
+    return (
+        <div className="space-y-6" aria-busy="true">
+            <span className="sr-only">Loading projects…</span>
+            <div className="grid gap-4 sm:grid-cols-3">
+                {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
             </div>
-        </motion.div>
+            {[0, 1].map((i) => <Skeleton key={i} className="h-52 rounded-xl" />)}
+        </div>
+    );
+}
+
+/** Client dashboard → Projects: totals and one card per project, linking to its detail page. */
+export default function ProjectsTab() {
+    const { projects, projectsLoading, projectsError, refetchProjects } = useDashboardData();
+    const { totalInvestment, activeProjectsCount, deliverablesCount } = projectStats(projects);
+
+    const startButton = (
+        <Button asChild>
+            <Link href="/start-project">
+                <Plus /> Start a project
+            </Link>
+        </Button>
+    );
+
+    return (
+        <div className="space-y-6">
+            <PageHeader title="Projects" description="Where each of your projects stands, and what comes next." actions={startButton} />
+
+            {projectsLoading ? (
+                <ProjectsSkeleton />
+            ) : projectsError ? (
+                <ErrorState title="Could not load your projects" error={projectsError} onRetry={refetchProjects} />
+            ) : (
+                <>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                        <StatCard icon={CircleDollarSign} label="Total invested" value={`$${valueToMoney(totalInvestment)}`} hint="Across all your projects" />
+                        <StatCard icon={Zap} label="Active projects" value={activeProjectsCount} hint="Not yet complete" />
+                        <StatCard icon={Box} label="Files delivered" value={deliverablesCount} hint="In your vault" />
+                    </div>
+
+                    {projects.length === 0 ? (
+                        <Card>
+                            <EmptyState
+                                icon={FolderKanban}
+                                title="No projects yet"
+                                description="Tell us what you need and we will reply with a proposal."
+                            >
+                                <div className="mt-2">{startButton}</div>
+                            </EmptyState>
+                        </Card>
+                    ) : (
+                        <ul className="space-y-4" aria-label="Your projects">
+                            {projects.map((project) => (
+                                <li key={project.id}>
+                                    <ProjectCard project={project} />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </>
+            )}
+        </div>
     );
 }

@@ -24,7 +24,8 @@ export function useUnreadNotifications(role, { enabled = true } = {}) {
     const qc = useQueryClient();
     const query = useQuery({
         queryKey: keys.notificationsUnread,
-        queryFn: () => api.getUnreadNotificationCount(audience),
+        // `request` resolves to undefined after a 401 sign-out; TanStack rejects undefined data.
+        queryFn: async () => (await api.getUnreadNotificationCount(audience)) ?? { unread: 0 },
         select: (data) => data?.unread ?? 0,
         enabled,
         refetchInterval: POLL_MS,
@@ -51,7 +52,7 @@ export function useNotificationList(role, { enabled = true } = {}) {
     const { audience, keys } = audienceOf(role);
     const query = useQuery({
         queryKey: keys.notifications,
-        queryFn: () => api.getNotifications(audience),
+        queryFn: async () => (await api.getNotifications(audience)) ?? [],
         select: toList,
         enabled,
     });
