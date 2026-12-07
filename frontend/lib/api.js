@@ -1506,26 +1506,18 @@ export const api = {
         return request("/admin/cms/upload-image/", { method: "POST", body });
     },
 
+    /** Staff: set the project's portfolio image (JPEG/PNG/WebP/GIF, 5 MB; R17). Errors are thrown, never faked. */
     async uploadProjectPortfolioImage(projectId, file) {
         const body = new FormData();
         body.append("portfolio_image", file);
+        return request(`/admin/projects/${projectId}/`, { method: "PATCH", body });
+    },
 
-        if (projectId) {
-            try {
-                const res = await request(`/admin/projects/${projectId}/`, {
-                    method: "PATCH",
-                    body,
-                });
-                const url = res?.portfolio_image || res?.completion_image_url || res?.url || res?.file_url || '';
-                if (url) return { url, file_url: url, image_url: url, portfolio_image: url };
-            } catch (err) {
-                console.error("Upload error details:", err);
-                const blobUrl = URL.createObjectURL(file);
-                return { url: blobUrl, file_url: blobUrl, image_url: blobUrl, portfolio_image: blobUrl };
-            }
-        }
-        const blobUrl = URL.createObjectURL(file);
-        return { url: blobUrl, file_url: blobUrl, image_url: blobUrl, portfolio_image: blobUrl };
+    /** Seller: the same upload on an assigned project (SellerProjectWriteSerializer accepts portfolio_image). */
+    async uploadSellerPortfolioImage(projectId, file) {
+        const body = new FormData();
+        body.append("portfolio_image", file);
+        return request(`/seller/projects/${projectId}/`, { method: "PATCH", body });
     },
 
     /** Staff: cover or gallery image for a service. JPEG/PNG/WebP/GIF up to 5 MB. */

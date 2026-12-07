@@ -6,28 +6,43 @@ import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { itemToPayload, sellerInvoiceToPayload, toCents } from '@/lib/schemas/billing';
 
-// The seller's project page (/dashboard/projects/[id]) still keeps the project in local state, so
-// the two "send new" hooks take an onDone callback from it instead of invalidating a query (3e).
-// The dashboard billing dialogs read seller documents from queryKeys.seller.projects, so the
-// draft actions below invalidate that.
+// Every seller billing mutation refreshes the dashboard's seller projects (the billing tab reads
+// documents embedded there); the two "send new" hooks also refresh the project page.
 
 const errorText = (err, fallback) => err?.data?.detail || err?.message || fallback;
 
 /** POST /seller/projects/{id}/proposals/ — one proposal per project; sending again replaces it. */
+function useRefreshSellerProject(projectId) {
+    const qc = useQueryClient();
+    return () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: queryKeys.seller.project(projectId) }),
+            qc.invalidateQueries({ queryKey: queryKeys.seller.projects }),
+        ]);
+}
+
 export function useSendSellerProposal(projectId) {
+    const refresh = useRefreshSellerProject(projectId);
     return useMutation({
         mutationFn: ({ title, body_md, amount }) =>
             api.sendSellerProposal(projectId, { title: title.trim(), body_md: body_md.trim(), amount: amount || undefined }),
-        onSuccess: () => toast.success('Proposal sent to the client.'),
+        onSuccess: () => {
+            toast.success('Proposal sent to the client.');
+            return refresh();
+        },
         onError: (err) => toast.error(errorText(err, 'The proposal was not sent.')),
     });
 }
 
 /** POST /seller/projects/{id}/invoices/ — creates the invoice already sent to the client. */
 export function useSendSellerInvoice(projectId) {
+    const refresh = useRefreshSellerProject(projectId);
     return useMutation({
         mutationFn: (values) => api.sendSellerInvoice(projectId, sellerInvoiceToPayload(values)),
-        onSuccess: (inv) => toast.success(inv?.number ? `Invoice ${inv.number} sent to the client.` : 'Invoice sent to the client.'),
+        onSuccess: (inv) => {
+            toast.success(inv?.number ? `Invoice ${inv.number} sent to the client.` : 'Invoice sent to the client.');
+            return refresh();
+        },
         onError: (err) => toast.error(errorText(err, 'The invoice was not sent.')),
     });
 }

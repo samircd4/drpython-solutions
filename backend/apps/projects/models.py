@@ -144,6 +144,10 @@ class ProjectFile(models.Model):
         return f"{self.project.id} - {self.name}"
 
 class ActivityLog(models.Model):
+    # Staff-only notes are activity entries with this prefix (AdminProjectAddNoteView). Clients and
+    # sellers never get them (ProjectDetailSerializer.get_activities).
+    NOTE_PREFIX = "📝 Note:"
+
     project = models.ForeignKey(
         Project, 
         on_delete=models.CASCADE, 

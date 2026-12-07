@@ -1,13 +1,13 @@
-'use client';
-
-import React from 'react';
-import { Terminal } from 'lucide-react';
-
+/** The project description as the client wrote it. */
 export default function ProjectBriefSection({ description }) {
     return (
-        <section>
-            <h4 className="text-[8px] font-black text-slate-600 uppercase tracking-widest mb-2 flex items-center gap-2"><Terminal size={11} className="text-brand-teal" /> Project Brief</h4>
-            <p className="text-slate-300 text-sm leading-relaxed italic">{description || 'No detailed brief provided.'}</p>
+        <section aria-labelledby="brief-heading" className="space-y-2">
+            <h2 id="brief-heading" className="text-sm font-medium text-foreground">Brief</h2>
+            {description ? (
+                <p className="text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{description}</p>
+            ) : (
+                <p className="text-sm text-muted-foreground">No brief yet.</p>
+            )}
         </section>
     );
 }

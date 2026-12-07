@@ -15,7 +15,7 @@ import { emptySellerInvoice, sellerInvoiceSchema } from '@/lib/schemas/billing';
 const FIELDS = ['due_date', 'notes', 'items'];
 const fresh = () => structuredClone(emptySellerInvoice);
 
-/** Seller: create an invoice for the project and send it to the client. `onSent(invoice)` refreshes the page. */
+/** Seller: create an invoice for the project and send it to the client. The project page refreshes itself (useSendSellerInvoice). */
 export default function SellerInvoiceDialog({ open, onOpenChange, project, onSent }) {
     const send = useSendSellerInvoice(project?.id);
     const form = useForm({ resolver: zodResolver(sellerInvoiceSchema), defaultValues: fresh() });
