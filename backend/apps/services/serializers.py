@@ -145,9 +145,10 @@ class SellerServiceWriteSerializer(serializers.ModelSerializer):
     delivery_time = serializers.CharField(max_length=100, trim_whitespace=True)
     description = serializers.CharField(max_length=500, allow_blank=True, required=False)
     long_description = serializers.CharField(max_length=20000, allow_blank=True, required=False)
-    cover_image_url = serializers.URLField(max_length=500, allow_blank=True, required=False)
+    # An http(s) URL or a site path (/media/…, /images/…): services.clean_image_ref.
+    cover_image_url = serializers.CharField(max_length=500, allow_blank=True, required=False)
     gallery = serializers.ListField(
-        child=serializers.URLField(max_length=500),
+        child=serializers.CharField(max_length=500),
         max_length=service_rules.MAX_GALLERY_IMAGES,
         required=False,
         error_messages={"max_length": f"Add at most {service_rules.MAX_GALLERY_IMAGES} gallery images."},
@@ -164,6 +165,12 @@ class SellerServiceWriteSerializer(serializers.ModelSerializer):
             'features', 'faqs', 'roadmap', 'tiers', 'cover_image_url', 'gallery',
         ]
         read_only_fields = ['id', 'slug']
+
+    def validate_cover_image_url(self, value):
+        return service_rules.clean_image_ref(value)
+
+    def validate_gallery(self, value):
+        return [service_rules.clean_image_ref(v) for v in value if (v or "").strip()]
 
     def validate_features(self, value):
         return service_rules.clean_string_list(value, "features", "Highlights")

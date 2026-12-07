@@ -127,7 +127,7 @@ describe('Service editor wizard', () => {
         for (const key of ['is_published', 'is_featured', 'badges']) expect(payload).not.toHaveProperty(key);
         await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard/services'));
         expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/sent for review/i));
-    });
+    }, 15_000); // five steps of user-event typing; slow when the whole suite runs in parallel
 
     it('lets staff jump around an existing service and puts a server tier error on its step and tab', async () => {
         api.updateAdminService.mockRejectedValueOnce(

@@ -14,7 +14,7 @@ import {
 import { buttonVariants } from '@/components/ui/button';
 
 /**
- * Confirmation for destructive actions (replaces confirm() and ConfirmDangerModal).
+ * Confirmation for destructive actions (replaces confirm() and the old ConfirmDangerModal).
  * The dialog stays open while `pending`; close it from the mutation's onSuccess.
  */
 export default function ConfirmDialog({
@@ -23,6 +23,7 @@ export default function ConfirmDialog({
     title,
     description,
     confirmLabel = 'Delete',
+    cancelLabel = 'Cancel', // say what is kept when the action is itself a cancel ("Keep project")
     pending = false,
     destructive = true,
     onConfirm,
@@ -35,7 +36,7 @@ export default function ConfirmDialog({
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
                     <AlertDialogAction
                         className={buttonVariants({ variant: destructive ? 'destructive' : 'default' })}
                         disabled={pending}

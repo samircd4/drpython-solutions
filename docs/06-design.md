@@ -264,8 +264,8 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `button` | All buttons. Variants: `default` (teal), `destructive`, `outline`, `secondary`, `ghost`, `link` |
 | `input`, `textarea`, `label`, `select`, `checkbox`, `switch`, `radio-group` | All forms (login, register, settings, start-project wizard, service editor, CMS) |
 | `form` (react-hook-form + zod) | Validated forms. Can reuse the rules in `lib/schemas.js` |
-| `dialog` | `components/AdminModal.jsx`, dashboard `modals/` |
-| `alert-dialog` | `components/ConfirmDangerModal.jsx` (delete, cancel project, reject proposal) |
+| `dialog` | Dashboard `modals/` (`AdminModal` is gone, 6e) |
+| `alert-dialog` | `components/admin/ConfirmDialog.jsx` for delete, cancel project, reject proposal (`ConfirmDangerModal` is gone, 6e) |
 | `sheet` | Admin project drawer, `SellerProjectDrawer.jsx`, mobile navigation |
 | `dropdown-menu` | `UserAvatarDropdown.jsx`, `NotificationDropdown.jsx`, row actions |
 | `popover` + `calendar` | `components/ui/DatePicker.jsx` |

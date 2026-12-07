@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { FileInput, ImageOff, Loader2, RefreshCw, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ACCEPTED_IMAGE_TYPES } from '@/lib/media';
+import { ACCEPTED_IMAGE_TYPES, imageSrc } from '@/lib/media';
 
 /**
  * One image: a URL input with an Upload button, or (`allowUrl={false}`) upload from the computer
@@ -114,7 +114,7 @@ export default function ImageUrlField({
                         </div>
                     ) : (
                         // eslint-disable-next-line @next/next/no-img-element -- remote or uploaded media
-                        <img src={value} alt={`${label[0].toUpperCase()}${label.slice(1)} preview`} className="size-full object-cover" onError={() => setBroken(true)} />
+                        <img src={imageSrc(value)} alt={`${label[0].toUpperCase()}${label.slice(1)} preview`} className="size-full object-cover" onError={() => setBroken(true)} />
                     )}
                     <div className="absolute top-2 right-2 flex gap-1.5">
                         {!allowUrl && (

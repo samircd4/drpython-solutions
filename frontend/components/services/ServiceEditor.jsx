@@ -26,6 +26,7 @@ import {
     useUploadSellerServiceImage,
 } from '@/hooks/useServiceEditor';
 import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
+import { IMAGE_FILE_RULES, SERVICE_IMAGE_SIZE, imageSrc } from '@/lib/media';
 import { SERVICE_LIMITS, TIER_KEYS, serviceErrorPaths, serviceSchema, toServiceFormValues, toServicePayload } from '@/lib/schemas/services';
 import { formatPrice, parsePrice } from '@/lib/service-utils';
 import { cn } from '@/lib/utils';
@@ -173,7 +174,7 @@ function ReviewStep({ control, cfg, service, goTo, disabled }) {
                 <SummaryRow label="Cover">
                     {v.cover_image_url ? (
                         // eslint-disable-next-line @next/next/no-img-element -- uploaded media
-                        <img src={v.cover_image_url} alt="Cover" className="h-16 w-28 rounded border border-border object-cover" />
+                        <img src={imageSrc(v.cover_image_url)} alt="Cover" className="h-16 w-28 rounded border border-border object-cover" />
                     ) : (
                         'Not set: the catalogue shows a placeholder.'
                     )}
@@ -265,6 +266,29 @@ function ReviewStep({ control, cfg, service, goTo, disabled }) {
  * - Images are uploaded from the computer only.
  * - Sellers' listings wait for staff review; staff publish directly and review sellers' listings.
  */
+/** What makes a good service image: the shape and size the catalogue card and service page show. */
+function ImageSizeTip() {
+    const { width, height, minWidth, minHeight } = SERVICE_IMAGE_SIZE;
+    return (
+        <Alert>
+            <Info aria-hidden />
+            <AlertDescription>
+                <ul className="list-disc space-y-1 pl-4">
+                    <li>
+                        <span className="font-medium text-foreground">Shape:</span> landscape 16:10, the shape of the catalogue card. Other shapes are cropped to fit.
+                    </li>
+                    <li>
+                        <span className="font-medium text-foreground">Size:</span> {width} × {height} px is ideal, at least {minWidth} × {minHeight} px. Smaller images look blurry on large screens.
+                    </li>
+                    <li>
+                        <span className="font-medium text-foreground">File:</span> {IMAGE_FILE_RULES} Keep text and faces away from the edges.
+                    </li>
+                </ul>
+            </AlertDescription>
+        </Alert>
+    );
+}
+
 export default function ServiceEditor({ scope, service = null }) {
     const router = useRouter();
     const cfg = SERVICE_SCOPES[scope];
@@ -506,7 +530,8 @@ export default function ServiceEditor({ scope, service = null }) {
                     )}
 
                     {current.id === 'images' && (
-                        <Section title="Images" description="JPEG, PNG, WebP or GIF from your computer, up to 5 MB each.">
+                        <Section title="Images" description="Upload them from your computer.">
+                            <ImageSizeTip />
                             <FormField
                                 control={control}
                                 name="cover_image_url"
@@ -519,7 +544,7 @@ export default function ServiceEditor({ scope, service = null }) {
                                         <FormDescription>
                                             {hasUploadedCover
                                                 ? 'A file uploaded in Django admin is the cover on the site; this one is used if that file is removed.'
-                                                : 'Shown on the catalogue card and at the top of the service page.'}
+                                                : `Shown on the catalogue card and at the top of the service page. Landscape, ideally ${SERVICE_IMAGE_SIZE.width} × ${SERVICE_IMAGE_SIZE.height} px.`}
                                         </FormDescription>
                                         <FormMessage />
                                     </FormItem>
@@ -542,7 +567,7 @@ export default function ServiceEditor({ scope, service = null }) {
                                                 disabled={pending}
                                             />
                                         </FormControl>
-                                        <FormDescription>Optional. Use the menu on an image to reorder it or make it the cover.</FormDescription>
+                                        <FormDescription>Optional, up to {SERVICE_LIMITS.gallery} images in the same 16:10 shape. Use the menu on an image to reorder it or make it the cover.</FormDescription>
                                         <FormMessage />
                                     </FormItem>
                                 )}

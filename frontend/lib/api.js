@@ -233,6 +233,15 @@ export function getFullMediaUrl(url) {
     return s;
 }
 
+/** PATCH body for completing a project: JSON, or multipart when an image goes with it. */
+function completionBody(image) {
+    if (!image) return JSON.stringify({ status: "completed" });
+    const body = new FormData();
+    body.append("status", "completed");
+    body.append("portfolio_image", image);
+    return body;
+}
+
 export function getFullAvatarUrl(avatarUrl) {
     if (!avatarUrl) return null;
     const s = String(avatarUrl).trim();
@@ -868,11 +877,14 @@ export const api = {
         });
     },
 
-    async completeAdminProject(id, extraData = {}) {
-        return request(`/admin/projects/${id}/`, {
-            method: "PATCH",
-            body: JSON.stringify({ status: "completed", ...extraData }),
-        });
+    /** Mark complete. `image` (optional File) is stored as the project's portfolio_image in the same request. */
+    async completeAdminProject(id, image) {
+        return request(`/admin/projects/${id}/`, { method: "PATCH", body: completionBody(image) });
+    },
+
+    /** Seller: mark an assigned project complete, with the same optional image. */
+    async completeSellerProject(id, image) {
+        return request(`/seller/projects/${id}/`, { method: "PATCH", body: completionBody(image) });
     },
 
     async acceptProjectCompletionImage(projectId) {
