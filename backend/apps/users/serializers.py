@@ -82,10 +82,15 @@ class SellerProfileSerializer(ChatSummaryFieldsMixin, serializers.ModelSerialize
             "id", "user_id", "username", "email", "full_name", "avatar", "name",
             "display_name", "title_headline", "bio", "skills", "seller_level",
             "rating", "reviews_count", "hourly_rate", "status", "timezone", "joined_at", "updated_at",
+            "slug", "is_public", "hidden_by_staff", "languages",
             "chat_thread_id", "unread_count", "last_message", "is_online"
         ]
         # timezone is set only through POST /auth/timezone/ (validated IANA name).
-        read_only_fields = ["id", "joined_at", "updated_at", "rating", "reviews_count", "timezone"]
+        # Public-profile fields are edited through /seller/profile/ and /admin/sellers/<id>/.
+        read_only_fields = [
+            "id", "joined_at", "updated_at", "rating", "reviews_count", "timezone",
+            "slug", "is_public", "hidden_by_staff", "languages",
+        ]
 
     def get_full_name(self, obj):
         if obj.user:
@@ -324,3 +329,137 @@ class PasswordChangeSerializer(serializers.Serializer):
             raise serializers.ValidationError({"new_password": list(exc.messages)})
         return attrs
 
+
+
+# ─── Public seller profiles ──────────────────────────────────────────────────
+
+def _seller_avatar_url(profile, request):
+    user = profile.user
+    if user and user.avatar:
+        return request.build_absolute_uri(user.avatar.url) if request is not None else user.avatar.url
+    return None
+
+
+def _seller_name(profile):
+    user = profile.user
+    return profile.display_name or user.get_full_name() or user.username
+
+
+class PublicSellerSerializer(serializers.ModelSerializer):
+    """What anyone may see about a seller. An allow-list: never email, hourly rate, status or ids."""
+
+    name = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+    completed_projects = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SellerProfile
+        fields = [
+            "slug", "name", "title_headline", "bio", "skills", "languages", "seller_level",
+            "rating", "reviews_count", "avatar_url", "joined_at", "timezone", "completed_projects",
+        ]
+        read_only_fields = fields
+
+    def get_name(self, obj):
+        return _seller_name(obj)
+
+    def get_avatar_url(self, obj):
+        return _seller_avatar_url(obj, self.context.get("request"))
+
+    def get_completed_projects(self, obj):
+        annotated = getattr(obj, "completed_projects", None)
+        if annotated is not None:
+            return annotated
+        from apps.users.services import completed_projects_count
+        return completed_projects_count(obj)
+
+
+class PublicSellerCardSerializer(PublicSellerSerializer):
+    """Directory card: no bio or languages."""
+
+    class Meta(PublicSellerSerializer.Meta):
+        fields = [
+            "slug", "name", "title_headline", "skills", "seller_level",
+            "rating", "reviews_count", "avatar_url", "joined_at", "completed_projects",
+        ]
+        read_only_fields = fields
+
+
+class SellerPublicProfileSerializer(serializers.ModelSerializer):
+    """GET/PATCH /seller/profile/ — the seller edits their own public profile."""
+
+    name = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+    is_visible = serializers.SerializerMethodField()
+    hidden_reason = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SellerProfile
+        fields = [
+            "id", "slug", "display_name", "name", "title_headline", "bio", "skills", "languages",
+            "is_public", "hidden_by_staff", "status", "seller_level", "rating", "reviews_count",
+            "avatar_url", "is_visible", "hidden_reason",
+        ]
+        read_only_fields = [
+            "id", "name", "hidden_by_staff", "status", "seller_level", "rating", "reviews_count",
+            "avatar_url", "is_visible", "hidden_reason",
+        ]
+        extra_kwargs = {
+            "display_name": {"max_length": 80},
+            "title_headline": {"max_length": 120},
+            "bio": {"max_length": 3000},
+            # Validated by apps.users.services.validate_seller_slug, not the model field.
+            "slug": {"validators": [], "required": False},
+        }
+
+    def get_name(self, obj):
+        return _seller_name(obj)
+
+    def get_avatar_url(self, obj):
+        return _seller_avatar_url(obj, self.context.get("request"))
+
+    def get_is_visible(self, obj):
+        from apps.users.services import seller_visibility
+        return seller_visibility(obj)[0]
+
+    def get_hidden_reason(self, obj):
+        from apps.users.services import seller_visibility
+        return seller_visibility(obj)[1]
+
+    def validate_slug(self, value):
+        from apps.users.services import validate_seller_slug
+        return validate_seller_slug(value, self.instance)
+
+    def validate_skills(self, value):
+        from apps.users.services import clean_skills
+        return clean_skills(value)
+
+    def validate_languages(self, value):
+        from apps.users.services import clean_languages
+        return clean_languages(value)
+
+
+class AdminSellerProfileSerializer(SellerPublicProfileSerializer):
+    """GET/PATCH /admin/sellers/<id>/ — staff may also set level, status and force-hide."""
+
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta(SellerPublicProfileSerializer.Meta):
+        fields = SellerPublicProfileSerializer.Meta.fields + ["username", "email", "hourly_rate", "joined_at"]
+        read_only_fields = [
+            "id", "name", "rating", "reviews_count", "avatar_url", "is_visible", "hidden_reason",
+            "username", "email", "joined_at",
+            # Opting in stays the seller's call; staff use hidden_by_staff.
+            "is_public",
+        ]
+
+
+class PublicSellerContactSerializer(serializers.Serializer):
+    """POST /public/sellers/<slug>/contact/ — becomes a Lead tagged to the seller."""
+
+    client_name = serializers.CharField(max_length=255)
+    client_email = serializers.EmailField()
+    title = serializers.CharField(max_length=255)
+    description = serializers.CharField(max_length=5000)
+    estimated_budget = serializers.CharField(max_length=100, required=False, allow_blank=True)

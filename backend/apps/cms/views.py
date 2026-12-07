@@ -26,6 +26,16 @@ from .serializers import (
 )
 
 
+def _filter_by_seller(queryset, request):
+    """?seller=<slug> — only the author's items, and only while their profile is public."""
+    seller = request.query_params.get("seller")
+    if not seller:
+        return queryset
+    from apps.users.models import SellerProfile
+    users = SellerProfile.objects.public().filter(slug=seller).values("user_id")
+    return queryset.filter(author_id__in=users)
+
+
 # ─── Public Endpoints ─────────────────────────────────────────────────────────
 
 class PublicPortfolioListView(generics.ListAPIView):
@@ -37,6 +47,9 @@ class PublicPortfolioListView(generics.ListAPIView):
     queryset = PortfolioItem.objects.filter(is_published=True).prefetch_related("tags").all().order_by("-created_at")
     search_fields = ["title", "description", "challenge", "solution"]
     filterset_fields = ["tags__name", "category"]
+
+    def get_queryset(self):
+        return _filter_by_seller(super().get_queryset().select_related("author__seller_profile"), self.request)
 
 
 class PublicPortfolioDetailView(APIView):
@@ -68,6 +81,9 @@ class PublicBlogListView(generics.ListAPIView):
     queryset = BlogPost.objects.filter(published=True).prefetch_related("tags").order_by("-published_at")
     search_fields = ["title", "content_markdown"]
     filterset_fields = ["tags__name"]
+
+    def get_queryset(self):
+        return _filter_by_seller(super().get_queryset().select_related("author__seller_profile"), self.request)
 
 
 class PublicBlogDetailView(APIView):

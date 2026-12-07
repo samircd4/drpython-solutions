@@ -698,3 +698,40 @@ class SellerTagListView(generics.ListAPIView):
 
     def get_queryset(self):
         return TechTag.objects.order_by("name")
+
+
+# ─── Seller public profile & leads ───────────────────────────────────────────
+
+from apps.leads.models import Lead
+from apps.leads.serializers import LeadSerializer
+from apps.users.serializers import SellerPublicProfileSerializer
+
+
+def _own_seller_profile(user):
+    """The requester's own SellerProfile; staff without one get a 404 here."""
+    profile = getattr(user, "seller_profile", None) if hasattr(user, "seller_profile") else None
+    if profile is None:
+        from django.http import Http404
+        raise Http404("No seller profile.")
+    return profile
+
+
+class SellerPublicProfileView(generics.RetrieveUpdateAPIView):
+    """GET/PATCH /seller/profile/ — the seller's own public-profile fields and visibility."""
+    permission_classes = [IsSellerPermission]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = SellerPublicProfileSerializer
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_object(self):
+        return _own_seller_profile(self.request.user)
+
+
+class SellerLeadListView(generics.ListAPIView):
+    """GET /seller/leads/ — leads sent from this seller's public profile (read-only)."""
+    permission_classes = [IsSellerPermission]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    serializer_class = LeadSerializer
+
+    def get_queryset(self):
+        return Lead.objects.filter(seller=_own_seller_profile(self.request.user)).order_by("-created_at")

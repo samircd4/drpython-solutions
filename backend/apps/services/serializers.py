@@ -95,18 +95,23 @@ class ServiceSerializer(serializers.ModelSerializer):
     def get_seller(self, obj):
         seller_profile = obj.seller_profile
         if seller_profile:
+            from apps.users.services import public_seller_slug
             name = seller_profile.display_name or seller_profile.user.get_full_name() or seller_profile.user.username
+            avatar = seller_profile.user.avatar
             return {
                 "name": name,
-                "avatar": None,
+                "avatar": _build_abs_url(avatar.url, self.context.get('request')) if avatar else None,
                 "level": seller_profile.seller_level,
                 "rating": seller_profile.rating,
                 "reviews": seller_profile.reviews_count,
                 "seller_profile_id": seller_profile.id,
+                # Set only while the seller's profile page is public; the UI links to /sellers/<slug>.
+                "slug": public_seller_slug(seller_profile),
             }
 
         return {
             "name": obj.seller_name,
+            "slug": None,
             "avatar": None,
             "level": obj.seller_level,
             "rating": obj.rating,

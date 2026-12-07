@@ -18,6 +18,14 @@ def _abs_url(url, request=None):
     return url
 
 
+
+def _author_seller_slug(user):
+    """The author's /sellers/<slug> while their profile is public, else None."""
+    if not user or not hasattr(user, "seller_profile"):
+        return None
+    from apps.users.services import public_seller_slug
+    return public_seller_slug(user.seller_profile)
+
 class GalleryMixin:
     """Read: `gallery` as absolute URLs, blanks and blob: previews dropped."""
 
@@ -71,12 +79,13 @@ class PortfolioItemSerializer(GalleryMixin, serializers.ModelSerializer):
     author_username = serializers.CharField(source="author.username", read_only=True)
     author_full_name = serializers.SerializerMethodField()
     author_avatar_url = serializers.SerializerMethodField()
+    author_seller_slug = serializers.SerializerMethodField()
 
     class Meta:
         model = PortfolioItem
         fields = [
             "id", "title", "slug", "category", "client_name", "author_username",
-            "author_full_name", "author_avatar_url", "description", "challenge", 
+            "author_full_name", "author_avatar_url", "author_seller_slug", "description", "challenge", 
             "solution", "content_markdown", "cover_image_url", "image", 
             "technologies", "tags", "impact_metric", "live_url", "github_url", 
             "created_at", "updated_at", "is_published", "gallery", "cover_url",
@@ -89,6 +98,9 @@ class PortfolioItemSerializer(GalleryMixin, serializers.ModelSerializer):
         if obj.image:
             return _abs_url(obj.image.url, request)
         return _abs_url(obj.cover_image_url, request)
+
+    def get_author_seller_slug(self, obj):
+        return _author_seller_slug(obj.author)
 
     def get_author_full_name(self, obj):
         if obj.author:
@@ -149,6 +161,7 @@ class BlogPostSerializer(GalleryMixin, serializers.ModelSerializer):
     cover_url = serializers.SerializerMethodField()
     author_username = serializers.CharField(source="author.username", read_only=True)
     author_avatar_url = serializers.SerializerMethodField()
+    author_seller_slug = serializers.SerializerMethodField()
     featured_image = serializers.ImageField(use_url=True, allow_null=True, required=False)
     read_time_minutes = serializers.SerializerMethodField()
     comments_count = serializers.SerializerMethodField()
@@ -158,11 +171,14 @@ class BlogPostSerializer(GalleryMixin, serializers.ModelSerializer):
         fields = [
             "id", "title", "slug", "content_markdown", "featured_image",
             "cover_image_url", "cover_url", "gallery",
-            "author_username", "author_avatar_url", "published", "published_at",
+            "author_username", "author_avatar_url", "author_seller_slug", "published", "published_at",
             "tags", "created_at", "updated_at", "read_time_minutes", "views_count",
             "likes_count", "comments_count"
         ]
         read_only_fields = ["id", "created_at", "updated_at", "views_count", "likes_count"]
+
+    def get_author_seller_slug(self, obj):
+        return _author_seller_slug(obj.author)
 
     def get_author_avatar_url(self, obj):
         if obj.author and obj.author.avatar:

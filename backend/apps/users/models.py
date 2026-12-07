@@ -138,6 +138,17 @@ class ClientProfile(models.Model):
         return self.company_name or self.user.username
 
 
+class SellerProfileQuerySet(models.QuerySet):
+    def public(self):
+        """Profiles anyone may see at /sellers/<slug>: opted in, active, not hidden by staff."""
+        return self.filter(
+            is_public=True,
+            hidden_by_staff=False,
+            status="active",
+            user__is_active=True,
+        ).exclude(slug__isnull=True).exclude(slug="")
+
+
 class SellerProfile(models.Model):
     STATUS_CHOICES = [
         ('active', 'Active'),
@@ -150,21 +161,33 @@ class SellerProfile(models.Model):
     user            = models.OneToOneField(CustomUser, on_delete=models.CASCADE, related_name="seller_profile")
     
     display_name    = models.CharField(max_length=255, blank=True)
+    slug            = models.SlugField(max_length=60, unique=True, null=True, blank=True, help_text="Public URL: /sellers/<slug>")
     title_headline  = models.CharField(max_length=255, blank=True, help_text="e.g. Senior Python Developer & Web Scraping Expert")
     bio             = models.TextField(blank=True, help_text="Full bio or about description")
     skills          = models.JSONField(default=list, blank=True, help_text="List of skill strings")
+    languages       = models.JSONField(default=list, blank=True, help_text='List of {"name": "English", "level": "fluent"}')
     seller_level    = models.CharField(max_length=50, default="Level 1 Seller")
-    rating          = models.FloatField(default=5.0)
+    # Denormalized from ProjectReview by apps.users.services.recompute_seller_rating; 0 = no reviews yet.
+    rating          = models.FloatField(default=0)
     reviews_count   = models.IntegerField(default=0)
     hourly_rate     = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     status          = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    is_public       = models.BooleanField(default=False, help_text="The seller opted in to a public profile page")
+    hidden_by_staff = models.BooleanField(default=False, help_text="Staff force-hide; the seller cannot override it")
     timezone        = models.CharField(max_length=50, blank=True, help_text='IANA name, e.g. "Asia/Dhaka"; reported by the browser')
     joined_at       = models.DateTimeField(auto_now_add=True)
     updated_at      = models.DateTimeField(auto_now=True)
 
+    objects = SellerProfileQuerySet.as_manager()
+
     def save(self, *args, **kwargs):
         if not self.id:
             self.id = generate_custom_id(SellerProfile, "SLR-", 3)
+        if not self.slug:
+            from apps.users.services import generate_unique_seller_slug
+            self.slug = generate_unique_seller_slug(
+                self.display_name or self.user.get_full_name() or self.user.username, exclude_pk=self.pk
+            )
         super().save(*args, **kwargs)
         if self.user:
             self.user.sync_user_role()
