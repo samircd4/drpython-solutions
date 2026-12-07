@@ -1,3 +1,4 @@
+from django.db import transaction
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from rest_framework import generics, status, permissions
@@ -317,35 +318,38 @@ class SellerInvoiceCreateView(APIView):
                 return Response({"items": ["Quantities start at 1 and amounts can't be negative."]}, status=status.HTTP_400_BAD_REQUEST)
             lines.append((str(item.get("description") or "Service deliverable")[:255], qty, unit_cents))
 
-        invoice = Invoice.objects.create(
-            project=project,
-            status="sent",
-            notes=notes,
-            due_date=due_date if due_date else None
-        )
-        invoice.ensure_number()
-        invoice.save()
-
-        total_cents = 0
-        for desc, qty, unit_cents in lines:
-            amt_cents = qty * unit_cents
-            total_cents += amt_cents
-
-            InvoiceItem.objects.create(
-                invoice=invoice,
-                description=desc,
-                quantity=qty,
-                unit_amount_cents=unit_cents,
-                amount_cents=amt_cents
+        # Built as a draft and sent last, in one transaction: the "invoice sent" notification
+        # (apps.notifications.signals) then carries the final number and total.
+        with transaction.atomic():
+            invoice = Invoice.objects.create(
+                project=project,
+                status="draft",
+                notes=notes,
+                due_date=due_date if due_date else None
             )
+            invoice.ensure_number()
 
-        invoice.amount_total_cents = total_cents
-        invoice.save()
+            total_cents = 0
+            for desc, qty, unit_cents in lines:
+                amt_cents = qty * unit_cents
+                total_cents += amt_cents
 
-        ActivityLog.objects.create(
-            project=project,
-            action_text=f"Seller issued invoice #{invoice.number} (${total_cents/100:.2f})"
-        )
+                InvoiceItem.objects.create(
+                    invoice=invoice,
+                    description=desc,
+                    quantity=qty,
+                    unit_amount_cents=unit_cents,
+                    amount_cents=amt_cents
+                )
+
+            invoice.amount_total_cents = total_cents
+            invoice.status = "sent"
+            invoice.save()
+
+            ActivityLog.objects.create(
+                project=project,
+                action_text=f"Seller issued invoice #{invoice.number} (${total_cents/100:.2f})"
+            )
         return Response(InvoiceSerializer(invoice).data, status=status.HTTP_201_CREATED)
 
 

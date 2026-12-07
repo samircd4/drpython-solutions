@@ -96,6 +96,11 @@ erDiagram
 | `GuestChatSession` | `id` UUID, name, email, page_url, `timezone` (IANA, from the browser; validated; empty if unknown), `country` (from the widget's IP lookup when the chat is opened; empty if unknown), is_online. Migration `chat.0004` |
 | `GuestChatMessage` | session, text, `from_guest` (False means an admin reply), is_read |
 
+### notifications
+| Model | Key fields |
+|---|---|
+| `Notification` | recipient → user (`CASCADE`), `role` (`buyer` or `seller`: which dashboard shows it), `kind` (`invoice_sent`, `invoice_paid`, `proposal_sent`, `proposal_responded`, `project_status`, `milestone_updated`, `review_received`), title, body, `link` (relative frontend path), `read_at` (null = unread), created_at. Plain auto id. Index on (recipient, role, read_at). Migration `notifications.0001` |
+
 ### cms
 | Model | Key fields |
 |---|---|
@@ -132,6 +137,7 @@ Proposals, invoices, milestones, files and messages use integer PKs. Guest sessi
   - `Project.paid_amount` = sum of that project's **paid** invoices
   - `ClientProfile.lifetime_value` = sum of all of the client's **paid** invoices
 - `Project.progress` comes from milestone completion.
+- `notifications/signals.py`: an `Invoice` moving to `sent` or `paid`, a `Proposal` moving to `sent`, `accepted` or `rejected`, and a `Milestone` turning `done` create notices (`apps/notifications/services.py` decides who gets them). Project stage/status changes, a client cancel and both reviews call the same service from `apps/projects/services.py`. A failed notice is logged and never undoes the change it reports.
 - `InvoiceItem.amount_cents = quantity × unit_amount_cents`.
 
 ## 5. Migrations

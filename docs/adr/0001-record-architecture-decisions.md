@@ -28,3 +28,4 @@ We record significant decisions as short Architecture Decision Records in `docs/
 | [0010](0010-react-hook-form-zod.md) | react-hook-form + zod for forms | Accepted (pending) |
 | [0011](0011-services-layer.md) | Business logic in a per-app `services.py` layer | Accepted |
 | [0012](0012-public-design-system-v1.md) | Lock public design system v1 (paper + deep teal) | Accepted |
+| [0013](0013-in-app-notifications.md) | In-app notifications fired from status changes, polled by the dashboard | Accepted |

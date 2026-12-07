@@ -760,6 +760,27 @@ export const api = {
         });
     },
 
+    // ─── Notifications (client and seller dashboards) ─────────────────────────
+    // `audience` is "client" (buyer dashboard) or "seller"; each has its own notices.
+
+    /** GET /{audience}/notifications/ → { count, next, previous, results: [newest first] } */
+    async getNotifications(audience, { page = 1 } = {}) {
+        return request(`/${audience}/notifications/?page=${page}`);
+    },
+
+    /** GET /{audience}/notifications/unread-count/ → { unread } */
+    async getUnreadNotificationCount(audience) {
+        return request(`/${audience}/notifications/unread-count/`);
+    },
+
+    async markNotificationRead(audience, id) {
+        return request(`/${audience}/notifications/${id}/read/`, { method: "POST" });
+    },
+
+    async markAllNotificationsRead(audience) {
+        return request(`/${audience}/notifications/read-all/`, { method: "POST" });
+    },
+
     // ─── Client Dashboard ─────────────────────────────────────────────────────
 
     async getClientProjects() {
