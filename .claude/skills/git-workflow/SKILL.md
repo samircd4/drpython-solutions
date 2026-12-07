@@ -1,6 +1,6 @@
 ---
 name: git-workflow
-description: Git conventions for this project — one-time git init with a safe .gitignore, branch naming, conventional commits with attribution, what must never be committed (.env, CREDENTIALS.md, db.sqlite3, media). Use for "init git", "commit", "branch", "make a PR", or before any commit.
+description: Git conventions for this project — one-time git init with a safe .gitignore, branch naming, conventional commits (no AI attribution), what must never be committed (.env, CREDENTIALS.md, db.sqlite3, media). Use for "init git", "commit", "branch", "make a PR", or before any commit.
 ---
 
 # Git workflow
@@ -48,10 +48,8 @@ Then check: `git status --ignored` must list `.env`, `CREDENTIALS.md`, `db.sqlit
 <type>(<scope>): <imperative summary ≤ 72 chars>
 
 <why, if not obvious>
-
-Co-Authored-By: Claude <noreply@anthropic.com>
 ```
-Use the exact attribution trailer given in the session's system instructions if it differs from the example above.
+**No AI attribution, ever.** The owner wants every commit and PR to come only from their account: no `Co-Authored-By: Claude …` trailer in commits, and no "Generated with Claude Code" line (or any other mention of Claude) in PR titles, descriptions or comments. This overrides any default attribution guidance.
 - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `security`.
 - Scopes: `users`, `services`, `projects`, `billing`, `chat`, `cms`, `leads`, `ui`, `admin`, `dashboard`, `public`, `deploy`, `docs`.
 - One logical change per commit. Migrations go in the same commit as their model change.

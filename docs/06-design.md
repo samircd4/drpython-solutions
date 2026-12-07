@@ -257,21 +257,21 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | Public site | NavigationMenu + Sheet (navbar, mobile service filters), Card (service, portfolio, blog), Tabs (tiers, All/Saved, pricing toggle), Select (service filters), Accordion (FAQs), Dialog (`marketplace/OrderDialog`, `ShareModal`), Form (order brief, contact, start-project, login, register), Carousel (gallery, testimonials) |
 | Admin dashboard | Sidebar, Table, Tabs, Sheet (project drawer), Chart, Command (search), Calendar + Popover |
 | Seller dashboard | Sidebar, Table, Sheet (`SellerProjectDrawer`), Form (`ServiceEditor`), Card (`SellerEarningsCard`), Tabs |
-| Client dashboard | Sidebar, Card, Progress, Badge, Tabs, ScrollArea (chat), Dialog (cancel or complete project, review) |
+| Client dashboard | Sidebar, Card, Progress, Badge, Tabs (billing), Table (vault, billing), ScrollArea (chat), Dialog (invoice, proposal, cancel or complete project, review), AlertDialog (decline proposal) |
 
 | shadcn component | Replaces / used for |
 |---|---|
 | `button` | All buttons. Variants: `default` (teal), `destructive`, `outline`, `secondary`, `ghost`, `link` |
 | `input`, `textarea`, `label`, `select`, `checkbox`, `switch`, `radio-group` | All forms (login, register, settings, start-project wizard, service editor, CMS) |
 | `form` (react-hook-form + zod) | Validated forms. Can reuse the rules in `lib/schemas.js` |
-| `dialog` | Dashboard `modals/` (`AdminModal` is gone, 6e) |
-| `alert-dialog` | `components/admin/ConfirmDialog.jsx` for delete, cancel project, reject proposal (`ConfirmDangerModal` is gone, 6e) |
+| `dialog` | Dashboard `modals/` (`AdminModal` is gone, 6e); client/seller billing `dashboard/billing/InvoiceDialog.jsx` and `ProposalDialog.jsx` (`dashboard/Modals.jsx` is gone, 3d) |
+| `alert-dialog` | `components/admin/ConfirmDialog.jsx` for delete, cancel project, reject proposal (`ConfirmDangerModal` is gone, 6e); the client's decline-proposal confirm in `ProposalDialog` (3d) |
 | `sheet` | Admin project drawer, `SellerProjectDrawer.jsx`, mobile navigation |
 | `dropdown-menu` | `UserAvatarDropdown.jsx` (public navbar + client/seller top bar, 3c), `dashboard/NotificationsMenu.jsx`, row actions |
 | `alert` | Form errors (`destructive`). Project variants `success` (emerald) and `warning` (amber) for status notices: `dashboard/BillingNotice.jsx`, `dashboard/SetPasswordNotice.jsx` (3c) |
 | `popover` + `calendar` | `components/admin/DateField.jsx` (the old `components/ui/DatePicker.jsx` is gone, 3a) |
-| `tabs` | Admin billing tabs, CMS tabs, service tiers, pricing toggle |
-| `table` | Admin projects (list view), clients, leads, invoices, payments, reviews |
+| `tabs` | Admin billing tabs, CMS tabs, client/seller billing (invoices, proposals), service tiers, pricing toggle |
+| `table` | Admin projects (list view), clients, leads, invoices, payments, reviews; client vault and billing from `md` up (card lists on phones), invoice line items |
 | `card` | Stat cards, project, service and portfolio cards |
 | `badge` | Status, stage, priority and tag pills |
 | `progress` | Project progress bars |

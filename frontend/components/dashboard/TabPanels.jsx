@@ -26,14 +26,7 @@ export default function DashboardTabPanels(props) {
                 isSellerMode
                     ? <SellerProjectsTab key="seller-projects" />
                     : (
-                        <ProjectsTab
-                            key="buyer-projects"
-                            filteredProjects={props.filteredProjects}
-                            totalInvestment={props.totalInvestment}
-                            activeProjectsCount={props.activeProjectsCount}
-                            deliverablesCount={props.deliverablesCount}
-                            searchQuery={props.searchQuery}
-                        />
+                        <ProjectsTab key="buyer-projects" />
                     )
             )}
 
@@ -54,7 +47,7 @@ export default function DashboardTabPanels(props) {
 
             {/* ── Vault ── */}
             {props.activeTab === 'vault' && (
-                <VaultTab key="vault" vaultFiles={props.vaultFiles} />
+                <VaultTab key="vault" />
             )}
 
             {/* ── Communications ── */}
@@ -64,20 +57,7 @@ export default function DashboardTabPanels(props) {
 
             {/* ── Billing ── */}
             {props.activeTab === 'billing' && (
-                <BillingTab
-                    key="billing"
-                    billingNotice={props.billingNotice}
-                    billingView={props.billingView}
-                    setBillingView={props.setBillingView}
-                    clientInvoices={props.clientInvoices}
-                    clientProposals={props.clientProposals}
-                    billingDocsLoading={props.billingDocsLoading}
-                    billingDocsError={props.billingDocsError}
-                    onViewInvoice={props.onViewInvoice}
-                    onPrintInvoice={props.onPrintInvoice}
-                    onPayInvoice={props.onPayInvoice}
-                    onViewProposal={props.onViewProposal}
-                />
+                <BillingTab key="billing" />
             )}
 
             {/* ── Settings ── */}

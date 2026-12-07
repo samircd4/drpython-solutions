@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -21,6 +23,8 @@ from apps.projects.models import Project
 
 from .models import Proposal, Invoice, InvoiceItem, Payment
 from .serializers import ProposalSerializer, InvoiceSerializer, InvoiceItemSerializer, PaymentSerializer
+
+logger = logging.getLogger(__name__)
 
 try:  # optional at runtime until deps installed
     import stripe  # type: ignore
@@ -292,12 +296,16 @@ class ClientProposalRespondView(APIView):
                 project.save(update_fields=["value"])  
 
                 # Create a draft invoice representing the accepted proposal amount so client has a payable invoice
-                invoice = Invoice.objects.create(
+                invoice = Invoice(
                     project=project,
                     status=Invoice.Status.DRAFT,
                     currency="usd",
                     amount_total_cents=0,
                 )
+                # Numbered before the first save: recalculate_totals() below only writes the total,
+                # so a number set after create() was never stored ("#18" instead of INV-0007).
+                invoice.ensure_number()
+                invoice.save()
                 InvoiceItem.objects.create(
                     invoice=invoice,
                     description=f"Accepted proposal: {proposal.title}",
@@ -305,11 +313,10 @@ class ClientProposalRespondView(APIView):
                     unit_amount_cents=proposal.amount_cents,
                     amount_cents=proposal.amount_cents,
                 )
-                invoice.ensure_number()
                 invoice.recalculate_totals()
         except Exception:
-            # Don't block proposal response flow on auxiliary billing errors
-            pass
+            # Don't block the client's answer on the follow-up invoice, but say why it's missing.
+            logger.exception("Could not create the invoice for accepted proposal %s", proposal.pk)
 
         from apps.projects.models import ActivityLog
         ActivityLog.objects.create(

@@ -1,208 +1,325 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { centsToMoney, invoicePaymentLabel } from '@/lib/utils/formatters';
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { CreditCard, FileSignature, Loader2, Printer, Receipt, TriangleAlert } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
+import StatusBadge from '@/components/admin/StatusBadge';
+import InvoiceDialog from '@/components/dashboard/billing/InvoiceDialog';
+import ProposalDialog, { proposalBudget } from '@/components/dashboard/billing/ProposalDialog';
+import useDashboard, { useDashboardData } from '@/hooks/useDashboard';
+import { openInvoicePrint, usePayInvoice } from '@/hooks/useDashboardBilling';
 import { canPayInvoice } from '@/lib/utils/billing-utils';
+import { centsToMoney, invoicePaymentLabel, valueToMoney } from '@/lib/utils/formatters';
 
-const valueToMoney = (value) => {
-    const numeric = Number(value || 0);
-    if (!Number.isFinite(numeric)) return '0.00';
-    return numeric.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-};
+const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '—');
+const invoiceMoney = (inv) => `${(inv.currency || 'usd').toUpperCase()} ${centsToMoney(inv.amount_total_cents)}`;
+const sameDoc = (a, sel) => sel && String(a._projectId) === String(sel.projectId) && a.id === sel.id;
 
-export default function BillingTab({
-    billingNotice,
-    billingView,
-    setBillingView,
-    clientInvoices,
-    clientProposals,
-    billingDocsLoading,
-    billingDocsError,
-    onViewInvoice,
-    onPrintInvoice,
-    onPayInvoice,
-    onViewProposal,
-}) {
-    const pendingCount = clientProposals.filter((p) => p.status === 'sent').length;
+function CountBadge({ count, label }) {
+    if (!count) return null;
+    return (
+        <Badge className="h-5 min-w-5 rounded-full px-1.5 tabular-nums" aria-label={label}>
+            {count}
+        </Badge>
+    );
+}
+
+function BillingSkeleton() {
+    return (
+        <div className="space-y-2" aria-busy="true">
+            <span className="sr-only">Loading billing…</span>
+            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
+        </div>
+    );
+}
+
+function InvoiceActions({ invoice, isSellerView, onView, onPay, paying }) {
+    return (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => onView(invoice)}>
+                View
+            </Button>
+            {/* The print view is client-only (/client/.../print/ 404s for the seller). */}
+            {!isSellerView && (
+                <Button variant="ghost" size="icon-sm" onClick={() => openInvoicePrint(invoice)} aria-label={`Print invoice ${invoice.number || invoice.id}`}>
+                    <Printer />
+                </Button>
+            )}
+            {!isSellerView && canPayInvoice(invoice.status) && (
+                <Button size="sm" disabled={paying} onClick={() => onPay(invoice)}>
+                    {paying ? <Loader2 className="animate-spin" /> : <CreditCard />}
+                    Pay now
+                </Button>
+            )}
+        </div>
+    );
+}
+
+function InvoicesPanel({ invoices, isSellerView, onView, onPay, payingId }) {
+    if (invoices.length === 0) {
+        return (
+            <Card>
+                <EmptyState
+                    icon={Receipt}
+                    title="No invoices yet"
+                    description={isSellerView
+                        ? 'Send an invoice from a project page and it shows up here.'
+                        : 'Invoices for your projects appear here once the team sends them.'}
+                >
+                    <Button asChild variant="outline" size="sm" className="mt-2">
+                        <Link href="/dashboard/projects">Go to projects</Link>
+                    </Button>
+                </EmptyState>
+            </Card>
+        );
+    }
+
+    const status = (inv) => (isSellerView ? inv.status : invoicePaymentLabel(inv.status));
 
     return (
-        <motion.div key="billing" initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}>
-            <div className="mb-6">
-                <h1 className="text-2xl font-black text-white mb-1 tracking-tight uppercase">Billing Ledger</h1>
-                <p className="text-muted text-xs">Invoices and proposals.</p>
-            </div>
-
-            <div className="flex items-center gap-2 mb-4">
-                <button
-                    type="button"
-                    onClick={() => setBillingView('invoices')}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all border flex items-center gap-2 ${billingView === 'invoices'
-                        ? 'bg-brand-teal/10 border-brand-teal/20 text-brand-teal'
-                        : 'bg-white/5 border-white/10 text-muted hover:text-white hover:bg-white/10'}
-        `}
-                >
-                    Invoices
-                    {clientInvoices.filter((inv) => inv.status !== 'paid' && inv.status !== 'void').length > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 rounded-full text-[8px] font-black bg-brand-red/20 text-brand-red border border-brand-red/30 animate-pulse">
-                            {clientInvoices.filter((inv) => inv.status !== 'paid' && inv.status !== 'void').length}
-                        </span>
-                    )}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setBillingView('proposals')}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all border flex items-center gap-2 ${billingView === 'proposals'
-                        ? 'bg-brand-teal/10 border-brand-teal/20 text-brand-teal'
-                        : 'bg-white/5 border-white/10 text-muted hover:text-white hover:bg-white/10'}
-        `}
-                >
-                    Proposals
-                    {pendingCount > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 rounded-full text-[8px] font-black bg-brand-red/20 text-brand-red border border-brand-red/30 animate-pulse">
-                            {pendingCount}
-                        </span>
-                    )}
-                </button>
-                {billingDocsLoading && <span className="ml-2 text-[10px] font-black uppercase tracking-widest text-muted">Loading…</span>}
-                {billingDocsError && <span className="ml-2 text-[10px] font-black uppercase tracking-widest text-brand-red">{billingDocsError}</span>}
-            </div>
-
-            {billingView === 'invoices' ? (
-                <div className="glass border-white/5 rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="min-w-[980px] w-full text-left">
-                            <thead>
-                                <tr className="bg-slate-950/60 text-[10px] font-black uppercase tracking-[0.16em] text-primary border-b border-white/10 sticky top-0 z-10 backdrop-blur">
-                                    <th className="px-6 py-4">Invoice</th>
-                                    <th className="px-6 py-4">Project</th>
-                                    <th className="px-6 py-4">Budget</th>
-                                    <th className="px-6 py-4">Issued</th>
-                                    <th className="px-6 py-4">Amount</th>
-                                    <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/10">
-                                {clientInvoices.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="7" className="px-6 py-10 text-center text-secondary text-sm">
-                                            No invoices yet.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    clientInvoices.map((inv, idx) => {
-                                        const issued = inv.issued_at || inv.created_at;
-                                        const paymentLabel = invoicePaymentLabel(inv.status);
-                                        const showPayNow = canPayInvoice(inv.status);
-                                        return (
-                                            <tr key={`${inv._projectId}-${inv.id}`} className={`${idx % 2 === 0 ? 'bg-white/[0.01]' : ''} hover:bg-white/[0.04] transition-colors`}>
-                                                <td className="px-6 py-4 font-black text-white text-xs">{inv.number || `#${inv.id}`}</td>
-                                                <td className="px-6 py-4 text-primary text-xs uppercase font-bold">{inv._projectTitle || inv.project}</td>
-                                                <td className="px-6 py-4 text-primary text-xs font-bold">USD {valueToMoney(inv._projectValue)}</td>
-                                                <td className="px-6 py-4 text-secondary text-xs">{issued ? new Date(issued).toLocaleDateString() : '—'}</td>
-                                                <td className="px-6 py-4 font-black text-brand-teal text-xs">{(inv.currency || 'usd').toUpperCase()} {centsToMoney(inv.amount_total_cents)}</td>
-                                                <td className="px-6 py-4">
-                                                    <span className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-[0.14em] border ${paymentLabel === 'Paid'
-                                                        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                                                        : 'bg-white/5 text-primary border-white/10'}`}>
-                                                        {paymentLabel}
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <div className="flex items-center justify-end gap-2">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onViewInvoice(inv)}
-                                                            className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-xs font-black uppercase tracking-[0.14em] text-white hover:bg-white/10 transition-all"
-                                                        >
-                                                            View
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onPrintInvoice(inv)}
-                                                            className="px-3 py-1.5 rounded-lg bg-brand-teal/10 border border-brand-teal/25 text-xs font-black uppercase tracking-[0.14em] text-brand-teal hover:bg-brand-teal/15 transition-all"
-                                                        >
-                                                            Print
-                                                        </button>
-                                                        {showPayNow ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onPayInvoice(inv)}
-                                                                className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs font-black uppercase tracking-[0.14em] text-emerald-300 hover:bg-emerald-500/15 transition-all"
-                                                            >
-                                                                Pay Now
-                                                            </button>
-                                                        ) : null}
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            ) : (
-                <>
-                    {pendingCount > 0 && (
-                        <div className="mb-4 p-4 rounded-xl border bg-brand-red/10 border-brand-red/20 text-brand-red">
-                            <div className="flex items-center justify-between gap-4">
-                                <div>
-                                    <div className="font-black uppercase tracking-widest text-[10px] mb-1">Awaiting Your Approval</div>
-                                    <div className="text-xs">{pendingCount} {pendingCount === 1 ? 'proposal' : 'proposals'} awaiting your response.</div>
+        <>
+            <ul className="space-y-2 md:hidden" aria-label="Invoices">
+                {invoices.map((inv) => (
+                    <li key={`${inv._projectId}-${inv.id}`}>
+                        <Card className="gap-3 px-4 py-3">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="font-medium text-foreground">{inv.number || `#${inv.id}`}</p>
+                                    <p className="truncate text-sm text-muted-foreground">{inv._projectTitle}</p>
                                 </div>
-                                <span className="px-3 py-1 rounded-lg bg-brand-red text-primary font-black uppercase tracking-widest text-[9px] whitespace-nowrap">{pendingCount}</span>
+                                <StatusBadge status={status(inv)} />
                             </div>
-                        </div>
-                    )}
-                    <div className="glass border-white/5 rounded-xl overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="min-w-[900px] w-full text-left">
-                                <thead>
-                                    <tr className="bg-slate-950/60 text-[10px] font-black uppercase tracking-[0.16em] text-primary border-b border-white/10 sticky top-0 z-10 backdrop-blur">
-                                        <th className="px-6 py-4">Proposal</th>
-                                        <th className="px-6 py-4">Project</th>
-                                        <th className="px-6 py-4">Budget</th>
-                                        <th className="px-6 py-4">Sent</th>
-                                        <th className="px-6 py-4">Status</th>
-                                        <th className="px-6 py-4 text-right">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-white/10">
-                                    {clientProposals.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="6" className="px-6 py-10 text-center text-secondary text-sm">No proposals yet.</td>
-                                        </tr>
-                                    ) : (
-                                        clientProposals.map((p, idx) => (
-                                            <tr key={`${p._projectId}-${p.id}`} className={`${idx % 2 === 0 ? 'bg-white/[0.01]' : ''} hover:bg-white/[0.04] transition-colors`}>
-                                                <td className="px-6 py-4 font-black text-white text-xs">{p.title || `#${p.id}`}</td>
-                                                <td className="px-6 py-4 text-primary text-xs uppercase font-bold">{p._projectTitle || p.project}</td>
-                                                <td className="px-6 py-4 text-primary text-xs font-bold">USD {p.amount_cents ? valueToMoney((Number(p.amount_cents) || 0) / 100) : valueToMoney(p._projectValue)}</td>
-                                                <td className="px-6 py-4 text-secondary text-xs">{p.sent_at ? new Date(p.sent_at).toLocaleDateString() : '—'}</td>
-                                                <td className="px-6 py-4">
-                                                    <span className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-[0.14em] border ${p.status === 'draft' ? 'bg-slate-500/10 text-slate-300 border-slate-500/20' : p.status === 'sent' ? 'bg-amber-500/10 text-amber-300 border-amber-500/20' : p.status === 'accepted' ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' : p.status === 'rejected' ? 'bg-red-500/10 text-red-300 border-red-500/20' : 'bg-white/5 text-primary border-white/10'}`}>
-                                                        {p.status}
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onViewProposal(p)}
-                                                        className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-xs font-black uppercase tracking-[0.14em] text-white hover:bg-white/10 transition-all"
-                                                    >
-                                                        View
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </>
+                            <div className="flex items-center justify-between text-sm">
+                                <span className="text-muted-foreground">{formatDate(inv.issued_at || inv.created_at)}</span>
+                                <span className="font-medium tabular-nums text-foreground">{invoiceMoney(inv)}</span>
+                            </div>
+                            <InvoiceActions invoice={inv} isSellerView={isSellerView} onView={onView} onPay={onPay} paying={payingId === inv.id} />
+                        </Card>
+                    </li>
+                ))}
+            </ul>
+
+            <Card className="hidden py-0 md:block">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="pl-4">Invoice</TableHead>
+                            <TableHead>Project</TableHead>
+                            <TableHead>Issued</TableHead>
+                            <TableHead className="text-right">Amount</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="pr-4 text-right">
+                                <span className="sr-only">Actions</span>
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {invoices.map((inv) => (
+                            <TableRow key={`${inv._projectId}-${inv.id}`}>
+                                <TableCell className="pl-4 font-medium text-foreground">{inv.number || `#${inv.id}`}</TableCell>
+                                <TableCell className="max-w-56 truncate text-muted-foreground">{inv._projectTitle}</TableCell>
+                                <TableCell className="text-muted-foreground">{formatDate(inv.issued_at || inv.created_at)}</TableCell>
+                                <TableCell className="text-right font-medium tabular-nums text-foreground">{invoiceMoney(inv)}</TableCell>
+                                <TableCell>
+                                    <StatusBadge status={status(inv)} />
+                                </TableCell>
+                                <TableCell className="pr-4">
+                                    <InvoiceActions invoice={inv} isSellerView={isSellerView} onView={onView} onPay={onPay} paying={payingId === inv.id} />
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Card>
+        </>
+    );
+}
+
+function ProposalsPanel({ proposals, isSellerView, onView }) {
+    if (proposals.length === 0) {
+        return (
+            <Card>
+                <EmptyState
+                    icon={FileSignature}
+                    title="No proposals yet"
+                    description={isSellerView
+                        ? 'Send a proposal from a project page and it shows up here.'
+                        : 'When the team scopes a project, its proposal shows up here for you to accept.'}
+                />
+            </Card>
+        );
+    }
+
+    const actionLabel = (p) => (!isSellerView && p.status === 'sent' ? 'Review' : 'View');
+
+    return (
+        <>
+            <ul className="space-y-2 md:hidden" aria-label="Proposals">
+                {proposals.map((p) => (
+                    <li key={`${p._projectId}-${p.id}`}>
+                        <Card className="gap-3 px-4 py-3">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="font-medium text-foreground">{p.title || `#${p.id}`}</p>
+                                    <p className="truncate text-sm text-muted-foreground">{p._projectTitle}</p>
+                                </div>
+                                <StatusBadge status={p.status} />
+                            </div>
+                            <div className="flex items-center justify-between gap-3 text-sm">
+                                <span className="tabular-nums text-foreground">${valueToMoney(proposalBudget(p))}</span>
+                                <Button variant={actionLabel(p) === 'Review' ? 'default' : 'outline'} size="sm" onClick={() => onView(p)}>
+                                    {actionLabel(p)}
+                                </Button>
+                            </div>
+                        </Card>
+                    </li>
+                ))}
+            </ul>
+
+            <Card className="hidden py-0 md:block">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="pl-4">Proposal</TableHead>
+                            <TableHead>Project</TableHead>
+                            <TableHead>Sent</TableHead>
+                            <TableHead className="text-right">Budget</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="pr-4 text-right">
+                                <span className="sr-only">Actions</span>
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {proposals.map((p) => (
+                            <TableRow key={`${p._projectId}-${p.id}`}>
+                                <TableCell className="max-w-64 truncate pl-4 font-medium text-foreground">{p.title || `#${p.id}`}</TableCell>
+                                <TableCell className="max-w-56 truncate text-muted-foreground">{p._projectTitle}</TableCell>
+                                <TableCell className="text-muted-foreground">{formatDate(p.sent_at)}</TableCell>
+                                <TableCell className="text-right tabular-nums text-foreground">${valueToMoney(proposalBudget(p))}</TableCell>
+                                <TableCell>
+                                    <StatusBadge status={p.status} />
+                                </TableCell>
+                                <TableCell className="pr-4 text-right">
+                                    <Button variant={actionLabel(p) === 'Review' ? 'default' : 'outline'} size="sm" onClick={() => onView(p)}>
+                                        {actionLabel(p)}
+                                    </Button>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Card>
+        </>
+    );
+}
+
+/**
+ * Dashboard → Billing: invoices and proposals across the user's projects, with the dialogs that
+ * open them. Buyers pay invoices and answer proposals; sellers see what they sent and act on drafts.
+ */
+export default function BillingTab() {
+    const { activeRole } = useDashboard();
+    const isSellerView = activeRole === 'seller';
+    const { invoices, proposals, billingLoading, billingError, refetchBilling, pendingInvoiceCount, pendingProposalCount } = useDashboardData();
+    const pay = usePayInvoice();
+
+    // Keep only the key of the open document and read it from the live list, so the dialog
+    // refreshes after a payment sync, a send or a new line.
+    const [view, setView] = useState('invoices');
+    const [openInvoice, setOpenInvoice] = useState(null);
+    const [openProposal, setOpenProposal] = useState(null);
+    const invoice = invoices.find((i) => sameDoc(i, openInvoice)) ?? null;
+    const proposal = proposals.find((p) => sameDoc(p, openProposal)) ?? null;
+
+    const keyOf = (doc) => ({ projectId: doc._projectId, id: doc.id });
+    const payingId = pay.isPending ? pay.variables?.id : null;
+
+    return (
+        <div className="space-y-6">
+            <PageHeader
+                title={isSellerView ? 'Invoices and proposals' : 'Billing'}
+                description={isSellerView
+                    ? 'What you have sent to clients on your assigned projects.'
+                    : 'Pay invoices and answer proposals for your projects.'}
+            />
+
+            {!isSellerView && pendingProposalCount > 0 && (
+                <Alert variant="warning">
+                    <TriangleAlert />
+                    <AlertTitle>
+                        {pendingProposalCount === 1 ? 'A proposal is waiting for your answer' : `${pendingProposalCount} proposals are waiting for your answer`}
+                    </AlertTitle>
+                    <AlertDescription className="gap-3 sm:flex sm:items-center sm:justify-between">
+                        <p>
+                            {pendingProposalCount === 1
+                                ? 'Accept it to get the project started, or decline it.'
+                                : 'Accept a proposal to get that project started, or decline it.'}
+                        </p>
+                        {view !== 'proposals' && (
+                            <Button size="sm" variant="outline" className="shrink-0" onClick={() => setView('proposals')}>
+                                See proposals
+                            </Button>
+                        )}
+                    </AlertDescription>
+                </Alert>
             )}
-        </motion.div>
+
+            <Tabs value={view} onValueChange={setView} className="gap-4">
+                <TabsList>
+                    <TabsTrigger value="invoices" className="px-3">
+                        Invoices
+                        {!isSellerView && <CountBadge count={pendingInvoiceCount} label={`${pendingInvoiceCount} unpaid`} />}
+                    </TabsTrigger>
+                    <TabsTrigger value="proposals" className="px-3">
+                        Proposals
+                        {!isSellerView && <CountBadge count={pendingProposalCount} label={`${pendingProposalCount} waiting for your answer`} />}
+                    </TabsTrigger>
+                </TabsList>
+
+                {billingLoading ? (
+                    <BillingSkeleton />
+                ) : billingError ? (
+                    <ErrorState title="Could not load billing" error={billingError} onRetry={refetchBilling} />
+                ) : (
+                    <>
+                        <TabsContent value="invoices">
+                            <InvoicesPanel
+                                invoices={invoices}
+                                isSellerView={isSellerView}
+                                onView={(inv) => setOpenInvoice(keyOf(inv))}
+                                onPay={(inv) => pay.mutate(inv)}
+                                payingId={payingId}
+                            />
+                        </TabsContent>
+                        <TabsContent value="proposals">
+                            <ProposalsPanel proposals={proposals} isSellerView={isSellerView} onView={(p) => setOpenProposal(keyOf(p))} />
+                        </TabsContent>
+                    </>
+                )}
+            </Tabs>
+
+            <InvoiceDialog
+                invoice={invoice}
+                isSellerView={isSellerView}
+                onOpenChange={(open) => !open && setOpenInvoice(null)}
+                onPrint={openInvoicePrint}
+                onPay={(inv) => pay.mutate(inv)}
+                payPending={pay.isPending}
+            />
+            <ProposalDialog
+                proposal={proposal}
+                isSellerView={isSellerView}
+                onOpenChange={(open) => !open && setOpenProposal(null)}
+            />
+        </div>
     );
 }

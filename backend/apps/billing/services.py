@@ -20,7 +20,7 @@ from apps.projects.models import ActivityLog, Milestone, Project
 from apps.services.models import Service
 from apps.users.models import ClientProfile
 
-from .models import Invoice, InvoiceItem, Payment
+from .models import Invoice, InvoiceItem, Payment, Proposal
 
 logger = logging.getLogger(__name__)
 
@@ -240,3 +240,38 @@ def create_marketplace_checkout(
         project=project, action_text=f"Marketplace checkout session initiated for {label}."
     )
     return session
+
+
+# â”€â”€â”€ Seller edits on their projects' documents (risk R18) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+SELLER_EDITABLE_PROPOSAL = (Proposal.Status.DRAFT, Proposal.Status.SENT)
+
+
+def assert_seller_can_edit_proposal(proposal: Proposal) -> None:
+    """Draft and sent proposals can be reworded; an answered one is the record of what was agreed."""
+    if proposal.status not in SELLER_EDITABLE_PROPOSAL:
+        raise ValidationError({"detail": f"This proposal was {proposal.status}, so it can't be changed."})
+
+
+def assert_seller_can_replace_proposal(proposal: Proposal) -> None:
+    """Sending a new proposal rewrites the project's latest one, but never an accepted one."""
+    if proposal.status == Proposal.Status.ACCEPTED:
+        raise ValidationError({"detail": "The client already accepted this project's proposal, so it can't be replaced."})
+
+
+def assert_seller_can_delete_proposal(proposal: Proposal) -> None:
+    if proposal.status != Proposal.Status.DRAFT:
+        raise ValidationError({"detail": "Only a draft proposal can be deleted."})
+
+
+def assert_seller_can_edit_invoice(invoice: Invoice) -> None:
+    """Lines, notes and due date change only while the invoice is unpaid and no checkout is open."""
+    if invoice.status in (Invoice.Status.PAID, Invoice.Status.VOID):
+        raise ValidationError({"detail": f"This invoice is {invoice.status}, so it can't be changed."})
+    if invoice.payments.filter(status=Payment.Status.PENDING).exists():
+        raise ValidationError({"detail": "The client has started paying this invoice, so it can't be changed now."})
+
+
+def assert_seller_can_delete_invoice(invoice: Invoice) -> None:
+    if invoice.status != Invoice.Status.DRAFT:
+        raise ValidationError({"detail": "Only a draft invoice can be deleted."})

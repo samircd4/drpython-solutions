@@ -1,6 +1,7 @@
 """Marketplace checkout tests: server-side prices (R2), guest accounts (R1), password set."""
 
 import importlib
+import secrets
 from types import SimpleNamespace
 from unittest import mock
 
@@ -187,7 +188,8 @@ class LockDefaultPasswordsMigrationTests(TestCase):
     def test_locks_clientpass_non_staff_only(self):
         guest = User.objects.create_user(username="old-guest", email="o@example.com", password="clientpass")
         staff = User.objects.create_user(username="agent", email="a@example.com", password="clientpass", is_staff=True)
-        other = User.objects.create_user(username="other", email="x@example.com", password="Different-123")
+        other_password = secrets.token_urlsafe(16)
+        other = User.objects.create_user(username="other", email="x@example.com", password=other_password)
 
         module = importlib.import_module("apps.users.migrations.0003_lock_guest_default_passwords")
         module.lock_default_passwords(django_apps, None)
@@ -196,4 +198,168 @@ class LockDefaultPasswordsMigrationTests(TestCase):
             u.refresh_from_db()
         self.assertFalse(guest.has_usable_password())
         self.assertTrue(staff.check_password("clientpass"))
-        self.assertTrue(other.check_password("Different-123"))
+        self.assertTrue(other.check_password(other_password))
+
+
+class SellerBillingEditTests(TestCase):
+    """R18: an assigned seller edits only the wording, budget, dates and lines of open documents."""
+
+    def setUp(self):
+
+        from apps.billing.models import InvoiceItem, Proposal
+
+        def make(username, **extra):
+            return User.objects.create_user(
+                username=username, email=f"{username}@example.test", password=secrets.token_urlsafe(16), **extra
+            )
+
+        self.api = APIClient()
+        self.seller = make("r18seller", user_role="seller")
+        self.other_seller = make("r18other", user_role="seller")
+        self.buyer = make("r18buyer")
+        profile = ClientProfile.objects.create(user=self.buyer)
+        self.project = Project.objects.create(client=profile, title="Scraper", value=1000, assigned_to=self.seller)
+        self.other_project = Project.objects.create(client=profile, title="Other", value=500, assigned_to=self.other_seller)
+
+        self.invoice = Invoice.objects.create(project=self.project, status="sent", number="INV-9001")
+        InvoiceItem.objects.create(invoice=self.invoice, description="Build", quantity=1, unit_amount_cents=50_000)
+        self.proposal = Proposal.objects.create(project=self.project, title="Plan", body_md="Scope", status="sent", amount_cents=100_000)
+        self.api.force_authenticate(self.seller)
+
+    def inv_url(self, invoice=None, project=None):
+        invoice = invoice or self.invoice
+        return reverse("seller_invoice_detail", kwargs={"id": (project or invoice.project).id, "pk": invoice.pk})
+
+    def items_url(self, invoice=None, project=None):
+        invoice = invoice or self.invoice
+        return reverse("seller_invoice_item_list", kwargs={"project_id": (project or invoice.project).id, "invoice_id": invoice.pk})
+
+    def prop_url(self, proposal=None):
+        proposal = proposal or self.proposal
+        return reverse("seller_proposal_detail", kwargs={"id": proposal.project_id, "pk": proposal.pk})
+
+    # ── status and payment fields are never writable ──
+    def test_seller_cannot_mark_an_invoice_paid(self):
+        res = self.api.patch(
+            self.inv_url(),
+            {"status": "paid", "paid_at": "2026-01-01T00:00:00Z", "amount_total_cents": 1, "provider_id": "x",
+             "project": self.other_project.id, "notes": "Thanks"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, "sent")
+        self.assertIsNone(self.invoice.paid_at)
+        self.assertEqual(self.invoice.amount_total_cents, 50_000)
+        self.assertEqual(self.invoice.project_id, self.project.id)
+        self.assertEqual(self.invoice.provider_id, "")
+        self.assertEqual(self.invoice.notes, "Thanks")
+
+    def test_seller_cannot_accept_their_own_proposal(self):
+        res = self.api.patch(self.prop_url(), {"status": "accepted", "accepted_at": "2026-01-01T00:00:00Z", "title": "Plan v2", "amount_cents": 120_000}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.status, "sent")
+        self.assertIsNone(self.proposal.accepted_at)
+        self.assertEqual((self.proposal.title, self.proposal.amount_cents), ("Plan v2", 120_000))
+
+    # ── closed documents are locked ──
+    def test_answered_proposal_and_paid_invoice_are_locked(self):
+        self.proposal.status = "accepted"
+        self.proposal.save()
+        self.assertEqual(self.api.patch(self.prop_url(), {"title": "x"}, format="json").status_code, status.HTTP_400_BAD_REQUEST)
+        Invoice.objects.filter(pk=self.invoice.pk).update(status="paid")
+        self.assertEqual(self.api.patch(self.inv_url(), {"notes": "x"}, format="json").status_code, status.HTTP_400_BAD_REQUEST)
+        res = self.api.post(self.items_url(), {"description": "More", "quantity": 1, "unit_amount_cents": 100}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.amount_total_cents, 50_000)
+
+    def test_no_line_changes_while_a_checkout_is_open(self):
+        Payment.objects.create(invoice=self.invoice, amount_cents=50_000, status="pending")
+        res = self.api.post(self.items_url(), {"description": "More", "quantity": 1, "unit_amount_cents": 100}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_only_drafts_can_be_deleted(self):
+        self.assertEqual(self.api.delete(self.inv_url()).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.api.delete(self.prop_url()).status_code, status.HTTP_400_BAD_REQUEST)
+        draft = Invoice.objects.create(project=self.project, status="draft", number="INV-9002")
+        self.assertEqual(self.api.delete(self.inv_url(draft)).status_code, status.HTTP_204_NO_CONTENT)
+
+    # ── lines ──
+    def test_adding_a_line_updates_the_total_in_cents(self):
+        res = self.api.post(self.items_url(), {"description": "Revision", "quantity": 2, "unit_amount_cents": 15_050}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data["amount_cents"], 30_100)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.amount_total_cents, 80_100)
+
+    def test_a_line_needs_a_description_and_price(self):
+        res = self.api.post(self.items_url(), {"quantity": 1}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("description", res.data)
+        self.assertIn("unit_amount_cents", res.data)
+
+    # ── ownership: 404, never 500 ──
+    def test_other_sellers_documents_are_not_found(self):
+        foreign = Invoice.objects.create(project=self.other_project, status="draft", number="INV-9003")
+        self.assertEqual(self.api.patch(self.inv_url(foreign), {"notes": "x"}, format="json").status_code, status.HTTP_404_NOT_FOUND)
+        res = self.api.post(self.items_url(foreign), {"description": "x", "quantity": 1, "unit_amount_cents": 1}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+        # The right invoice id under the wrong project id is also not found.
+        res = self.api.post(self.items_url(project=self.other_project), {"description": "x", "quantity": 1, "unit_amount_cents": 1}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_buyers_and_anonymous_are_refused(self):
+        self.api.force_authenticate(self.buyer)
+        self.assertEqual(self.api.patch(self.inv_url(), {"notes": "x"}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+        self.api.force_authenticate(None)
+        # SessionAuthentication is listed first on these views, so DRF answers 403 rather than 401.
+        res = self.api.patch(self.inv_url(), {"notes": "x"}, format="json")
+        self.assertIn(res.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.notes, "")
+
+    # ── send ──
+    def test_sending_a_draft_invoice_stamps_issued_at(self):
+        draft = Invoice.objects.create(project=self.project, status="draft", number="INV-9004")
+        url = reverse("seller_invoice_send", kwargs={"id": self.project.id, "pk": draft.pk})
+        self.assertEqual(self.api.post(url).status_code, status.HTTP_200_OK)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "sent")
+        self.assertIsNotNone(draft.issued_at)
+
+    def test_sending_a_new_proposal_never_replaces_an_accepted_one(self):
+        url = reverse("seller_proposal_create", kwargs={"id": self.project.id})
+        res = self.api.post(url, {"title": "New", "body_md": "B", "amount": "200"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.proposal.refresh_from_db()
+        self.assertEqual((self.proposal.title, self.proposal.amount_cents), ("New", 20_000))
+        self.assertIsNotNone(self.proposal.sent_at)
+
+        self.proposal.status = "accepted"
+        self.proposal.save()
+        res = self.api.post(url, {"title": "Sneaky", "body_md": "B", "amount": "1"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.proposal.refresh_from_db()
+        self.assertEqual((self.proposal.status, self.proposal.title), ("accepted", "New"))
+
+
+class ProposalAcceptInvoiceTests(TestCase):
+    """Accepting a proposal with a budget creates a numbered draft invoice for that amount."""
+
+    def test_the_follow_up_invoice_has_a_number(self):
+
+        from apps.billing.models import Proposal
+
+        buyer = User.objects.create_user(username="acceptbuyer", email="acceptbuyer@example.test", password=secrets.token_urlsafe(16))
+        project = Project.objects.create(client=ClientProfile.objects.create(user=buyer), title="API", value=100)
+        proposal = Proposal.objects.create(project=project, title="Plan", status="sent", amount_cents=180_000)
+        api = APIClient()
+        api.force_authenticate(buyer)
+        url = reverse("client_proposal_respond", kwargs={"project_id": project.id, "pk": proposal.pk})
+        res = api.post(url, {"action": "accept"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        invoice = Invoice.objects.get(project=project)
+        self.assertRegex(invoice.number, r"^INV-\d{4}$")
+        self.assertEqual((invoice.status, invoice.amount_total_cents), ("draft", 180_000))
