@@ -32,9 +32,29 @@ export default function SellerCard({ seller, headingLevel: Heading = 'h3' }) {
                             {seller.name}
                         </Link>
                     </Heading>
-                    {seller.seller_level ? (
-                        <p className="mt-0.5 font-mono text-xs text-muted-foreground">{seller.seller_level}</p>
-                    ) : null}
+                    {/* Level and rating share one line under the name. */}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        {seller.seller_level ? (
+                            <span className="font-mono text-muted-foreground">{seller.seller_level}</span>
+                        ) : null}
+                        {seller.seller_level ? (
+                            <span aria-hidden="true" className="text-muted-foreground">
+                                ·
+                            </span>
+                        ) : null}
+                        {rating ? (
+                            <span className="flex items-center gap-1">
+                                <Star className="size-3.5 fill-current text-brand-ink" aria-hidden="true" />
+                                <span className="font-semibold text-foreground">{rating}</span>
+                                <span className="text-muted-foreground">
+                                    ({reviews}
+                                    <span className="sr-only"> review{reviews === 1 ? '' : 's'}</span>)
+                                </span>
+                            </span>
+                        ) : (
+                            <span className="text-muted-foreground">New seller</span>
+                        )}
+                    </p>
                 </div>
             </div>
 
@@ -60,41 +80,23 @@ export default function SellerCard({ seller, headingLevel: Heading = 'h3' }) {
             ) : null}
 
             <div className="mt-auto pt-6">
-            <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border pt-4 text-sm">
-                <div className="flex items-center gap-1.5">
-                    <dt className="sr-only">Rating</dt>
-                    <Star
-                        className={rating ? 'size-4 fill-current text-brand-ink' : 'size-4 text-muted-foreground'}
-                        aria-hidden="true"
-                    />
-                    <dd>
-                        {rating ? (
-                            <>
-                                <span className="font-semibold text-foreground">{rating}</span>{' '}
-                                <span className="text-muted-foreground">
-                                    ({reviews} review{reviews === 1 ? '' : 's'})
-                                </span>
-                            </>
-                        ) : (
-                            <span className="text-muted-foreground">New seller</span>
-                        )}
-                    </dd>
-                </div>
-                <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <dt className="sr-only">Completed projects</dt>
-                    <Briefcase className="size-4" aria-hidden="true" />
-                    <dd>
-                        <span className="font-mono text-foreground">{completed}</span> completed
-                    </dd>
-                </div>
-                <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <dt className="sr-only">Services</dt>
-                    <Package className="size-4" aria-hidden="true" />
-                    <dd>
-                        <span className="font-mono text-foreground">{services}</span> service{services === 1 ? '' : 's'}
-                    </dd>
-                </div>
-            </dl>
+                <dl className="flex items-center gap-x-5 border-t border-border pt-4 text-sm text-muted-foreground">
+                    <div className="flex items-center gap-1.5">
+                        <dt className="sr-only">Completed projects</dt>
+                        <Briefcase className="size-4" aria-hidden="true" />
+                        <dd>
+                            <span className="font-mono text-foreground">{completed}</span> completed
+                        </dd>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <dt className="sr-only">Services</dt>
+                        <Package className="size-4" aria-hidden="true" />
+                        <dd>
+                            <span className="font-mono text-foreground">{services}</span> service
+                            {services === 1 ? '' : 's'}
+                        </dd>
+                    </div>
+                </dl>
             </div>
         </article>
     );

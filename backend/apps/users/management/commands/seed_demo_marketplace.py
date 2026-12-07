@@ -25,10 +25,13 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.cms.models import BlogPost, PortfolioItem, TechTag
 from apps.projects.models import Project, ProjectReview
 from apps.services.models import Service, ServiceCategory
 from apps.users.models import ClientProfile, CustomUser, SellerProfile
 from apps.users.services import recompute_rating_for_user
+
+from ._seed_content import CASE_STUDIES, IMAGES, POSTS
 
 PNG_SIGNATURE = bytes([0x89]) + b"PNG"
 EMAIL_DOMAIN = "example.org"  # reserved (RFC 2606): never a real mailbox
@@ -374,16 +377,23 @@ class Command(BaseCommand):
             categories = self._categories()
             clients = self._clients(rng, opts["clients"], opts["password"])
             sellers = self._sellers(rng, opts["sellers"], opts["password"])
-            n_services = n_reviews = 0
+            n_services = n_reviews = n_cases = n_posts = 0
+            seen = {}
             for profile, specialty in sellers:
+                # Nth seller in this specialty: picks different case studies and posts.
+                nth = seen.get(specialty, 0)
+                seen[specialty] = nth + 1
                 services = self._services(rng, profile, specialty, categories)
                 n_services += len(services)
                 n_reviews += self._reviews(rng, profile, services, clients)
+                n_cases += self._case_studies(rng, profile, specialty, nth, clients)
+                n_posts += self._posts(rng, profile, specialty, nth)
             for profile, _ in sellers:
                 recompute_rating_for_user(profile.user_id)
         self.stdout.write(self.style.SUCCESS(
             f"Demo data ready: {len(sellers)} public sellers, {len(clients)} clients, "
-            f"{n_services} services, {n_reviews} reviews."
+            f"{n_services} services, {n_reviews} reviews, {n_cases} case studies, {n_posts} posts "
+            "(counts are what this run added, except services)."
         ))
 
     # ── pieces ─────────────────────────────────────────────────────────────────────────────
@@ -573,6 +583,62 @@ class Command(BaseCommand):
             service.update_rating_and_reviews_count()
         return created
 
+    def _case_studies(self, rng, profile, specialty, nth, clients):
+        """2–3 published case studies, each for a different (fictional) client company."""
+        if PortfolioItem.objects.filter(author=profile.user).exists():
+            return 0
+        templates = CASE_STUDIES[specialty]
+        count = rng.randint(2, len(templates))
+        # Rotate so sellers who share a specialty lead with different work.
+        order = templates[nth % len(templates):] + templates[: nth % len(templates)]
+        companies = rng.sample([c.company_name for c in clients], k=count)
+        now = timezone.now()
+        for (title, category, image, impact, tech, description, challenge, solution), company in zip(order[:count], companies):
+            item = PortfolioItem.objects.create(
+                title=title.format(client=company),
+                category=category,
+                client_name=company,
+                author=profile.user,
+                description=description,
+                challenge=challenge,
+                solution=solution,
+                content_markdown=(
+                    f"## The problem\n\n{challenge}\n\n## What we built\n\n{solution}\n\n"
+                    f"## Result\n\n{impact}."
+                ),
+                cover_image_url=IMAGES[image],
+                technologies=tech,
+                impact_metric=impact,
+                is_published=True,
+            )
+            PortfolioItem.objects.filter(pk=item.pk).update(created_at=now - timedelta(days=rng.randint(20, 400)))
+        return count
+
+    def _posts(self, rng, profile, specialty, nth):
+        """1–2 published posts; sellers sharing a specialty get different ones."""
+        if BlogPost.objects.filter(author=profile.user).exists():
+            return 0
+        templates = POSTS[specialty]
+        picks = [templates[nth % len(templates)]]
+        if nth == 0:
+            picks.append(templates[-1])  # the first seller in each specialty writes a second post
+        now = timezone.now()
+        for title, image, tags, body in picks:
+            published_at = now - timedelta(days=rng.randint(5, 300))
+            post = BlogPost.objects.create(
+                title=title,
+                content_markdown=body,
+                cover_image_url=IMAGES[image] if image else "",
+                author=profile.user,
+                published=True,
+                published_at=published_at,
+                views_count=rng.randint(40, 1800),
+                likes_count=rng.randint(0, 60),
+            )
+            post.tags.set([TechTag.objects.get_or_create(name=name)[0] for name in tags])
+            BlogPost.objects.filter(pk=post.pk).update(created_at=published_at)
+        return len(picks)
+
     def _clear(self):
         demo_users = CustomUser.objects.filter(
             username__in=all_seed_usernames(), email__endswith=f"@{EMAIL_DOMAIN}")
@@ -586,6 +652,9 @@ class Command(BaseCommand):
                 seller_profile__user__in=seller_ids)
             n_services = services.count()
             services.delete()
+            # Case studies keep their row on user delete (SET_NULL), so remove them first.
+            n_cases = PortfolioItem.objects.filter(author__in=seller_ids).delete()[1].get("cms.PortfolioItem", 0)
+            n_posts = BlogPost.objects.filter(author__in=seller_ids).delete()[1].get("cms.BlogPost", 0)
             # Projects cascade from client profiles; reviews cascade from projects.
             n_projects = Project.objects.filter(
                 assigned_to__in=seller_ids).count()
@@ -593,5 +662,6 @@ class Command(BaseCommand):
             n_users = demo_users.count()
             demo_users.delete()
         self.stdout.write(self.style.SUCCESS(
-            f"Removed {n_users} seed users, {n_services} services and {n_projects} projects."
+            f"Removed {n_users} seed users, {n_services} services, {n_projects} projects, "
+            f"{n_cases} case studies and {n_posts} posts."
         ))
