@@ -16,7 +16,7 @@ References: [design system](../../../docs/06-design.md), [frontend conventions](
    |---|---|---|
    | Public | marketing routes in `app/`, `/admin/login`, `/admin/register`, `components/*.jsx` sections | `theme-public` |
    | Admin | `app/admin/**`, `components/admin/**` | `theme-admin` |
-   | Seller | `/dashboard/seller-*`, `/dashboard/services/**`, `components/dashboard/Seller*`, `components/services/ServiceForm.jsx` | `theme-seller` |
+   | Seller | `/dashboard/{projects,services,portfolio,blog}` in seller mode, `/dashboard/services/**`, `components/dashboard/Seller*`, `components/services/ServiceForm.jsx` | `theme-seller` |
    | Client | other `/dashboard/**` tabs, `components/dashboard/**` | `theme-client` |
 
 2. **Inventory before deleting.** Read the current component(s) and write down a short list of the following. Every item must still work after the redesign:

@@ -137,7 +137,7 @@ Standardize the UI on **shadcn/ui** (Radix primitives + Tailwind v4) for accessi
 |---|---|---|
 | Public site (marketing frontend) | `/`, `/services/**`, `/portfolio/**`, `/blog/**`, `/pricing`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/admin/login`, `/admin/register` | `.theme-public` (teal) |
 | Admin dashboard | `/admin`, `/admin/**` | `.theme-admin` (teal) |
-| Seller dashboard | `/dashboard/seller-*`, `/dashboard/services/new`, `/dashboard/services/[id]/edit` | `.theme-seller` (indigo for now, same as client) |
+| Seller dashboard | `/dashboard/projects`, `/dashboard/services`, `/dashboard/portfolio`, `/dashboard/blog` in seller mode, `/dashboard/services/new`, `/dashboard/services/[id]/edit` | `.theme-seller` (indigo for now, same as client) |
 | Client dashboard | `/dashboard/projects`, `/dashboard/projects/[id]`, `/dashboard/billing`, `/dashboard/comms`, `/dashboard/vault`, `/dashboard/settings` | `.theme-client` (indigo) |
 
 The migration has five phases:
@@ -153,6 +153,8 @@ The migration has five phases:
 Phase 2 ships in six slices, one PR each: 1) shell (sidebar, top bar, command palette, notifications, Sonner, admin query hooks) ✅, 2) dashboard and charts ✅, 3) leads, clients, reviews and services tables ✅, 4) billing ✅, 5) projects list and detail (fixes the missing `cancelAdminProject` and the N+1 list load) ✅, 6) CMS ✅ (6a), communications ✅ (6b), account settings ✅ (6c), the service editor (6d, shared with sellers, with R13) ✅ and a close-out sweep (6e) ✅: `AdminModal` and `ConfirmDangerModal` are deleted and their client-dashboard users moved to `Dialog` / `AlertDialog`. **Phase 2 is done.** Unreachable code found in the inventory (the `ProjectDrawer` in `projects/page.jsx`, the services edit modal, the unused billing modals in `projects/[id]`) is deleted, not rebuilt.
 
 Phase 3 ships in six slices: 3a) data layer on TanStack Query and a dead-code sweep ✅, 3b) real notifications (backend app + dropdown) ✅, 3c) shell leftovers (avatar menu, notices) ✅, 3d) projects list, vault and billing ✅, 3e) project detail ✅, 3f) close-out ✅. **Phase 3 is done.** The 3f sweep found no raw `<button>`, `<input>`, `<table>` or hand-made overlay left in the client routes. The one exception is the deliverable thumbnail in `ReviewSection`, a clickable image that opens a `Dialog`. framer-motion is gone from the dashboard shell (`TabPanels`, `Settings`). The unused `SellerProjectDrawer.jsx` is deleted, because sellers manage a project from `/dashboard/projects/[id]` (rebuilt in 3e).
+
+Phase 4 ships in four slices: 4a) projects and services tabs plus the earnings cards ✅, 4b) portfolio tab and editor, 4c) blog tab and editor, 4d) close-out (the last lint warnings, including `DataTable`). 4a moves both tabs to the shared `DataTable` and fixes the projects status filter, which used statuses the API never returns (`pending`, `in_progress`, `in_review`). The earnings cards have no chart yet: `/seller/stats/` returns totals only, so a chart waits for an earnings-over-time endpoint.
 
 What phase 4 (seller dashboard) inherits:
 - The seller project page is already on shadcn (3e). That leaves four tabs: `SellerProjectsTab`, `SellerServicesTab`, `SellerPortfolioTab` and `SellerBlogTab`. They still use raw `<button>`, `<input>`, `<select>` and `<textarea>`, hard-coded slate/purple colours, and (portfolio and blog) a `fixed inset-0` modal editor.

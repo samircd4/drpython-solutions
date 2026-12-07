@@ -23,3 +23,10 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
         dispatchEvent: () => false,
     });
 }
+
+// jsdom has no pointer capture or scrollIntoView; Radix Select calls both when it opens.
+if (typeof Element !== 'undefined') {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+}
