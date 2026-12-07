@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **Seller redesign slice 4a: projects and services tabs on shadcn.** Seller mode's **Active orders** (`SellerProjectsTab`) and **My services** (`SellerServicesTab`) are tables on the shared `DataTable` with search, a status filter and sorting, and read TanStack Query (`useDashboardData()`, and the new `hooks/useSellerDashboard.js`: `useSellerStats`, `useSellerServices`, `useDeleteSellerService`). Deleting a service uses a confirmation dialog instead of `confirm()` and shows a toast. The earnings cards use the shared `components/dashboard/StatCard.jsx` (moved out of the client `ProjectsTab`). Below `sm`, status moves under the title so the tables fit at 360 px.
+
+### Fixed
+- **The seller projects status filter works.** It offered `pending`, `in_progress` and `in_review`, which no project has, so only "All" and "Completed" ever matched. It now uses the API's statuses (active, on hold, completed, cancelled).
+- **Seller earnings no longer flash a made-up $320** while loading, and a service without prices no longer shows "$299".
+
 ### Security
 - **R19: internal notes and the seller's review of the client stay private.** The client and seller project detail (`ProjectDetailSerializer`) returned every activity entry, including staff notes, and gave the client the seller's review of them. Notes are now staff-only (`ActivityLog.NOTE_PREFIX`), and `seller_review` is only returned to staff and the assigned seller.
 - **R18: sellers can no longer mark their own invoice paid or accept their own proposal.** Seller PATCH on `/seller/projects/{id}/proposals/{pk}/` and `…/invoices/{pk}/` used the full serializers, which let status, payment fields, totals and the project be written. They now take only the wording, budget and dates (`SellerProposalUpdateSerializer`, `SellerInvoiceUpdateSerializer`, `SellerInvoiceItemSerializer`). The rules in `apps/billing/services.py` also enforce:

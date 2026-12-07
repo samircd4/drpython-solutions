@@ -63,7 +63,7 @@ Path alias: `@/*` → `./*` (`jsconfig.json`).
 |---|---|
 | Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack` |
 | Auth | `/admin/login`, `/admin/register` |
-| Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`, `seller-projects`, `seller-services`, `seller-portfolio`, `seller-blog`), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit` |
+| Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`; seller mode adds `services`, `portfolio`, `blog`, and `projects` shows the seller's orders), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit` |
 | Admin | `/admin`, `/admin/projects`, `/admin/projects/[id]`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]/edit`, `/admin/billing`, `/admin/clients`, `/admin/leads`, `/admin/communications`, `/admin/reviews`, `/admin/cms`, `/admin/cms/[kind]/new`, `/admin/cms/[kind]/[id]/edit` (`kind` = `portfolio` or `blog`), `/admin/settings` |
 
 What each route does: [05-features.md](05-features.md).

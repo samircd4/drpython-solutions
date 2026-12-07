@@ -41,6 +41,8 @@ export const queryKeys = {
         notifications: ['seller', 'notifications'],
         notificationsUnread: ['seller', 'notifications', 'unread'],
         projectReview: (id) => ['seller', 'project-review', String(id)],
+        // Earnings and counts for the seller header (GET /seller/stats/).
+        stats: ['seller', 'stats'],
         services: ['seller', 'services'],
         service: (id) => ['seller', 'services', String(id)],
     },
