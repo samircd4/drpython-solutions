@@ -24,6 +24,11 @@ export const CMS = {
         noun: 'Case study',
         tab: 'portfolio',
         publicPath: (item) => `/portfolio/${item.slug || item.id}`,
+        listHref: '/admin/cms',
+        listLabel: 'Portfolio',
+        newHref: '/admin/cms/portfolio/new',
+        editHref: (id) => `/admin/cms/portfolio/${encodeURIComponent(id)}/edit`,
+        tagsField: 'tags',
     },
     blog: {
         key: queryKeys.admin.cms.blog,
@@ -36,13 +41,48 @@ export const CMS = {
         noun: 'Post',
         tab: 'journal',
         publicPath: (item) => `/blog/${item.slug || item.id}`,
+        listHref: '/admin/cms?tab=journal',
+        listLabel: 'Journal',
+        newHref: '/admin/cms/blog/new',
+        editHref: (id) => `/admin/cms/blog/${encodeURIComponent(id)}/edit`,
+        tagsField: 'tags',
     },
 };
 
-export function useAdminCmsList(kind) {
-    const cfg = CMS[kind];
+/**
+ * The same editor in the seller dashboard, over the seller's own entries (`/seller/…`).
+ * Sellers can't list or create TechTags (staff-only endpoints), so the editor's tag list is
+ * saved as the free-text `technologies` field, which the public pages show when there are no tags.
+ */
+export const SELLER_CMS = {
+    portfolio: {
+        key: queryKeys.seller.portfolio,
+        list: () => api.getSellerPortfolio(),
+        get: (id) => api.getSellerPortfolioItem(id),
+        create: (data) => api.createSellerPortfolio(data),
+        update: (id, data) => api.updateSellerPortfolio(id, data),
+        remove: (id) => api.deleteSellerPortfolio(id),
+        publishedField: 'is_published',
+        noun: 'Case study',
+        publicPath: (item) => `/portfolio/${item.slug || item.id}`,
+        listHref: '/dashboard/portfolio',
+        listLabel: 'My portfolio',
+        newHref: '/dashboard/portfolio/new',
+        editHref: (id) => `/dashboard/portfolio/${encodeURIComponent(id)}/edit`,
+        tagsField: 'technologies',
+    },
+};
+
+/** Config for `kind` ('portfolio' | 'blog') in `scope` ('admin' | 'seller'); undefined if unknown. */
+export const cmsConfig = (kind, scope = 'admin') => (scope === 'seller' ? SELLER_CMS : CMS)[kind];
+
+/** Every entry of one kind in a scope (the seller scope lists only the seller's own). */
+export function useCmsList(kind, scope = 'admin') {
+    const cfg = cmsConfig(kind, scope);
     return useQuery({ queryKey: cfg.key, queryFn: cfg.list, select: toList });
 }
+
+export const useAdminCmsList = (kind) => useCmsList(kind, 'admin');
 
 /** The list page URL that shows this kind's tab. */
 export const cmsListHref = (kind) => (kind === 'blog' ? '/admin/cms?tab=journal' : '/admin/cms');
@@ -50,17 +90,21 @@ export const cmsNewHref = (kind) => `/admin/cms/${kind}/new`;
 export const cmsEditHref = (kind, id) => `/admin/cms/${kind}/${encodeURIComponent(id)}/edit`;
 
 /** One entry for the edit page. Keyed under the list key, so list invalidations refresh it too. */
-export function useAdminCmsEntry(kind, id) {
-    const cfg = CMS[kind];
+export function useCmsEntry(kind, id, scope = 'admin') {
+    const cfg = cmsConfig(kind, scope);
     return useQuery({
-        queryKey: [...(cfg?.key ?? ['admin', 'cms', 'unknown']), String(id)],
+        queryKey: [...(cfg?.key ?? [scope, 'cms', 'unknown']), String(id)],
         queryFn: () => cfg.get(id),
         enabled: Boolean(cfg && id),
+        // A 404 (deleted, or someone else's entry) won't change on retry.
+        retry: (count, err) => err?.status !== 404 && count < 1,
     });
 }
 
-export function useAdminTags() {
-    return useQuery({ queryKey: queryKeys.admin.cms.tags, queryFn: () => api.getAdminTags(), select: toList });
+export const useAdminCmsEntry = (kind, id) => useCmsEntry(kind, id, 'admin');
+
+export function useAdminTags({ enabled = true } = {}) {
+    return useQuery({ queryKey: queryKeys.admin.cms.tags, queryFn: () => api.getAdminTags(), select: toList, enabled });
 }
 
 /**
@@ -85,12 +129,20 @@ async function resolveTags(names, existing) {
     return out;
 }
 
-/** Create (`id` empty) or update an entry. `payload.tags` holds tag names, new ones included. */
-export function useSaveCmsEntry(kind) {
+/**
+ * Create (`id` empty) or update an entry. `payload.tags` holds tag names, new ones included.
+ * In the seller scope they are saved as `technologies` (see SELLER_CMS).
+ */
+export function useSaveCmsEntry(kind, scope = 'admin') {
     const qc = useQueryClient();
-    const cfg = CMS[kind];
+    const cfg = cmsConfig(kind, scope);
     return useMutation({
         mutationFn: async ({ id, payload }) => {
+            if (cfg.tagsField !== 'tags') {
+                const { tags, ...rest } = payload;
+                const body = { ...rest, [cfg.tagsField]: tags ?? [] };
+                return id ? cfg.update(id, body) : cfg.create(body);
+            }
             const existing = toList(await qc.ensureQueryData({ queryKey: queryKeys.admin.cms.tags, queryFn: () => api.getAdminTags() }));
             const tags = await resolveTags(payload.tags ?? [], existing);
             const body = { ...payload, tags };
@@ -102,15 +154,16 @@ export function useSaveCmsEntry(kind) {
         onSettled: () => {
             // Tags may have been created even when the entry failed to save.
             qc.invalidateQueries({ queryKey: cfg.key });
-            qc.invalidateQueries({ queryKey: queryKeys.admin.cms.tags });
+            if (scope === 'admin') qc.invalidateQueries({ queryKey: queryKeys.admin.cms.tags });
+            else qc.invalidateQueries({ queryKey: queryKeys.seller.stats });
         },
     });
 }
 
 /** Publish / unpublish from the table, updated optimistically and rolled back on error. */
-export function useToggleCmsPublished(kind) {
+export function useToggleCmsPublished(kind, scope = 'admin') {
     const qc = useQueryClient();
-    const cfg = CMS[kind];
+    const cfg = cmsConfig(kind, scope);
     const field = cfg.publishedField;
     return useMutation({
         mutationFn: ({ id, value }) => cfg.update(id, { [field]: value }),
@@ -133,14 +186,15 @@ export function useToggleCmsPublished(kind) {
     });
 }
 
-export function useDeleteCmsEntry(kind) {
+export function useDeleteCmsEntry(kind, scope = 'admin') {
     const qc = useQueryClient();
-    const cfg = CMS[kind];
+    const cfg = cmsConfig(kind, scope);
     return useMutation({
         mutationFn: (id) => cfg.remove(id),
         onSuccess: () => {
             toast.success(`${cfg.noun} deleted`);
             qc.invalidateQueries({ queryKey: cfg.key });
+            if (scope === 'seller') qc.invalidateQueries({ queryKey: queryKeys.seller.stats });
         },
         onError: (err) => toast.error(err?.message || `Could not delete the ${cfg.noun.toLowerCase()}`),
     });

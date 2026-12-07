@@ -43,6 +43,8 @@ export const queryKeys = {
         projectReview: (id) => ['seller', 'project-review', String(id)],
         // Earnings and counts for the seller header (GET /seller/stats/).
         stats: ['seller', 'stats'],
+        // The seller's own case studies; one entry is keyed under the list (see useCmsEntry).
+        portfolio: ['seller', 'portfolio'],
         services: ['seller', 'services'],
         service: (id) => ['seller', 'services', String(id)],
     },

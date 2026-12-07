@@ -556,6 +556,9 @@ export const api = {
     async getSellerPortfolio() {
         return request("/seller/portfolio/");
     },
+    async getSellerPortfolioItem(id) {
+        return request(`/seller/portfolio/${encodeURIComponent(id)}/`);
+    },
     async createSellerPortfolio(data) {
         const isFormData = data instanceof FormData;
         return request("/seller/portfolio/", {

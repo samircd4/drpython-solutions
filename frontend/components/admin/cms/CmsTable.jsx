@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import DataTable, { SortHeader } from '@/components/admin/DataTable';
 import RowActions from '@/components/admin/RowActions';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
-import { CMS, cmsEditHref, cmsNewHref, useAdminCmsList, useToggleCmsPublished } from '@/hooks/useAdminCms';
+import { cmsConfig, useCmsList, useToggleCmsPublished } from '@/hooks/useAdminCms';
 import { PORTFOLIO_CATEGORIES } from '@/lib/schemas/cms';
 
 const CATEGORY_LABEL = Object.fromEntries(PORTFOLIO_CATEGORIES.map((c) => [c.value, c.label]));
@@ -26,9 +26,9 @@ function Thumb({ src }) {
     return <img src={src} alt="" className="size-full object-cover" onError={() => setFailed(true)} />;
 }
 
-function PublishSwitch({ kind, entry }) {
-    const toggle = useToggleCmsPublished(kind);
-    const field = CMS[kind].publishedField;
+function PublishSwitch({ kind, scope, entry }) {
+    const toggle = useToggleCmsPublished(kind, scope);
+    const field = cmsConfig(kind, scope).publishedField;
     const id = `publish-${kind}-${entry.id}`;
     return (
         <div className="flex items-center gap-2">
@@ -48,21 +48,22 @@ function PublishSwitch({ kind, entry }) {
 /**
  * One CMS list (portfolio or journal) as a DataTable with search, status filter and row menu.
  * Editing happens on its own page; `onDelete({ kind, entry })` asks the parent to confirm and
- * `onComments(entry)` opens comment moderation (journal only).
+ * `onComments(entry)` opens comment moderation (journal only). `scope="seller"` lists the
+ * seller's own entries and shows their technologies (see SELLER_CMS).
  */
-export default function CmsTable({ kind, onDelete, onComments }) {
-    const cfg = CMS[kind];
-    const { data, isPending, isError, error, refetch } = useAdminCmsList(kind);
+export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }) {
+    const cfg = cmsConfig(kind, scope);
+    const { data, isPending, isError, error, refetch } = useCmsList(kind, scope);
     const rows = useMemo(
         () =>
             (data ?? []).map((e) => ({
                 ...e,
-                tagNames: (e.tags ?? []).map(tagName).filter(Boolean),
-                tagsText: (e.tags ?? []).map(tagName).join(' '),
+                tagNames: (e[cfg.tagsField] ?? []).map(tagName).filter(Boolean),
+                tagsText: (e[cfg.tagsField] ?? []).map(tagName).join(' '),
                 statusLabel: e[cfg.publishedField] ? 'Published' : 'Draft',
                 date: kind === 'blog' ? e.published_at || e.created_at : e.created_at,
             })),
-        [data, kind, cfg.publishedField],
+        [data, kind, cfg.publishedField, cfg.tagsField],
     );
 
     const columns = useMemo(
@@ -75,13 +76,13 @@ export default function CmsTable({ kind, onDelete, onComments }) {
                     return (
                         <div className="flex items-center gap-3">
                             {kind === 'portfolio' && (
-                                <div className="flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted">
+                                <div className="hidden h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted sm:flex">
                                     <Thumb src={e.cover_image_url || e.image} />
                                 </div>
                             )}
                             <div className="min-w-0 max-w-44 whitespace-normal sm:max-w-sm">
                                 <Link
-                                    href={cmsEditHref(kind, e.id)}
+                                    href={cfg.editHref(e.id)}
                                     className="font-medium text-foreground underline-offset-4 hover:underline"
                                 >
                                     {e.title}
@@ -107,7 +108,7 @@ export default function CmsTable({ kind, onDelete, onComments }) {
                 : []),
             {
                 id: 'tags',
-                header: 'Tags',
+                header: cfg.tagsField === 'tags' ? 'Tags' : 'Technologies',
                 meta: { className: 'hidden md:table-cell' },
                 cell: ({ row }) => {
                     const names = row.original.tagNames;
@@ -176,7 +177,7 @@ export default function CmsTable({ kind, onDelete, onComments }) {
                 accessorKey: 'statusLabel',
                 header: 'Status',
                 filterFn: 'equalsString',
-                cell: ({ row }) => <PublishSwitch kind={kind} entry={row.original} />,
+                cell: ({ row }) => <PublishSwitch kind={kind} scope={scope} entry={row.original} />,
             },
             {
                 id: 'actions',
@@ -187,7 +188,7 @@ export default function CmsTable({ kind, onDelete, onComments }) {
                     return (
                         <RowActions label={`Actions for ${e.title}`}>
                             <DropdownMenuItem asChild>
-                                <Link href={cmsEditHref(kind, e.id)}>
+                                <Link href={cfg.editHref(e.id)}>
                                     <Pencil />
                                     Edit
                                 </Link>
@@ -216,7 +217,7 @@ export default function CmsTable({ kind, onDelete, onComments }) {
                 },
             },
         ],
-        [kind, cfg, onDelete, onComments],
+        [kind, scope, cfg, onDelete, onComments],
     );
 
     if (isError) {
@@ -257,7 +258,7 @@ export default function CmsTable({ kind, onDelete, onComments }) {
                     }
                 >
                     <Button asChild size="sm" className="mt-2">
-                        <Link href={cmsNewHref(kind)}>
+                        <Link href={cfg.newHref}>
                             <Plus />
                             New {noun}
                         </Link>
