@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, invoiceSchema, invoiceToPayload, itemToPayload, toCents } from './billing';
+import {
+    formatCents,
+    invoiceSchema,
+    invoiceToPayload,
+    itemToPayload,
+    sellerInvoiceSchema,
+    sellerInvoiceToPayload,
+    sellerProposalSchema,
+    toCents,
+} from './billing';
 
 const valid = {
     project: 'PRJ-001',
@@ -47,5 +56,29 @@ describe('billing schema', () => {
             notes: 'hi',
         });
         expect(formatCents(123456)).toBe('$1,234.56');
+    });
+});
+
+describe('seller invoice and proposal', () => {
+    const invoice = { due_date: '', notes: ' Net 15 ', items: [{ description: ' Delivery ', quantity: '2', price: '19.99' }] };
+
+    it('validates like the admin invoice, without a project', () => {
+        expect(sellerInvoiceSchema.safeParse(invoice).success).toBe(true);
+        expect(sellerInvoiceSchema.safeParse({ ...invoice, items: [{ description: 'x', quantity: 1, price: '0' }] }).success).toBe(false);
+    });
+
+    it('sends dollars as strings and leaves out an empty due date', () => {
+        expect(sellerInvoiceToPayload(invoice)).toEqual({
+            items: [{ description: 'Delivery', quantity: 2, unit_amount: '19.99' }],
+            notes: 'Net 15',
+        });
+        expect(sellerInvoiceToPayload({ ...invoice, due_date: '2027-01-15' }).due_date).toBe('2027-01-15');
+    });
+
+    it('needs a title and a message; the budget is optional with at most 2 decimals', () => {
+        const ok = { title: 'Proposal', body_md: 'Scope', amount: '' };
+        expect(sellerProposalSchema.safeParse(ok).success).toBe(true);
+        expect(sellerProposalSchema.safeParse({ ...ok, amount: '10.555' }).success).toBe(false);
+        expect(sellerProposalSchema.safeParse({ ...ok, body_md: '  ' }).success).toBe(false);
     });
 });

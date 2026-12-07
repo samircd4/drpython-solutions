@@ -1,3 +1,5 @@
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
 from rest_framework import generics, status, permissions
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -303,6 +305,18 @@ class SellerInvoiceCreateView(APIView):
         due_date = request.data.get("due_date")
         notes = request.data.get("notes", "")
 
+        # Dollars → cents with Decimal: int(float("19.99") * 100) is 1998. Bad input is a 400, not a 500.
+        lines = []
+        for item in items_data if isinstance(items_data, list) else []:
+            try:
+                qty = int(item.get("quantity", 1))
+                unit_cents = int((Decimal(str(item.get("unit_amount", 0))) * 100).quantize(Decimal("1"), ROUND_HALF_UP))
+            except (AttributeError, TypeError, ValueError, InvalidOperation):
+                return Response({"items": ["Each line needs a quantity and an amount."]}, status=status.HTTP_400_BAD_REQUEST)
+            if qty < 1 or unit_cents < 0:
+                return Response({"items": ["Quantities start at 1 and amounts can't be negative."]}, status=status.HTTP_400_BAD_REQUEST)
+            lines.append((str(item.get("description") or "Service deliverable")[:255], qty, unit_cents))
+
         invoice = Invoice.objects.create(
             project=project,
             status="sent",
@@ -313,10 +327,7 @@ class SellerInvoiceCreateView(APIView):
         invoice.save()
 
         total_cents = 0
-        for item in items_data:
-            desc = item.get("description", "Service deliverable")
-            qty = int(item.get("quantity", 1))
-            unit_cents = int(float(item.get("unit_amount", 0)) * 100)
+        for desc, qty, unit_cents in lines:
             amt_cents = qty * unit_cents
             total_cents += amt_cents
 

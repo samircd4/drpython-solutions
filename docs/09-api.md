@@ -195,7 +195,7 @@ POST /auth/register/
 ```
 
 - `tiers`: at least one of `basic`, `standard`, `premium`. `price` is dollars (> 0, ≤ 1,000,000, at most 2 decimals) and is stored as a JSON number; checkout converts it to cents (`resolve_tier_price`). `revisions` is 0–100. Older `title` / `desc` / `delivery` keys are read and saved under the new names.
-- `roadmap` steps are renumbered 1..n in the order sent. `gallery` takes up to 12 `http(s)` URLs.
+- `roadmap` steps are renumbered 1..n in the order sent. `cover_image_url` and each of the up to 12 `gallery` entries is an `http(s)` URL or a path on this site (`/media/…` from an upload, `/images/…` from the frontend's public folder; older listings store these). `//host/…`, `..`, `javascript:`, `data:` and `blob:` are refused with "This image can't be used. Upload it again or remove it." (`services.clean_image_ref`).
 - Errors: `{"title": ["…"]}`, list errors as `{"faqs": ["Add at most 20 questions."]}`, and tier errors nested by tier and field: `{"tiers": {"premium": {"price": ["The price must be more than $0."]}}}`.
 
 ---
@@ -212,7 +212,7 @@ POST /auth/register/
 | GET                  | `/admin/activity/`                      | 🛡️   | Activity feed                                       |
 | GET POST             | `/admin/projects/`                      | 🛡️   | List and create projects                            |
 | POST                 | `/auth/timezone/`                       | 🔑   | `{ "timezone": "Asia/Dhaka" }`: the signed-in user's browser timezone (IANA name, validated), saved on their own client/seller profiles. Throttled 30/hour |
-| GET PATCH PUT DELETE | `/admin/projects/{id}/`                 | 🛡️   | Project detail. PATCH takes `service` and `assigned_to` (seller or staff user id, or `null`). Becoming `completed` posts a chat message to the client. GET includes `client_review` and `seller_review` |
+| GET PATCH PUT DELETE | `/admin/projects/{id}/`                 | 🛡️   | Project detail. PATCH takes `service` and `assigned_to` (seller or staff user id, or `null`), and as multipart `portfolio_image` (same rules as the seller endpoint). Becoming `completed` posts a chat message to the client. GET includes `client_review` and `seller_review` |
 | POST                 | `/admin/projects/{id}/milestones/`      | 🛡️   | Add a milestone                                     |
 | PATCH DELETE         | `/admin/projects/{id}/milestones/{pk}/` | 🛡️   | Update (done, label, order) or delete               |
 | POST                 | `/admin/projects/{id}/files/`           | 🛡️   | Upload a file (multipart `file`, `name`)            |
@@ -352,13 +352,13 @@ All admin billing endpoints are 🛡️.
 | --------------------------- | ----------------------------------------------------------------------- | --------------------------- |
 | GET                         | `/seller/stats/`                                                        | Earnings and project counts |
 | GET                         | `/seller/projects/`                                                     | Projects assigned to me     |
-| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail              |
+| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail. PATCH takes `stage`, `status`, `completion_image_url` and, as multipart, `portfolio_image` (JPEG/PNG/WebP/GIF by its bytes, ≤ 5 MB, stored as `portfolio_images/<uuid>.<ext>`). **Mark complete** sends `status=completed` and the optional image in one request |
 | GET POST                    | `/seller/projects/{id}/review/`                                         | The assigned seller reviews the client once, after the client's review. GET returns `{ client_reviewed, review }` |
 | POST · PATCH DELETE         | `/seller/projects/{id}/milestones/` · `/{pk}/`                          | Milestones                  |
 | POST · DELETE               | `/seller/projects/{id}/files/` · `/{pk}/`                               | Files                       |
 | POST · GET PATCH DELETE     | `/seller/projects/{id}/proposals/` · `/{pk}/`                           | Proposals                   |
 | POST                        | `/seller/projects/{id}/proposals/{pk}/send/`                            | Send a proposal             |
-| POST · GET PATCH DELETE     | `/seller/projects/{id}/invoices/` · `/{pk}/`                            | Invoices                    |
+| POST · GET PATCH DELETE     | `/seller/projects/{id}/invoices/` · `/{pk}/`                            | Invoices. POST `{ items: [{ description, quantity, unit_amount }], due_date?, notes? }` creates a sent invoice; `unit_amount` is dollars, rounded to cents with `Decimal` (19.99 → 1999). A bad quantity or amount is a 400 and nothing is created |
 | POST                        | `/seller/projects/{id}/invoices/{pk}/send/`                             | Send an invoice             |
 | GET POST · PATCH DELETE     | `/seller/projects/{project_id}/invoices/{invoice_id}/items/` · `/{pk}/` | Line items                  |
 | GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/`                                          | My services (`seller_user` = you; staff see all). Same payload as admin without `is_published`, `is_featured` and `badges`; creates and changes wait for staff review; no PUT |

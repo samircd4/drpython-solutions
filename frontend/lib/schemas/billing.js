@@ -45,3 +45,38 @@ export const invoiceToPayload = ({ project, due_date, notes }) => ({
     due_date: due_date || null,
     notes: notes.trim(),
 });
+
+// ─── Seller billing on a project (/dashboard/projects/[id]) ──────────────────
+// POST /seller/projects/{id}/proposals/ and /invoices/ take dollars and convert to cents on the server.
+
+const optionalDollars = z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^\d+(\.\d{1,2})?$/.test(v), 'Enter an amount like 1500 or 1500.50.')
+    .refine((v) => v === '' || Number(v) <= 1_000_000, 'Keep it under $1,000,000.');
+
+export const sellerProposalSchema = z.object({
+    title: z.string().trim().min(1, 'Give the proposal a title.').max(255, 'Keep it under 255 characters.'),
+    body_md: z.string().trim().min(1, 'Write the proposal.').max(20_000, 'Keep it under 20,000 characters.'),
+    amount: optionalDollars,
+});
+
+/** Seller "Send invoice": the admin invoice form without the project picker (the page fixes it). */
+export const sellerInvoiceSchema = invoiceSchema.omit({ project: true });
+
+export const emptySellerInvoice = {
+    due_date: '',
+    notes: '',
+    items: [{ description: 'Project delivery', quantity: 1, price: '' }],
+};
+
+/** Form → POST /seller/projects/{id}/invoices/ body. That endpoint takes dollars (`unit_amount`) and rounds to cents. */
+export const sellerInvoiceToPayload = ({ items, due_date, notes }) => ({
+    items: items.map(({ description, quantity, price }) => ({
+        description: description.trim(),
+        quantity: Number(quantity),
+        unit_amount: String(price),
+    })),
+    ...(due_date ? { due_date } : {}),
+    notes: notes.trim(),
+});

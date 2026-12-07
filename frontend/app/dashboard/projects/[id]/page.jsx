@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import {
     ArrowLeft, GripVertical, CheckCircle2, Circle, Trash2, Plus,
     AlertCircle, Loader2, CheckCheck
@@ -13,7 +14,7 @@ import useDashboard from '@/hooks/useDashboard';
 import ProjectSidebar from '@/components/dashboard/ProjectSidebar';
 import ProjectStagePipeline from '@/components/dashboard/ProjectStagePipeline';
 import DashboardLoadingState from '@/components/dashboard/DashboardLoadingState';
-import AdminModal from '@/components/AdminModal';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
 
 import ProjectDetailHeader from '@/components/dashboard/project-detail/ProjectDetailHeader';
 import ProjectBriefSection from '@/components/dashboard/project-detail/ProjectBriefSection';
@@ -21,8 +22,9 @@ import ProjectMilestonesSection from '@/components/dashboard/project-detail/Proj
 import ProjectTechStackSection from '@/components/dashboard/project-detail/ProjectTechStackSection';
 import ProjectActivityLogSection from '@/components/dashboard/project-detail/ProjectActivityLogSection';
 import ProjectDetailFooter from '@/components/dashboard/project-detail/ProjectDetailFooter';
-import ProjectCancelModal from '@/components/dashboard/project-detail/ProjectCancelModal';
-import ProjectCompleteModal from '@/components/dashboard/project-detail/ProjectCompleteModal';
+import ProjectCompleteDialog from '@/components/dashboard/project-detail/ProjectCompleteDialog';
+import SellerInvoiceDialog from '@/components/dashboard/project-detail/SellerInvoiceDialog';
+import SellerProposalDialog from '@/components/dashboard/project-detail/SellerProposalDialog';
 import ReviewSection from '@/components/dashboard/project-detail/ReviewSection';
 import SellerReviewSection from '@/components/dashboard/project-detail/SellerReviewSection';
 
@@ -58,9 +60,7 @@ export default function ClientProjectDetail() {
 
     // Seller admin-style modals
     const [createProposalOpen, setCreateProposalOpen] = useState(false);
-    const [proposalForm, setProposalForm] = useState({ title: '', body_md: '' });
     const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
-    const [invoiceForm, setInvoiceForm] = useState({ due_date: '', notes: '', currency: 'usd', item_description: 'Project Delivery', item_amount: '' });
 
     // Milestone drag state
     const [msDragIndex, setMsDragIndex] = useState(null);
@@ -111,12 +111,6 @@ export default function ClientProjectDetail() {
                     setFiles(p.files || []);
                     if (p.invoices) setSellerInvoices(p.invoices || []);
                     if (p.proposals) setSellerProposals(p.proposals || []);
-                    const clientName = p.client_profile?.contact_name || 'Client';
-                    setProposalForm({
-                        title: 'Project Proposal',
-                            body_md: `Dear ${clientName},\n\nThank you for your project. Here is my proposal for...\n\nBest regards`,
-                            amount: '',
-                    });
                 }
             } catch (err) {
                 console.error(err);
@@ -128,6 +122,9 @@ export default function ClientProjectDetail() {
         loadProject();
     }, [id, isSellerView]);
 
+    const failed = (err, fallback) => toast.error(err?.data?.detail || err?.data?.status?.[0] || err?.message || fallback);
+
+    // Cancel: staff, the assigned seller or the client. On failure the dialog stays open and a toast says why.
     const handleCancelProject = async () => {
         if (!project?.id) return;
         setIsCancelling(true);
@@ -139,33 +136,36 @@ export default function ClientProjectDetail() {
             } else {
                 await api.cancelClientProject(project.id);
             }
+            setShowCancelModal(false);
+            toast.success('Project cancelled.');
             router.push('/dashboard/projects');
         } catch (err) {
-            console.error('Failed to cancel project:', err);
+            failed(err, 'The project was not cancelled.');
         } finally {
             setIsCancelling(false);
-            setShowCancelModal(false);
         }
     };
 
-    const handleCompleteProject = async (extraData = {}) => {
+    // Complete: staff (back to the list) or the assigned seller (stays here, reloaded). `image` is an optional File.
+    const handleCompleteProject = async (image) => {
         if (!project?.id) return;
         setIsCompleting(true);
         try {
             if (currentUser?.is_staff) {
-                await api.completeAdminProject(project.id, extraData);
-            } else if (isSellerView) {
-                await api.updateSellerProject(project.id, { status: 'completed', ...extraData });
-            } else {
-                await api.completeAdminProject(project.id, extraData);
+                await api.completeAdminProject(project.id, image);
+                setShowCompleteModal(false);
+                toast.success('Project marked complete.');
+                router.push('/dashboard/projects');
+                return;
             }
-            setProject(prev => ({ ...prev, stage: 'Complete', ...extraData }));
-            router.push('/dashboard/projects');
+            await api.completeSellerProject(project.id, image);
+            setShowCompleteModal(false);
+            toast.success('Project marked complete. The client has been asked for a review.');
+            await refreshSellerBilling();
         } catch (err) {
-            console.error('Failed to complete project:', err);
+            failed(err, 'The project was not marked complete.');
         } finally {
             setIsCompleting(false);
-            setShowCompleteModal(false);
         }
     };
 
@@ -279,98 +279,6 @@ export default function ClientProjectDetail() {
             await api.deleteSellerProjectFile(project.id, fileId);
             setFiles(prev => prev.filter(f => f.id !== fileId));
         } catch (err) { console.error(err); }
-    };
-
-    // ─── Seller Create Proposal (admin-style modal) ───────────────────
-    const handleCreateProposal = async (e) => {
-        e.preventDefault();
-        if (!project?.id) return;
-        const title = (proposalForm.title || '').trim();
-        const bodyMd = proposalForm.body_md || '';
-        if (!title) return;
-        setSubmitting('proposal');
-        try {
-            let created;
-            try {
-                created = await api.sendSellerProposal(project.id, { content: bodyMd, title, amount: proposalForm.amount });
-            } catch {
-                created = await api.sendSellerProposal(project.id, { content: bodyMd, amount: proposalForm.amount });
-            }
-            setCreateProposalOpen(false);
-            setProposalForm({ title: '', body_md: '', amount: '' });
-            // keep local list of seller proposals so sidebar shows pending items
-            if (created) setSellerProposals(prev => [created, ...prev]);
-            await refreshSellerBilling();
-            if (typeof window !== 'undefined') {
-                try {
-                    const showToast = window.__showToast;
-                    if (showToast) showToast('Proposal sent successfully', 'success');
-                } catch { alert('✅ Proposal sent to the client successfully!'); }
-            }
-        } catch (err) { console.error(err); }
-        finally { setSubmitting(''); }
-    };
-
-    // ─── Seller Create Invoice (admin-style modal) ────────────────────
-    const handleCreateInvoice = async (e) => {
-        e.preventDefault();
-        if (!project?.id) return;
-        setSubmitting('invoice');
-        try {
-            const amount = Number(invoiceForm.item_amount);
-            const items = [];
-            if (Number.isFinite(amount) && amount > 0) {
-                items.push({
-                    description: (invoiceForm.item_description || 'Service').trim() || 'Service',
-                    quantity: 1,
-                    unit_amount: amount,
-                });
-            }
-            let createdInv;
-            try {
-                createdInv = await api.sendSellerInvoice(project.id, {
-                    items: items.length > 0 ? items : [{ description: (invoiceForm.item_description || 'Service').trim() || 'Service', quantity: 1, unit_amount: 0 }],
-                    notes: invoiceForm.notes || '',
-                    total_amount: amount > 0 ? amount : 0,
-                });
-            } catch {
-                createdInv = await api.sendSellerInvoice(project.id, {
-                    items: items.length > 0 ? items : [{ description: 'Service', quantity: 1, unit_amount: 0 }],
-                    notes: invoiceForm.notes || '',
-                    total_amount: amount > 0 ? amount : 0,
-                });
-            }
-            setCreateInvoiceOpen(false);
-            setInvoiceForm({ due_date: '', notes: '', currency: 'usd', item_description: 'Project Delivery', item_amount: '' });
-            if (createdInv) setSellerInvoices(prev => [createdInv, ...prev]);
-            await refreshSellerBilling();
-            if (typeof window !== 'undefined') {
-                try {
-                    const showToast = window.__showToast;
-                    if (showToast) showToast('Invoice sent successfully', 'success');
-                } catch { alert('✅ Invoice sent to the client!'); }
-            }
-        } catch (err) { console.error(err); }
-        finally { setSubmitting(''); }
-    };
-
-    // ─── Seller Complete Project (uses confirm modal or inline) ──────
-    const handleCompleteConfirm = async (extraData = {}) => {
-        if (!project?.id) return;
-        setIsCompleting(true);
-        try {
-            try {
-                await api.updateSellerProject(project.id, { status: 'completed', ...extraData });
-            } catch {
-                await api.completeAdminProject(project.id, extraData);
-            }
-            setProject(prev => ({ ...prev, status: 'completed', ...extraData }));
-            await refreshSellerBilling();
-        } catch (err) { console.error('Failed to complete project:', err); }
-        finally {
-            setIsCompleting(false);
-            setShowCompleteModal(false);
-        }
     };
 
     if (loading || !currentUser || projectLoading) {
@@ -601,170 +509,49 @@ export default function ClientProjectDetail() {
                 </div>
             </div>
 
-            {/* Cancel Project Confirmation Modal */}
-            <ProjectCancelModal
+            <ConfirmDialog
                 open={showCancelModal}
-                onClose={() => setShowCancelModal(false)}
-                loading={isCancelling}
+                onOpenChange={setShowCancelModal}
+                title="Cancel this project?"
+                description="Its status becomes Cancelled and work on it stops. This can't be undone from here."
+                confirmLabel="Cancel project"
+                cancelLabel="Keep project"
+                pending={isCancelling}
                 onConfirm={handleCancelProject}
             />
 
-            {/* Complete Project Confirmation Modal (Admin) */}
-            {currentUser?.is_staff && (
-                <ProjectCompleteModal
+            {(currentUser?.is_staff || isSellerView) && (
+                <ProjectCompleteDialog
                     open={showCompleteModal}
-                    onClose={() => setShowCompleteModal(false)}
-                    loading={isCompleting}
+                    onOpenChange={setShowCompleteModal}
+                    pending={isCompleting}
                     onConfirm={handleCompleteProject}
                 />
             )}
 
-            {/* Complete Project Confirmation Modal (Seller) */}
             {isSellerView && (
-                <ProjectCompleteModal
-                    open={showCompleteModal}
-                    onClose={() => setShowCompleteModal(false)}
-                    loading={isCompleting}
-                    onConfirm={handleCompleteConfirm}
-                />
+                <>
+                    <SellerProposalDialog
+                        key={`proposal-${project.id}`}
+                        open={createProposalOpen}
+                        onOpenChange={setCreateProposalOpen}
+                        project={project}
+                        onSent={(created) => {
+                            if (created) setSellerProposals((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+                            refreshSellerBilling();
+                        }}
+                    />
+                    <SellerInvoiceDialog
+                        open={createInvoiceOpen}
+                        onOpenChange={setCreateInvoiceOpen}
+                        project={project}
+                        onSent={(created) => {
+                            if (created) setSellerInvoices((prev) => [created, ...prev]);
+                            refreshSellerBilling();
+                        }}
+                    />
+                </>
             )}
-
-            {/* Create Proposal Modal (Seller) */}
-            <AnimatePresence>
-                {isSellerView && createProposalOpen && (
-                    <AdminModal
-                        open
-                        onClose={() => setCreateProposalOpen(false)}
-                        title="Send Proposal to Client"
-                        subtitle={`${project.id} • ${project.client_name || project.client_profile?.contact_name || '—'}`}
-                        maxWidthClass="max-w-2xl">
-                        <form onSubmit={handleCreateProposal} className="p-5 space-y-4">
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Proposal Title</label>
-                                <input
-                                    value={proposalForm.title}
-                                    onChange={(e) => setProposalForm(p => ({ ...p, title: e.target.value }))}
-                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50 font-bold"
-                                    placeholder="Project Proposal" />
-                            </div>
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Proposal Message</label>
-                                <textarea
-                                    value={proposalForm.body_md}
-                                    onChange={(e) => setProposalForm(p => ({ ...p, body_md: e.target.value }))}
-                                    className="w-full min-h-48 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50 font-bold resize-y"
-                                    placeholder="Scope, timeline, milestones, revision policy…" />
-                            </div>
-                                    <div className="space-y-1.5">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Proposed Budget (USD)</label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
-                                            value={proposalForm.amount}
-                                            onChange={(e) => setProposalForm(p => ({ ...p, amount: e.target.value }))}
-                                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50" />
-                                    </div>
-                            <div className="flex justify-end gap-2 pt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setCreateProposalOpen(false)}
-                                    className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-text-primary font-black uppercase tracking-widest text-sm hover:bg-white/10 transition-all">
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting === 'proposal'}
-                                    className="px-4 py-2 bg-brand-teal text-text-primary rounded-xl font-black uppercase tracking-widest text-sm shadow-glow-teal hover:-translate-y-0.5 transition-all disabled:opacity-50 flex items-center gap-2">
-                                    {submitting === 'proposal'
-                                        ? <><Loader2 size={14} className="animate-spin" /> Sending...</>
-                                        : 'Send Proposal'}
-                                </button>
-                            </div>
-                        </form>
-                    </AdminModal>
-                )}
-            </AnimatePresence>
-
-            {/* Create Invoice Modal (Seller) */}
-            <AnimatePresence>
-                {isSellerView && createInvoiceOpen && (
-                    <AdminModal
-                        open
-                        onClose={() => setCreateInvoiceOpen(false)}
-                        title="Create & Send Invoice"
-                        subtitle={`${project.id} • ${project.client_name || project.client_profile?.contact_name || '—'}`}
-                        maxWidthClass="max-w-2xl">
-                        <form onSubmit={handleCreateInvoice} className="p-5 space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Currency</label>
-                                    <select
-                                        value={invoiceForm.currency}
-                                        onChange={(e) => setInvoiceForm(i => ({ ...i, currency: e.target.value }))}
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50">
-                                        <option value="usd">USD</option>
-                                        <option value="eur">EUR</option>
-                                        <option value="gbp">GBP</option>
-                                    </select>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Due Date</label>
-                                    <input
-                                        type="date"
-                                        value={invoiceForm.due_date}
-                                        onChange={(e) => setInvoiceForm(i => ({ ...i, due_date: e.target.value }))}
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50 font-mono" />
-                                </div>
-                            </div>
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Line Item</label>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1.5">
-                                        <label className="text-[9px] font-bold text-slate-500 ml-1">Description</label>
-                                        <input
-                                            value={invoiceForm.item_description}
-                                            onChange={(e) => setInvoiceForm(i => ({ ...i, item_description: e.target.value }))}
-                                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50" />
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <label className="text-[9px] font-bold text-slate-500 ml-1">Amount</label>
-                                        <input
-                                            type="number"
-                                            value={invoiceForm.item_amount}
-                                            onChange={(e) => setInvoiceForm(i => ({ ...i, item_amount: e.target.value }))}
-                                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50" />
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Notes</label>
-                                <textarea
-                                    value={invoiceForm.notes}
-                                    onChange={(e) => setInvoiceForm(i => ({ ...i, notes: e.target.value }))}
-                                    rows="3"
-                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-text-primary focus:outline-none focus:border-brand-teal/50 resize-none" />
-                            </div>
-                            <div className="flex justify-end gap-2 pt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setCreateInvoiceOpen(false)}
-                                    className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-text-primary font-black uppercase tracking-widest text-sm hover:bg-white/10 transition-all">
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting === 'invoice'}
-                                    className="px-4 py-2 bg-brand-teal text-text-primary rounded-xl font-black uppercase tracking-widest text-sm shadow-glow-teal hover:-translate-y-0.5 transition-all disabled:opacity-50 flex items-center gap-2">
-                                    {submitting === 'invoice'
-                                        ? <><Loader2 size={14} className="animate-spin" /> Sending...</>
-                                        : 'Send Invoice'}
-                                </button>
-                            </div>
-                        </form>
-                    </AdminModal>
-                )}
-            </AnimatePresence>
         </div>
     );
 }

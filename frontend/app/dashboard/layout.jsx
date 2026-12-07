@@ -8,6 +8,7 @@ import { useReportTimezone } from '@/hooks/useReportTimezone';
 import AppShell from '@/components/shell/AppShell';
 import DashboardSidebar, { dashboardNav } from '@/components/dashboard/Sidebar';
 import DashboardTopbar from '@/components/dashboard/Topbar';
+import { Toaster } from '@/components/ui/sonner';
 
 // Inner layout reads from the shared context provided by DashboardProvider above.
 function DashboardLayoutInner({ children }) {
@@ -52,6 +53,7 @@ function DashboardLayoutInner({ children }) {
                     hasUnreadComms={hasUnreadComms}
                 />
             }
+            after={<Toaster position="bottom-right" richColors closeButton />}
         >
             <div className="flex flex-1 flex-col pt-3 lg:pt-6">{children}</div>
         </AppShell>

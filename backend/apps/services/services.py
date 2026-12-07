@@ -1,8 +1,11 @@
 """Service listing business logic: review workflow, image uploads and validation of the editor's JSON fields."""
+import re
 import uuid
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.storage import default_storage
+from django.core.validators import URLValidator
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -35,6 +38,30 @@ def save_service_image(file):
     now = timezone.now()
     path = default_storage.save(f"services/{now:%Y/%m}/{uuid.uuid4().hex}.{ext}", file)
     return default_storage.url(path)
+
+
+# A path on this site: "/media/services/…" from an upload, or "/images/…" from the frontend's public
+# folder (the seeded listings). Not "//host/…" (protocol-relative, i.e. another site) and no "..".
+_SITE_IMAGE_PATH = re.compile(r"^/(?!/)[A-Za-z0-9._~%+/-]+$")
+_http_url = URLValidator(schemes=["http", "https"])
+IMAGE_REF_ERROR = "This image can't be used. Upload it again or remove it."
+
+
+def clean_image_ref(value):
+    """A cover or gallery image: an http(s) URL or a path on this site. Anything else (javascript:, data:,
+    blob:, //other-host) is refused. Returns the trimmed value; "" stays "" (no cover)."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if len(value) > 500:
+        raise ValidationError("Keep image URLs under 500 characters.")
+    if _SITE_IMAGE_PATH.match(value) and ".." not in value:
+        return value
+    try:
+        _http_url(value)
+    except DjangoValidationError:
+        raise ValidationError(IMAGE_REF_ERROR)
+    return value
 
 
 def _text(value, max_len, label, required=False):

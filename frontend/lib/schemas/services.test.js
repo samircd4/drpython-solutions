@@ -53,6 +53,20 @@ describe('toServiceFormValues', () => {
         expect(tiers.premium).toMatchObject({ enabled: true, price: '499.5', revisions: '0' });
     });
 
+    it('reads revisions stored as text and asks for a number instead of saving "Unlimited" as 0', () => {
+        const v = toServiceFormValues({
+            ...stored,
+            tiers: { basic: { name: 'B', price: 10, revisions: '2 Revisions' }, premium: { name: 'P', price: 30, revisions: 'Unlimited' } },
+        });
+        expect(v.tiers.basic.revisions).toBe('2');
+        expect(v.tiers.premium).toMatchObject({ revisions: '', legacy_revisions: 'Unlimited' });
+        const res = serviceSchema.safeParse({ ...v, tiers: { ...v.tiers, basic: { ...v.tiers.basic, delivery_time: '1 day' }, premium: { ...v.tiers.premium, delivery_time: '1 day' } } });
+        expect(res.success).toBe(false);
+        expect(res.error.issues.map((i) => i.message)).toContain('This package said “Unlimited”. Enter a number from 0 to 100.');
+        const fixed = { ...v.tiers.premium, delivery_time: '1 day', revisions: '20' };
+        expect(serviceSchema.safeParse({ ...v, tiers: { ...v.tiers, basic: { ...v.tiers.basic, delivery_time: '1 day' }, premium: fixed } }).success).toBe(true);
+    });
+
     it('gives a fresh copy of the defaults for a new service', () => {
         const a = toServiceFormValues(null);
         a.tiers.basic.name = 'changed';
@@ -63,6 +77,19 @@ describe('toServiceFormValues', () => {
 describe('serviceSchema', () => {
     it('accepts a complete service', () => {
         expect(serviceSchema.safeParse(valid()).success).toBe(true);
+    });
+
+    it('accepts images stored as site paths, which every older listing has', () => {
+        const v = { ...valid(), cover_image_url: '/images/service-code.png', gallery: ['/media/services/gallery/a.png', 'https://cdn.example.com/b.png'] };
+        expect(serviceSchema.safeParse(v).success).toBe(true);
+    });
+
+    it('refuses images that are not a URL or a site path, with an upload-again message', () => {
+        for (const bad of ['//evil.test/x.png', 'blob:http://localhost/x', 'javascript:alert(1)', '/media/../x.png']) {
+            const res = serviceSchema.safeParse({ ...valid(), cover_image_url: bad });
+            expect(res.success, bad).toBe(false);
+            expect(res.error.issues[0].message).toMatch(/Upload it again or remove it/);
+        }
     });
 
     it('checks prices only on packages that are switched on', () => {

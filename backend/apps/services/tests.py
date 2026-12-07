@@ -316,6 +316,28 @@ class AdminServiceWriteTests(ServiceEditorBase):
             self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, field)
             self.assertIn(field, res.data)
 
+    def test_images_stored_as_site_paths_can_be_saved_again(self):
+        # Uploads and the seeded listings store "/media/…" and "/images/…"; re-saving must keep them.
+        res = self.api.post(
+            "/admin/services/",
+            editor_payload(
+                cover_image_url="/images/service-code.png",
+                gallery=["/media/services/gallery/ab12_shot.png", "https://cdn.example.com/a.png"],
+            ),
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        svc = Service.objects.get(pk=res.data["id"])
+        self.assertEqual(svc.cover_image_url, "/images/service-code.png")
+        self.assertEqual(svc.gallery[0], "/media/services/gallery/ab12_shot.png")
+
+    def test_images_on_other_schemes_or_hosts_are_refused(self):
+        for bad in ["//evil.test/x.png", "/media/../../etc/passwd", "blob:http://localhost/x", "data:image/png;base64,AA", "media/x.png"]:
+            for field, value in (("cover_image_url", bad), ("gallery", [bad])):
+                res = self.api.post("/admin/services/", editor_payload(**{field: value}), format="json")
+                self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, (field, bad))
+                self.assertIn(field, res.data)
+
     def test_saved_tier_prices_order_at_the_right_amount(self):
         res = self.api.post("/admin/services/", editor_payload(), format="json")
         svc = Service.objects.get(pk=res.data["id"])

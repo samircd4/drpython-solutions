@@ -349,6 +349,67 @@ class SellerProjectPatchTests(TestCase):
         res = self.api.patch(self.url, {"status": "cancelled"}, format="json")
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_complete_with_an_image_stores_it_in_the_same_request(self):
+        # The "Mark complete" dialog sends status and the optional image as one multipart PATCH.
+        import io
+        import shutil
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (4, 4), "teal").save(buf, format="PNG")
+        media = tempfile.mkdtemp(prefix="project-tests-")
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        with override_settings(MEDIA_ROOT=media):
+            res = self.api.patch(
+                self.url,
+                {"status": "completed", "portfolio_image": SimpleUploadedFile("done.png", buf.getvalue(), content_type="image/png")},
+                format="multipart",
+            )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "completed")
+        self.assertRegex(self.project.portfolio_image.name, r"^portfolio_images/[0-9a-f]{32}\.png$")
+
+    def test_completion_image_must_be_a_real_image_under_5_mb(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from unittest import mock
+
+        fake = SimpleUploadedFile("x.png", b"not an image", content_type="image/png")
+        res = self.api.patch(self.url, {"status": "completed", "portfolio_image": fake}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("portfolio_image", res.data)
+        with mock.patch("apps.cms.services.MAX_IMAGE_BYTES", 1):
+            import io
+            from PIL import Image
+            buf = io.BytesIO()
+            Image.new("RGB", (4, 4), "teal").save(buf, format="PNG")
+            big = SimpleUploadedFile("big.png", buf.getvalue(), content_type="image/png")
+            res = self.api.patch(self.url, {"status": "completed", "portfolio_image": big}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("5 MB", str(res.data["portfolio_image"]))
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "active")
+
+    def test_seller_invoice_converts_dollars_to_cents_without_losing_a_cent(self):
+        url = reverse("seller_invoice_create", kwargs={"id": self.project.id})
+        res = self.api.post(url, {"items": [{"description": "Delivery", "quantity": 1, "unit_amount": "19.99"}], "due_date": "2027-01-15"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        from apps.billing.models import Invoice
+        inv = Invoice.objects.get(project=self.project)
+        self.assertEqual(inv.amount_total_cents, 1999)
+        self.assertEqual(str(inv.due_date), "2027-01-15")
+
+    def test_seller_invoice_with_a_bad_amount_is_a_400(self):
+        url = reverse("seller_invoice_create", kwargs={"id": self.project.id})
+        for items in ([{"unit_amount": "abc"}], [{"unit_amount": "-5"}], [{"quantity": 0, "unit_amount": "5"}]):
+            res = self.api.post(url, {"items": items}, format="json")
+            self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, items)
+        from apps.billing.models import Invoice
+        self.assertFalse(Invoice.objects.filter(project=self.project).exists())
+
 
 class ProjectReviewFlowTests(TestCase):
     """Client reviews a completed project once; then the assigned seller reviews the client once."""

@@ -242,6 +242,23 @@ class ProjectAdminWriteSerializer(serializers.ModelSerializer):
         # Milestones drive progress (Project.recalculate_progress); a typed value would be overwritten.
         read_only_fields = ["progress"]
 
+    def validate_portfolio_image(self, file):
+        """Same rules as service and CMS images (R13/R17): JPEG, PNG, WebP or GIF by its bytes, 5 MB at most,
+        stored as portfolio_images/<uuid>.<ext> instead of the client's filename."""
+        if file is None:
+            return file
+        import uuid
+        from rest_framework.exceptions import ValidationError
+        from apps.cms.services import validate_cms_image
+
+        try:
+            ext = validate_cms_image(file)
+        except ValidationError as err:
+            detail = err.detail.get("file") if isinstance(err.detail, dict) else err.detail
+            raise ValidationError(detail)
+        file.name = f"{uuid.uuid4().hex}.{ext}"
+        return file
+
     def to_representation(self, instance):
         """Return portfolio_image as an absolute URL in the response."""
         data = super().to_representation(instance)
