@@ -64,6 +64,9 @@ export default function DataTable({
     const [globalFilter, setGlobalFilter] = useState('');
     const [columnFilters, setColumnFilters] = useState([]);
 
+    // useReactTable() returns a mutable instance the React Compiler can't memoize, so the
+    // compiler skips this component. That's expected: the table re-renders from its own state.
+    // eslint-disable-next-line react-hooks/incompatible-library
     const table = useReactTable({
         data: data ?? [],
         columns,

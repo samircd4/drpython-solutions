@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **Seller redesign slice 4d: phase 4 close-out.** `npm run lint` has no warnings left. The last one, React Compiler skipping `components/admin/DataTable.jsx` (`react-hooks/incompatible-library`, because `useReactTable()` returns functions that can't be memoized), is expected and is now suppressed on that line with a comment. A sweep of the seller tabs found no raw form elements, hard-coded slate or purple colours, or hand-made overlays. The PRD marks phase 4 done and lists what phase 5 (public site) inherits, including the unused `components/MockupSection.jsx`.
+
 ### Added
 - **Sellers can tag their blog posts, and create tags.** `POST`/`PATCH /seller/blog/` take `tags` as names. A name matches an existing tag case-insensitively; any other name becomes a new tag (`resolve_tag_names` in `apps/cms/services.py`, `SellerBlogPostWriteSerializer`). The limit is 10 tags per post, each up to 50 characters. The new read-only `GET /seller/tags/` feeds the editor's suggestions. Renaming, merging and deleting tags stay staff-only.
 
