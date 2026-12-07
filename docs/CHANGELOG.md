@@ -18,6 +18,15 @@ All notable changes to this project are recorded here. The format is based on [K
 - **Signing out no longer logs "Query data cannot be undefined".** The notification queries fall back to an empty count and list when the request ends in a 401.
 
 ### Changed
+- **Client redesign slice 3f: phase 3 close-out.** The client dashboard has no framer-motion left. `TabPanels` no longer wraps the tabs in `AnimatePresence`, and the Settings tab uses the shared `PageHeader` ("Settings") instead of the old "System Config" heading.
+
+### Fixed
+- **The Messages dot clears without an extra render.** `useBuyerCommsUnread` reset its unread flag inside an effect (a `react-hooks/set-state-in-effect` lint warning). It now clears the flag during render when you open `/dashboard/comms`, so the dot is never shown on that page and stays cleared after you leave. Covered by `hooks/useBuyerCommsUnread.test.jsx`.
+
+### Removed
+- `components/dashboard/SellerProjectDrawer.jsx`, which nothing imported.
+
+### Changed
 - **Client redesign slice 3e: the project page on shadcn and TanStack Query.** `/dashboard/projects/[id]` reads one query per role (`hooks/useProjectDetail.js`) and every action is a mutation that refreshes it, instead of local copies of the project, milestones and files. The 817-line `ProjectSidebar.jsx` is split into one card per file under `components/dashboard/project-detail/sidebar/`. The seller and staff reuse the admin `MilestonesPanel` and `FilesPanel`, which now take the hooks to call. The service picker is a searchable `Popover` + `Command`. `ReviewSection` is a `Form` + zod with star `RadioGroup`s (shared `StarRating`), a portfolio-consent `Checkbox` and a `Dialog` preview instead of a hand-made overlay. Raw file `<input>`s in `ProjectCompleteDialog` and `FilesPanel` are shadcn `Input`s. Billing on the page now counts only this project's invoices.
 
 ### Fixed
