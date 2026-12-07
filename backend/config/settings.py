@@ -118,6 +118,7 @@ INSTALLED_APPS = [
     "apps.billing.apps.BillingConfig",
     "apps.services.apps.ServicesConfig",
     "apps.chat.apps.ChatConfig",
+    "apps.notifications.apps.NotificationsConfig",
     "channels",
 ]
 

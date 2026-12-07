@@ -358,13 +358,28 @@ All admin billing endpoints are 🛡️.
 | POST · DELETE               | `/seller/projects/{id}/files/` · `/{pk}/`                               | Files                       |
 | POST · GET PATCH DELETE     | `/seller/projects/{id}/proposals/` · `/{pk}/`                           | Proposals                   |
 | POST                        | `/seller/projects/{id}/proposals/{pk}/send/`                            | Send a proposal             |
-| POST · GET PATCH DELETE     | `/seller/projects/{id}/invoices/` · `/{pk}/`                            | Invoices. POST `{ items: [{ description, quantity, unit_amount }], due_date?, notes? }` creates a sent invoice; `unit_amount` is dollars, rounded to cents with `Decimal` (19.99 → 1999). A bad quantity or amount is a 400 and nothing is created |
+| POST · GET PATCH DELETE     | `/seller/projects/{id}/invoices/` · `/{pk}/`                            | Invoices. POST `{ items: [{ description, quantity, unit_amount }], due_date?, notes? }` creates a sent invoice (built as a draft and sent once the total is known, in one transaction); `unit_amount` is dollars, rounded to cents with `Decimal` (19.99 → 1999). A bad quantity or amount is a 400 and nothing is created |
 | POST                        | `/seller/projects/{id}/invoices/{pk}/send/`                             | Send an invoice             |
 | GET POST · PATCH DELETE     | `/seller/projects/{project_id}/invoices/{invoice_id}/items/` · `/{pk}/` | Line items                  |
 | GET POST · GET PATCH DELETE | `/seller/services/` · `/{id}/`                                          | My services (`seller_user` = you; staff see all). Same payload as admin without `is_published`, `is_featured` and `badges`; creates and changes wait for staff review; no PUT |
 | POST                        | `/seller/services/upload-image/`                                        | Image upload, same rules as `/admin/services/upload-image/`. Also used by the seller portfolio and blog tabs |
 | GET POST · GET PATCH DELETE | `/seller/portfolio/` · `/{id}/`                                         | My portfolio                |
 | GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/`                                              | My blog posts               |
+
+---
+
+## 5a. Notifications — `apps/notifications`
+
+One set per dashboard. `/client/…` is the buyer dashboard (👤 any signed-in user); `/seller/…` needs a seller profile or staff (🧑‍💻). You only ever see your own notices for that role; any other id is a 404.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/client/notifications/` · `/seller/notifications/` | Newest first, 20 per page (`?page=`, `?page_size=` ≤ 50) → `{count, next, previous, results: [{id, kind, title, body, link, is_read, read_at, created_at}]}` |
+| GET | `/{client\|seller}/notifications/unread-count/` | `{unread}` |
+| POST | `/{client\|seller}/notifications/{id}/read/` | Mark one read; returns it |
+| POST | `/{client\|seller}/notifications/read-all/` | Mark all read → `{marked}` |
+
+Who gets what: the client hears about invoices sent and paid, proposals sent, stage or status changes made by staff or the seller, completed milestones and the seller's review. The assigned seller hears about invoices paid, proposals answered, a client cancel, the client's review, and changes staff make to the project. Staff get none (the admin has its own unread counts); nobody is told about their own action.
 
 ---
 

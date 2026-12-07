@@ -92,6 +92,7 @@ urlpatterns = [
     path("", include("apps.cms.urls")),
     path("", include("apps.services.urls")),
     path("", include("apps.billing.urls")),
+    path("", include("apps.notifications.urls")),
     path("", include("apps.chat.urls")),  # Seamlessly routes to api.drpythonsolutions.com/admin/communications/
 ]
 
