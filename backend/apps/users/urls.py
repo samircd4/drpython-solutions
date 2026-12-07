@@ -49,6 +49,7 @@ from .seller_views import (
     SellerPortfolioDetailView,
     SellerBlogListCreateView,
     SellerBlogDetailView,
+    SellerTagListView,
 )
 
 urlpatterns = [
@@ -93,6 +94,7 @@ urlpatterns = [
     path("seller/portfolio/<str:id>/", SellerPortfolioDetailView.as_view(), name="seller_portfolio_detail"),
     path("seller/blog/", SellerBlogListCreateView.as_view(), name="seller_blog_list"),
     path("seller/blog/<str:id>/", SellerBlogDetailView.as_view(), name="seller_blog_detail"),
+    path("seller/tags/", SellerTagListView.as_view(), name="seller_tag_list"),
 
     # Two-Factor Authentication
     path("auth/otp/generate/", OTPGenerateView.as_view(), name="otp_generate"),

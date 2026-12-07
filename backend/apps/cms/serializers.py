@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from apps.users.models import CustomUser
 from .models import TechTag, PortfolioItem, BlogPost, BlogComment
-from .services import MAX_GALLERY_IMAGES
+from .services import MAX_GALLERY_IMAGES, MAX_TAG_LENGTH, MAX_TAGS_PER_ENTRY, resolve_tag_names
 
 
 def _abs_url(url, request=None):
@@ -202,6 +202,34 @@ class BlogPostWriteSerializer(serializers.ModelSerializer):
             "cover_image_url", "gallery",
             "published", "published_at", "tags",
         ]
+
+class SellerBlogPostWriteSerializer(BlogPostWriteSerializer):
+    """Seller create/edit of their own post. Unlike staff, sellers can't manage tags, so `tags`
+    is a list of names and any name without a tag yet becomes one (services.resolve_tag_names).
+    Responds in the read shape (BlogPostSerializer)."""
+    tags = serializers.ListField(
+        child=serializers.CharField(max_length=MAX_TAG_LENGTH, allow_blank=True),
+        max_length=MAX_TAGS_PER_ENTRY,
+        required=False,
+    )
+
+    def create(self, validated_data):
+        names = validated_data.pop("tags", None)
+        post = super().create(validated_data)
+        if names is not None:
+            post.tags.set(resolve_tag_names(names))
+        return post
+
+    def update(self, instance, validated_data):
+        names = validated_data.pop("tags", None)
+        post = super().update(instance, validated_data)
+        if names is not None:
+            post.tags.set(resolve_tag_names(names))
+        return post
+
+    def to_representation(self, instance):
+        return BlogPostSerializer(instance, context=self.context).data
+
 
 class AdminBlogPostSerializer(BlogPostSerializer):
     """Admin list/detail: adds moderation counts (annotated on the admin queryset when listing)."""

@@ -21,9 +21,10 @@ import { useUnsavedWarning } from '@/hooks/useUnsavedWarning';
 import GalleryField from '@/components/media/GalleryField';
 import ImageUrlField from '@/components/media/ImageUrlField';
 import TagPicker from '@/components/admin/cms/TagPicker';
-import { cmsConfig, useAdminTags, useSaveCmsEntry, useUploadCmsImage } from '@/hooks/useAdminCms';
+import { cmsConfig, useAdminTags, useSaveCmsEntry, useSellerTags, useUploadCmsImage } from '@/hooks/useAdminCms';
 import { useUploadSellerServiceImage } from '@/hooks/useServiceEditor';
 import {
+    MAX_SELLER_TAGS,
     PORTFOLIO_CATEGORIES,
     blogPostSchema,
     portfolioSchema,
@@ -117,13 +118,23 @@ function TextField({ control, name, label, description, placeholder, disabled, c
     );
 }
 
+/** First message in a DRF error value: a string, a list, or (list fields) `{ "0": [...] }`. */
+const firstMessage = (msg) => {
+    if (msg == null) return '';
+    if (typeof msg === 'string') return msg;
+    if (Array.isArray(msg)) return firstMessage(msg[0]);
+    if (typeof msg === 'object') return firstMessage(Object.values(msg)[0]);
+    return String(msg);
+};
+
 const nameList = (items) => (items ?? []).map((t) => (typeof t === 'string' ? t : t?.name)).filter(Boolean);
 
 /**
  * Full-page editor for a portfolio case study (`kind="portfolio"`) or journal post (`kind="blog"`).
  * `entry` is the record to edit, or null for a new one. After saving it returns to the list.
  * `scope="seller"` edits the seller's own entries (see SELLER_CMS): seller endpoints and image
- * upload, and a free-text Technologies list instead of the staff-managed tags.
+ * upload. Seller case studies get a free-text Technologies list; seller posts get tags by name,
+ * suggested from the existing ones, and new names become tags on save.
  */
 export default function CmsEditor({ kind, entry, scope = 'admin' }) {
     const router = useRouter();
@@ -133,12 +144,14 @@ export default function CmsEditor({ kind, entry, scope = 'admin' }) {
     const listHref = cfg.listHref;
     const usesTags = cfg.tagsField === 'tags';
     const useUpload = scope === 'seller' ? useUploadSellerServiceImage : useUploadCmsImage;
-    const schema = kind === 'portfolio' ? portfolioSchema : blogPostSchema;
+    const schema = cfg.schema ?? (kind === 'portfolio' ? portfolioSchema : blogPostSchema);
     const defaults = toFormValues(kind, entry);
     if (!usesTags) defaults.tags = nameList(entry?.[cfg.tagsField]);
     const form = useForm({ resolver: zodResolver(schema), defaultValues: defaults });
     const save = useSaveCmsEntry(kind, scope);
-    const tags = useAdminTags({ enabled: usesTags });
+    const adminTags = useAdminTags({ enabled: usesTags && scope === 'admin' });
+    const sellerTags = useSellerTags({ enabled: usesTags && scope === 'seller' });
+    const tags = scope === 'seller' ? sellerTags : adminTags;
     const pending = save.isPending;
     const { control } = form;
     const published = useWatch({ control, name: cfg.publishedField });
@@ -183,7 +196,7 @@ export default function CmsEditor({ kind, entry, scope = 'admin' }) {
                     let mapped = false;
                     for (const [field, msg] of Object.entries(err?.data ?? {})) {
                         if (field in defaults) {
-                            form.setError(field, { message: Array.isArray(msg) ? msg[0] : String(msg) });
+                            form.setError(field, { message: firstMessage(msg) || 'Check this field.' });
                             mapped = true;
                         }
                     }
@@ -426,6 +439,11 @@ export default function CmsEditor({ kind, entry, scope = 'admin' }) {
                                                     disabled={pending}
                                                 />
                                             </FormControl>
+                                            {scope === 'seller' && usesTags && (
+                                                <FormDescription>
+                                                    Pick existing tags or type a new one. Up to {MAX_SELLER_TAGS}.
+                                                </FormDescription>
+                                            )}
                                             <FormMessage />
                                         </FormItem>
                                     )}

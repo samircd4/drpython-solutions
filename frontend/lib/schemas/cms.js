@@ -71,6 +71,14 @@ export const blogPostSchema = z.object({
     published: z.boolean(),
 });
 
+/** Seller blog posts: tags are named freely and created on save, so the API caps them (10, 50 chars). */
+export const MAX_SELLER_TAGS = 10;
+export const sellerBlogPostSchema = blogPostSchema.extend({
+    tags: z
+        .array(z.string().trim().min(1).max(50, 'Keep tag names under 50 characters.'))
+        .max(MAX_SELLER_TAGS, `Add at most ${MAX_SELLER_TAGS} tags.`),
+});
+
 export const emptyPortfolio = {
     title: '',
     slug: '',

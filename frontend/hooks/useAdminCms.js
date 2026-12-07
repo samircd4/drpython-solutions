@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { uploadErrorMessage } from '@/lib/media';
 import { queryKeys } from '@/lib/query-keys';
+import { sellerBlogPostSchema } from '@/lib/schemas/cms';
 import { toList } from '@/lib/to-list';
 
 /**
@@ -51,8 +52,11 @@ export const CMS = {
 
 /**
  * The same editor in the seller dashboard, over the seller's own entries (`/seller/…`).
- * Sellers can't list or create TechTags (staff-only endpoints), so the editor's tag list is
- * saved as the free-text `technologies` field, which the public pages show when there are no tags.
+ * Sellers can't manage TechTags (staff-only endpoints), so:
+ * - portfolio: the editor's tag list is saved as the free-text `technologies` field, which the
+ *   public pages show when there are no tags;
+ * - blog: tags are sent by name and the API creates the missing ones (max 10, 50 chars each);
+ *   `GET /seller/tags/` feeds the suggestions so existing tags get reused.
  */
 export const SELLER_CMS = {
     portfolio: {
@@ -70,6 +74,23 @@ export const SELLER_CMS = {
         newHref: '/dashboard/portfolio/new',
         editHref: (id) => `/dashboard/portfolio/${encodeURIComponent(id)}/edit`,
         tagsField: 'technologies',
+    },
+    blog: {
+        key: queryKeys.seller.blog,
+        list: () => api.getSellerBlog(),
+        get: (id) => api.getSellerBlogPost(id),
+        create: (data) => api.createSellerBlog(data),
+        update: (id, data) => api.updateSellerBlog(id, data),
+        remove: (id) => api.deleteSellerBlog(id),
+        publishedField: 'published',
+        noun: 'Article',
+        publicPath: (item) => `/blog/${item.slug || item.id}`,
+        listHref: '/dashboard/blog',
+        listLabel: 'My articles',
+        newHref: '/dashboard/blog/new',
+        editHref: (id) => `/dashboard/blog/${encodeURIComponent(id)}/edit`,
+        tagsField: 'tags',
+        schema: sellerBlogPostSchema,
     },
 };
 
@@ -107,6 +128,11 @@ export function useAdminTags({ enabled = true } = {}) {
     return useQuery({ queryKey: queryKeys.admin.cms.tags, queryFn: () => api.getAdminTags(), select: toList, enabled });
 }
 
+/** Tag names a seller can pick from (read-only; new names typed in the editor are created on save). */
+export function useSellerTags({ enabled = true } = {}) {
+    return useQuery({ queryKey: queryKeys.seller.tags, queryFn: () => api.getSellerTags(), select: toList, enabled });
+}
+
 /**
  * Tags are sent by name and must already exist (SlugRelatedField). Create the missing ones
  * first, matching existing names case-insensitively so "django" reuses "Django".
@@ -131,14 +157,15 @@ async function resolveTags(names, existing) {
 
 /**
  * Create (`id` empty) or update an entry. `payload.tags` holds tag names, new ones included.
- * In the seller scope they are saved as `technologies` (see SELLER_CMS).
+ * Admin creates missing tags first; the seller scope sends the names as they are, under
+ * `cfg.tagsField` (`technologies` for portfolio, `tags` for blog; see SELLER_CMS).
  */
 export function useSaveCmsEntry(kind, scope = 'admin') {
     const qc = useQueryClient();
     const cfg = cmsConfig(kind, scope);
     return useMutation({
         mutationFn: async ({ id, payload }) => {
-            if (cfg.tagsField !== 'tags') {
+            if (scope === 'seller') {
                 const { tags, ...rest } = payload;
                 const body = { ...rest, [cfg.tagsField]: tags ?? [] };
                 return id ? cfg.update(id, body) : cfg.create(body);
@@ -155,7 +182,10 @@ export function useSaveCmsEntry(kind, scope = 'admin') {
             // Tags may have been created even when the entry failed to save.
             qc.invalidateQueries({ queryKey: cfg.key });
             if (scope === 'admin') qc.invalidateQueries({ queryKey: queryKeys.admin.cms.tags });
-            else qc.invalidateQueries({ queryKey: queryKeys.seller.stats });
+            else {
+                qc.invalidateQueries({ queryKey: queryKeys.seller.stats });
+                if (cfg.tagsField === 'tags') qc.invalidateQueries({ queryKey: queryKeys.seller.tags });
+            }
         },
     });
 }

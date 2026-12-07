@@ -1,4 +1,4 @@
-"""CMS business logic: image uploads, comment moderation and tag merging."""
+"""CMS business logic: image uploads, comment moderation, tag merging and seller tag names."""
 import uuid
 
 from django.core.files.storage import default_storage
@@ -12,6 +12,9 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
 # Pillow format name → stored extension. Anything else (SVG, HTML renamed .png, …) is refused.
 ALLOWED_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "gif"}
 MAX_GALLERY_IMAGES = 12
+# Sellers name their own tags (see resolve_tag_names); keep each post's list short.
+MAX_TAGS_PER_ENTRY = 10
+MAX_TAG_LENGTH = 50
 
 
 def validate_cms_image(file):
@@ -67,3 +70,21 @@ def merge_tags(source: TechTag, target: TechTag) -> TechTag:
         post.tags.add(target)
     source.delete()
     return target
+
+
+@transaction.atomic
+def resolve_tag_names(names) -> list[TechTag]:
+    """Tags for these names, in order. A name matches an existing tag case-insensitively
+    ("django" reuses "Django"); a name with no match becomes a new tag. Blank names and
+    repeats are dropped."""
+    tags, seen = [], set()
+    for raw in names:
+        name = " ".join(str(raw).split())
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        tag = TechTag.objects.filter(name__iexact=name).first()
+        if tag is None:
+            tag, _ = TechTag.objects.get_or_create(name=name)
+        tags.append(tag)
+    return tags
