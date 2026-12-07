@@ -4,7 +4,7 @@ import BlogPostView from '@/components/blog/BlogPostView';
 import { fetchPublicJson } from '@/lib/public-fetch';
 import { postExcerpt } from '@/lib/blog-utils';
 
-const SITE = 'https://drpythonsolutions.com';
+import { SITE_URL as SITE } from '@/lib/site';
 
 // Every GET of a post counts a view. `cache` makes generateMetadata and the page share
 // one request, and the client gets it as initialData, so a visit counts once.

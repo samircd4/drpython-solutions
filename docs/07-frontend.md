@@ -40,8 +40,10 @@ frontend/
 ├── lib/
 │   ├── api.js              # API client, auth helpers, media URLs, WebSocket URL
 │   ├── schemas.js          # form validation schemas
-│   ├── public-fetch.js     # server-safe GET for public endpoints (generateMetadata, sitemap)
-│   ├── services.js         # server-safe service fetchers (sitemap, generateMetadata)
+│   ├── public-fetch.js     # server-safe GET for public endpoints (generateMetadata, server pages, sitemap)
+│   ├── services.js         # server-safe service fetchers (generateMetadata)
+│   ├── site.js             # SITE_URL (NEXT_PUBLIC_SITE_URL or the production origin) and IS_PRODUCTION_SITE
+│   ├── sitemap-data.js     # STATIC_ROUTES + getSitemapContent(): shared by /sitemap.xml and /sitemap
 │   ├── portfolio-utils.js  # pure portfolio helpers: category labels, tags, cover, dates, links
 │   ├── blog-utils.js       # pure journal helpers: excerpt, tags, dates, filters, comment counts
 │   ├── pricing.js          # pricing page content (owner's plans, FAQ, inclusions)
@@ -61,12 +63,22 @@ Path alias: `@/*` → `./*` (`jsconfig.json`).
 
 | Area | Routes |
 |---|---|
-| Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack` |
+| Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/sitemap` (HTML sitemap) |
+| Metadata files | `/sitemap.xml` (`app/sitemap.js`), `/robots.txt` (`app/robots.js`): see [SEO files](#seo-files) |
 | Auth | `/admin/login`, `/admin/register` |
 | Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`; seller mode adds `services`, `portfolio`, `blog`, and `projects` shows the seller's orders), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit`, `/dashboard/portfolio/new`, `/dashboard/portfolio/[id]/edit`, `/dashboard/blog/new`, `/dashboard/blog/[id]/edit` |
 | Admin | `/admin`, `/admin/projects`, `/admin/projects/[id]`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]/edit`, `/admin/billing`, `/admin/clients`, `/admin/leads`, `/admin/communications`, `/admin/reviews`, `/admin/cms`, `/admin/cms/[kind]/new`, `/admin/cms/[kind]/[id]/edit` (`kind` = `portfolio` or `blog`), `/admin/settings` |
 
 What each route does: [05-features.md](05-features.md).
+
+`app/admin/layout.jsx` and `app/dashboard/layout.jsx` are small server components that export `robots: noindex, nofollow` and render the client shells (`components/admin/AdminLayoutClient.jsx`, `components/dashboard/DashboardLayoutClient.jsx`). A `'use client'` layout can't export metadata.
+
+### SEO files
+- **Site URL.** Every absolute URL (`metadataBase`, canonicals, JSON-LD, sitemap, robots) comes from `SITE_URL` in `lib/site.js`. Never hard-code the domain.
+- **`/sitemap.xml`** (`app/sitemap.js`): the static routes in `STATIC_ROUTES` plus every live service, published portfolio item and published post, from the public **list** endpoints (detail GETs count views). URLs use `slug`, else the custom id, matching the canonicals. `lastmod` is the item's `updated_at` (then `published_at`, `created_at`); a list page takes its newest item's date; other static pages send none. Cover images go in `<image:image>` when the API returns an absolute URL (the `/images/service-code.png` placeholder is left out). No `priority` or `changefreq`: Google ignores them.
+- **Caching:** both `/sitemap.xml` and `/sitemap` revalidate hourly. If a section fails to load, the page still renders the rest, logs `[sitemap] could not load …`, and the route revalidates after 60 s instead.
+- **`/robots.txt`** (`app/robots.js`): on production, every listed agent (`*`, OAI-SearchBot, GPTBot, Googlebot, Bingbot) may crawl everything except `/admin` and `/dashboard`, and the file points at the sitemap. On any other `SITE_URL` (staging, local) it is `Disallow: /`.
+- **Adding a public page:** add it to `STATIC_ROUTES` in `lib/sitemap-data.js` (title + group), give it `alternates.canonical`, and it shows up in both sitemaps.
 
 ## 3. Talking to the API — `lib/api.js`
 

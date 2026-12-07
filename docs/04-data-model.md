@@ -65,7 +65,7 @@ erDiagram
 | Model | Key fields |
 |---|---|
 | `ServiceCategory` | name, slug, `category_type` (`all`, `service`, `project`, `portfolio`, `blog`), description |
-| `Service` | `id` `SVC-NNN`, title, slug, category, seller_user, seller_profile, rating, reviews_count, cover image or URL, `gallery`, `badges`, `features`, `roadmap`, `faqs`, `tiers` (all JSON; shapes checked in `apps/services/services.py`: `tiers` = `{basic|standard|premium: {name, price (dollars), delivery_time, revisions, description, features[]}}`), delivery_time, views_count, `is_featured`, `is_published`, `approval_status` (`pending`, `approved`, `rejected`; default `approved`), `review_note`, `submitted_at`, `reviewed_at`, `reviewed_by` → CustomUser. Public queries use `Service.objects.live()` (published **and** approved) |
+| `Service` | `id` `SVC-NNN`, title, slug, category, seller_user, seller_profile, rating, reviews_count, cover image or URL, `gallery`, `badges`, `features`, `roadmap`, `faqs`, `tiers` (all JSON; shapes checked in `apps/services/services.py`: `tiers` = `{basic|standard|premium: {name, price (dollars), delivery_time, revisions, description, features[]}}`), delivery_time, views_count, `is_featured`, `is_published`, `approval_status` (`pending`, `approved`, `rejected`; default `approved`), `review_note`, `submitted_at`, `reviewed_at`, `reviewed_by` → CustomUser. created_at, updated_at (the public API returns both; the view counter saves with `update_fields` and doesn't bump updated_at). Public queries use `Service.objects.live()` (published **and** approved) |
 | `ServiceReview` | service, client_name, text, rating, budget, duration, avatar |
 | `UserServiceFavorite` | user, service, created_at |
 
@@ -105,8 +105,8 @@ erDiagram
 | Model | Key fields |
 |---|---|
 | `TechTag` | name (unique) |
-| `PortfolioItem` | `id` `PF-NNN`, title, slug, category (`web_scraping`, `ecommerce`, `api_automation`), client_name, author, description, challenge, solution, content_markdown, image (upload) or cover_image_url, `gallery` (JSON list of up to 12 image URLs, `cms.0004`), `technologies` (JSON), tags, impact_metric, live_url, github_url, is_published. The API adds `cover_url` (upload first, then the URL) |
-| `BlogPost` | `id` `BLG-NNN`, title, slug, content_markdown, featured_image (upload), cover_image_url and `gallery` (JSON list of up to 12 image URLs; both `cms.0004`), author, `published`, published_at, views_count, likes_count, tags. The API adds `cover_url` (featured_image first, then cover_image_url) |
+| `PortfolioItem` | `id` `PF-NNN`, title, slug, category (`web_scraping`, `ecommerce`, `api_automation`), client_name, author, description, challenge, solution, content_markdown, image (upload) or cover_image_url, `gallery` (JSON list of up to 12 image URLs, `cms.0004`), `technologies` (JSON), tags, impact_metric, live_url, github_url, is_published, created_at, `updated_at` (`auto_now`, `cms.0005`; existing rows backfilled from created_at in `cms.0006`). The API adds `cover_url` (upload first, then the URL) |
+| `BlogPost` | `id` `BLG-NNN`, title, slug, content_markdown, featured_image (upload), cover_image_url and `gallery` (JSON list of up to 12 image URLs; both `cms.0004`), author, `published`, published_at, created_at, `updated_at` (`auto_now`, `cms.0005`; backfilled from published_at or created_at in `cms.0006`; view and like counters use `.update()` and don't touch it), views_count, likes_count, tags. The API adds `cover_url` (featured_image first, then cover_image_url) |
 | `BlogComment` | post, `parent` (self, for threads), author_name, author_email, content, is_approved |
 
 ### leads

@@ -63,7 +63,7 @@ This document turns the [PRD](01-prd.md) into technical requirements. Requiremen
 | NFR-7 | Security | Stripe webhooks are verified with `STRIPE_WEBHOOK_SECRET` | Met |
 | NFR-8 | Security | HTTPS, HSTS and secure cookies in production (env-driven flags) | Config-dependent |
 | NFR-9 | Accessibility | WCAG 2.1 AA: keyboard navigation, focus states, contrast ≥ 4.5:1. Delivered through Radix-based shadcn/ui primitives | shadcn migration done. Lighthouse accessibility 100 on `/`, `/services/[id]` and `/start-project` (2026-12-07). No full WCAG audit yet |
-| NFR-10 | SEO | SSR or static rendering for marketing pages, JSON-LD (`components/JsonLd.jsx`), clean slugs | Met |
+| NFR-10 | SEO | SSR or static rendering for marketing pages, JSON-LD (`components/JsonLd.jsx`), clean slugs, `/sitemap.xml` with real `lastmod`, generated `/robots.txt` (private areas disallowed and noindexed, staging blocked) | Met |
 | NFR-11 | Maintainability | UI built from a shared component library (`components/ui/` = shadcn primitives) and semantic design tokens | In progress |
 | NFR-12 | Observability | Structured logs, error tracking, health endpoint | Gap |
 | NFR-13 | Data | Daily database backups, media backups, restore tested quarterly | Gap |

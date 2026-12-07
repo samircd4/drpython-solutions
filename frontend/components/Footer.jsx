@@ -92,9 +92,14 @@ export default function Footer() {
                     </div>
                 </div>
 
-                <div className="mt-14 flex flex-col gap-2 border-t border-border pt-6 text-sm text-muted-foreground sm:flex-row sm:justify-between">
+                <div className="mt-14 flex flex-col gap-2 border-t border-border pt-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                     <p>© {new Date().getFullYear()} Dr Python Solutions. All rights reserved.</p>
-                    <p>Built with Python and Next.js.</p>
+                    <p className="flex flex-wrap items-center gap-x-4">
+                        <Link href="/sitemap" prefetch={false} className={linkClass}>
+                            Sitemap
+                        </Link>
+                        <span>Built with Python and Next.js.</span>
+                    </p>
                 </div>
             </div>
         </footer>

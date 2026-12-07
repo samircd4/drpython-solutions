@@ -5,7 +5,7 @@ import PageIntro from '@/components/public/PageIntro';
 import NextStep from '@/components/public/NextStep';
 import BlogCatalog from '@/components/blog/BlogCatalog';
 
-const SITE = 'https://drpythonsolutions.com';
+import { SITE_URL as SITE } from '@/lib/site';
 
 function blogJsonLd(posts) {
     return {

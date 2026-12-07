@@ -370,3 +370,44 @@ class SellerBlogTagTests(CmsAdminBase):
 
     def test_tag_list_is_read_only(self):
         self.assertEqual(self.api.post("/seller/tags/", {"name": "New"}, format="json").status_code, 405)
+
+
+class PublicCMSUpdatedAtTests(TestCase):
+    """The sitemap reads updated_at from the public lists for <lastmod>."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = CustomUser.objects.create_user(username="seo", email="seo@x.com", password="pw-12345678")
+        self.item = PortfolioItem.objects.create(title="Live Item", slug="live-item", description="d", is_published=True)
+        PortfolioItem.objects.create(title="Hidden Item", slug="hidden-item", description="d", is_published=False)
+        self.post = BlogPost.objects.create(
+            title="Live Post", slug="live-post", content_markdown="x", author=self.user, published=True
+        )
+        BlogPost.objects.create(title="Draft", slug="draft", content_markdown="x", author=self.user, published=False)
+
+    def test_portfolio_list_exposes_updated_at_and_only_published(self):
+        res = self.client.get(reverse("public_portfolio_list"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual([row["slug"] for row in res.data], ["live-item"])
+        self.assertIsNotNone(res.data[0]["updated_at"])
+
+    def test_blog_list_exposes_updated_at_and_only_published(self):
+        res = self.client.get(reverse("public_blog_list"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual([row["slug"] for row in res.data], ["live-post"])
+        self.assertIsNotNone(res.data[0]["updated_at"])
+
+    def test_edit_bumps_updated_at_but_views_and_likes_do_not(self):
+        before = BlogPost.objects.get(pk=self.post.pk).updated_at
+        self.client.get(reverse("public_blog_detail", kwargs={"identifier": self.post.slug}))
+        self.client.post(reverse("public_blog_like", kwargs={"identifier": self.post.slug}))
+        self.assertEqual(BlogPost.objects.get(pk=self.post.pk).updated_at, before)
+
+        self.post.title = "Live Post, edited"
+        self.post.save()
+        self.assertGreater(BlogPost.objects.get(pk=self.post.pk).updated_at, before)
+
+    def test_updated_at_is_read_only(self):
+        from apps.cms.serializers import BlogPostSerializer, PortfolioItemSerializer
+        self.assertIn("updated_at", BlogPostSerializer.Meta.read_only_fields)
+        self.assertIn("updated_at", PortfolioItemSerializer.Meta.read_only_fields)

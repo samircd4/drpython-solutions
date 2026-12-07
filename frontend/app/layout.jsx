@@ -8,6 +8,7 @@ import LayoutWrapper from '@/components/LayoutWrapper';
 import Providers from './providers';
 import JsonLd from '@/components/JsonLd';
 import { organizationSchema, websiteSchema, faqSchema } from '@/lib/schemas';
+import { SITE_URL } from '@/lib/site';
 
 // Inter: UI/body face built for screens (tall x-height, clear at small sizes).
 // JetBrains Mono: technical labels; distinct 0/O and 1/l/I.
@@ -31,7 +32,7 @@ const bricolage = Bricolage_Grotesque({
 });
 
 export const metadata = {
-    metadataBase: new URL("https://drpythonsolutions.com"),
+    metadataBase: new URL(SITE_URL),
 
     title: {
         default:  "Dr Python Solutions | Custom Web Scraping & APIs",
@@ -52,12 +53,12 @@ export const metadata = {
         "e-commerce development service",
     ],
 
-    authors: [{ name: "Somir Chandra Dash", url: "https://drpythonsolutions.com" }],
+    authors: [{ name: "Somir Chandra Dash", url: SITE_URL }],
     creator: "Somir Chandra Dash",
 
     openGraph: {
         type:        "website",
-        url:         "https://drpythonsolutions.com",
+        url:         SITE_URL,
         siteName:    "Dr Python Solutions",
         locale:      "en_US",
         title:       "Dr Python Solutions | Production-Grade Software Engineering",

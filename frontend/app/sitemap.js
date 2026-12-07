@@ -1,85 +1,31 @@
-import { api } from "@/lib/api";
-import { fetchPublicServices } from "@/lib/services";
+import { SITE_URL } from '@/lib/site';
+import { getSitemapContent, newestDate, STATIC_ROUTES } from '@/lib/sitemap-data';
 
-const baseUrl = "https://drpythonsolutions.com";
+// Cached; rebuilt at most hourly (sooner when a section failed to load, see lib/sitemap-data.js).
+// Kept a literal: Next needs it statically analyzable. Same value as SITEMAP_REVALIDATE.
+export const revalidate = 3600;
 
-function asArray(data) {
-    if (Array.isArray(data)) return data;
-    return Array.isArray(data?.results) ? data.results : [];
-}
+// The list page of each section changes when its newest item does.
+const LIST_SECTION = { '/services': 'services', '/portfolio': 'portfolio', '/blog': 'blog' };
 
-function getIdentifier(item) {
-    return item?.slug || item?.id;
-}
-
-function getLastModified(value, fallback) {
-    const date = value ? new Date(value) : null;
-    return date && !Number.isNaN(date.getTime()) ? date : fallback;
-}
-
-function createDynamicPages(items, section, dateFields, now) {
-    return asArray(items).flatMap((item) => {
-        const identifier = getIdentifier(item);
-        if (!identifier) return [];
-
-        const lastModifiedValue = dateFields
-            .map((field) => item?.[field])
-            .find(Boolean);
-
-        return [{
-            url: `${baseUrl}/${section}/${encodeURIComponent(identifier)}`,
-            lastModified: getLastModified(lastModifiedValue, now),
-            changeFrequency: "monthly",
-            priority: section === "blog" ? 0.7 : 0.8,
-        }];
-    });
+function entry(path, lastModified, image) {
+    return {
+        url: path === '/' ? SITE_URL : `${SITE_URL}${path}`,
+        ...(lastModified ? { lastModified } : {}),
+        ...(image ? { images: [image] } : {}),
+    };
 }
 
 export default async function sitemap() {
-    const now = new Date();
+    const content = await getSitemapContent();
 
-    const staticPages = [
-        "",
-        "/services",
-        "/contact",
-        "/about",
-        "/blog",
-        "/portfolio",
-    ].map((route) => ({
-        url: `${baseUrl}${route}`,
-        lastModified: now,
-        changeFrequency: route === "/blog" || route === "" ? "daily" : "weekly",
-        priority:
-            route === ""
-                ? 1.0
-                : route === "/blog" || route === "/portfolio"
-                    ? 0.9
-                    : 0.8,
-    }));
+    const staticEntries = STATIC_ROUTES.map(({ path }) => (
+        entry(path, LIST_SECTION[path] ? newestDate(content[LIST_SECTION[path]]) : undefined)
+    ));
 
-    const dynamicResults = await Promise.allSettled([
-        fetchPublicServices(),
-        api.getBlogPosts(),
-        api.getPortfolioItems(),
-    ]);
+    const itemEntries = ['services', 'portfolio', 'blog'].flatMap((key) => (
+        content[key].map((item) => entry(item.path, item.lastModified, item.image))
+    ));
 
-    const [servicesResult, postsResult, projectsResult] = dynamicResults;
-    dynamicResults.forEach((result, index) => {
-        if (result.status === "rejected") {
-            const source = ["services", "blog posts", "portfolio projects"][index];
-            console.error(`Failed to load ${source} for sitemap:`, result.reason);
-        }
-    });
-
-    const servicePages = servicesResult.status === "fulfilled"
-        ? createDynamicPages(servicesResult.value, "services", ["updated_at", "updatedAt", "created_at", "createdAt"], now)
-        : [];
-    const blogPages = postsResult.status === "fulfilled"
-        ? createDynamicPages(postsResult.value, "blog", ["updated_at", "updatedAt", "published_at", "publishedAt", "created_at", "createdAt"], now)
-        : [];
-    const portfolioPages = projectsResult.status === "fulfilled"
-        ? createDynamicPages(projectsResult.value, "portfolio", ["updated_at", "updatedAt", "created_at", "createdAt"], now)
-        : [];
-
-    return [...staticPages, ...servicePages, ...blogPages, ...portfolioPages];
+    return [...staticEntries, ...itemEntries];
 }

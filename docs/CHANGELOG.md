@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- **XML and HTML sitemaps, generated robots.txt.** `/sitemap.xml` (`app/sitemap.js`) now lists every public page, including `/pricing`, `/our-process`, `/tech-stack`, `/start-project` and the new `/sitemap`, which were missing before. It also lists every live service, published portfolio item and published post. Each item gets a real `lastmod` and, when it has one, its cover image. `priority` and `changefreq` are gone. The sitemap is cached and revalidates hourly, where before it rendered on every request. If the API fails, the static pages are still served and the sitemap retries within a minute. `/sitemap` is a readable version of the same list, built with shadcn cards and linked from the footer. Both read `lib/sitemap-data.js`. `app/robots.js` replaces `public/robots.txt`: it disallows `/admin` and `/dashboard` for every agent (AI search bots stay allowed), and returns `Disallow: /` on any site URL other than production.
+- **`updated_at` on portfolio items and blog posts** (`cms.0005`, backfilled by `cms.0006` from `created_at`, or from `published_at` for posts). The public service, portfolio and blog APIs now return `updated_at`.
+- **`NEXT_PUBLIC_SITE_URL`** (build time, optional; defaults to `https://drpythonsolutions.com`). `lib/site.js` is now the only place the domain is defined; `app/layout.jsx`, the blog JSON-LD, `lib/schemas.js` and `ShareModal` read it from there. Staging must set it.
+
+### Changed
+- `/admin/**` and `/dashboard/**` send `noindex, nofollow`. Their layouts are now server components that wrap the unchanged client shells (`components/admin/AdminLayoutClient.jsx`, `components/dashboard/DashboardLayoutClient.jsx`).
+
 ### Changed
 - **Public redesign slice 5b: accessibility and phase 5 close-out.** Lighthouse accessibility is 100 on `/`, `/services/[id]` and `/start-project`, on mobile and desktop. The PRD marks phase 5 done, which finishes the shadcn redesign of all four areas. The testing doc explains how to run Lighthouse.
 - **Public redesign slice 5a: token sweep.** Deleted the unused `components/MockupSection.jsx` (hard-coded navy, slate and emerald, imported nowhere). A sweep of the public components and routes found no other raw palette colours, `text-white`, hex values or inline colour styles: the slate colours the phase 4 handoff listed were already replaced. The PRD now plans phase 5 as two slices, with 5b for the Lighthouse accessibility target.
