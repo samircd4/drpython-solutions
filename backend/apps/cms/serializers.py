@@ -140,6 +140,9 @@ class BlogCommentSerializer(serializers.ModelSerializer):
         model = BlogComment
         fields = ["id", "author_name", "author_email", "content", "parent", "created_at", "replies", "author_avatar_url"]
         read_only_fields = ["id", "created_at", "replies", "author_avatar_url"]
+        # Public shape: the email is accepted on POST (moderation, avatar lookup)
+        # but never returned (R20). Staff see it via AdminBlogCommentSerializer.
+        extra_kwargs = {"author_email": {"write_only": True}}
 
     def get_replies(self, obj):
         if obj.replies.exists():

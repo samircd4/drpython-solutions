@@ -453,3 +453,32 @@ class ServiceReviewWorkflowTests(ServiceEditorBase):
             self.api.force_authenticate(user)
             self.assertEqual(self.api.post(url, {"decision": "approve"}, format="json").status_code, 403)
         self.assertEqual(self.review(svc, decision="maybe").status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class PublicReviewPrivacyTests(TestCase):
+    """R21: /public/reviews/ shows project reviewers as "First L.", never a full name or username."""
+
+    def setUp(self):
+        from apps.projects.models import Project, ProjectReview
+        from apps.users.models import ClientProfile, CustomUser
+
+        self.api = APIClient()
+        named = CustomUser.objects.create_user(
+            username="sarah_k", email="sarah@x.com", password="pw-12345678", first_name="Sarah", last_name="khan"
+        )
+        nameless = CustomUser.objects.create_user(username="jdoe1984", email="j@x.com", password="pw-12345678")
+        for user, title in ((named, "Scraper"), (nameless, "Bot")):
+            project = Project.objects.create(
+                client=ClientProfile.objects.create(user=user), title=title, stage="Complete", status="completed"
+            )
+            ProjectReview.objects.create(project=project, comment="Great")
+
+    def test_reviewer_names_are_masked(self):
+        res = self.api.get("/public/reviews/")
+        self.assertEqual(res.status_code, 200)
+        names = {r["client_name"] for r in res.json()}
+        self.assertEqual(names, {"Sarah K.", "Client"})
+        body = res.content.decode()
+        for leaked in ("Sarah Khan", "Sarah khan", "khan", "sarah_k", "jdoe1984"):
+            self.assertNotIn(leaked, body)
+        self.assertTrue(all(r["name"] == r["client_name"] for r in res.json()))

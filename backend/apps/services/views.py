@@ -10,6 +10,7 @@ from django.db.models import Q
 
 from apps.permissions import IsStaffUser
 from apps.leads.models import Lead
+from apps.users.services import mask_reviewer_name
 from .models import ServiceCategory, Service, ServiceReview, UserServiceFavorite
 from .serializers import (
     ManagedServiceSerializer,
@@ -292,7 +293,8 @@ class PublicServiceReviewListView(APIView):
                 if r.project and r.project.client:
                     client_obj = r.project.client
                     if client_obj.user:
-                        c_name = client_obj.user.get_full_name() or client_obj.user.username or "Client"
+                        # "First L." like seller profiles; never the full name or username (R21).
+                        c_name = mask_reviewer_name(client_obj.user)
                         if hasattr(client_obj.user, 'avatar') and client_obj.user.avatar:
                             c_avatar = request.build_absolute_uri(client_obj.user.avatar.url)
                     if not c_avatar and hasattr(client_obj, 'avatar') and client_obj.avatar:

@@ -100,7 +100,7 @@ POST /auth/register/
 | GET                  | `/public/services/{id-or-slug}/`                             | 🌐   | Detail (tiers, FAQs, roadmap, reviews)                       |
 | POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent (creates a lead): `{tier, client_name, client_email, notes}`. Tier title and price come from the service |
 | POST                 | `/public/services/{id-or-slug}/favorite/`                    | 🔑   | Toggle favorite                                              |
-| GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials)                               |
+| GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials). Project reviewers are shown as "First L." (or "Client"), never a full name or username |
 | GET                  | `/public/sellers/`                                           | 🌐   | Public seller directory, an unpaginated array of cards `{slug, name, title_headline, skills, seller_level, rating, reviews_count, avatar_url, joined_at, completed_projects, services_count}` (`services_count` = live services: published and approved). Query: `search` (name, headline, skills), `skill` (whole skill, case-insensitive), `level`, `ordering` = `-rating` (default) \| `-completed_projects` \| `-joined_at`. Only `SellerProfile.objects.public()` |
 | GET                  | `/public/sellers/facets/`                                    | 🌐   | `{skills: [{name, count}], levels: []}` across public sellers, for the directory filters |
 | GET                  | `/public/sellers/{slug}/`                                    | 🌐   | Profile: card fields plus `bio`, `languages`, `timezone`. Never email, hourly rate, status or ids. 404 unless public |
@@ -411,7 +411,7 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 | GET                         | `/public/blog/`                       | 🌐   | Published posts. Rows include `published_at`, `created_at` and `updated_at` |
 | GET                         | `/public/blog/{id-or-slug}/`          | 🌐   | Post (increments views)                                         |
 | POST                        | `/public/blog/{id-or-slug}/like/`     | 🌐   | Like                                                            |
-| GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}`. POST throttled 10/hour (`blog_comment`); GET is not |
+| GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}`. `author_email` is write-only: no public response returns it. POST throttled 10/hour (`blog_comment`); GET is not |
 | GET POST · GET PATCH DELETE | `/admin/cms/tags/` · `/{pk}/`         | 🛡️   | Tech tags. Responses include `portfolio_count` and `blog_count`. A rename that matches another tag case-insensitively → 400 |
 | POST                        | `/admin/cms/tags/{pk}/merge/`         | 🛡️   | `{"into": <tag id>}`: moves every case study and post to that tag, deletes this one, returns the target with counts. Same tag → 400 |
 | GET POST · GET PATCH DELETE | `/admin/cms/portfolio/` · `/{id}/`    | 🛡️   | Portfolio. Write accepts `gallery` (≤ 12 http(s) URLs); read adds `gallery` and `cover_url` |

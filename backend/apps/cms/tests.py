@@ -411,3 +411,32 @@ class PublicCMSUpdatedAtTests(TestCase):
         from apps.cms.serializers import BlogPostSerializer, PortfolioItemSerializer
         self.assertIn("updated_at", BlogPostSerializer.Meta.read_only_fields)
         self.assertIn("updated_at", PortfolioItemSerializer.Meta.read_only_fields)
+
+
+class PublicCommentPrivacyTests(CmsAdminBase):
+    """R20: the public comment shape never carries a commenter's email."""
+
+    def setUp(self):
+        super().setUp()
+        top = BlogComment.objects.create(post=self.post, author_name="Ann", author_email="ann@x.com", content="Hi")
+        BlogComment.objects.create(post=self.post, parent=top, author_name="Bob", author_email="bob@x.com", content="Re")
+        self.url = f"/public/blog/{self.post.slug}/comments/"
+
+    def test_list_hides_emails_on_comments_and_replies(self):
+        res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 200)
+        self.assertNotIn("ann@x.com", res.content.decode())
+        self.assertNotIn("bob@x.com", res.content.decode())
+        self.assertNotIn("author_email", res.json()[0])
+        self.assertNotIn("author_email", res.json()[0]["replies"][0])
+
+    def test_post_still_stores_the_email_but_does_not_echo_it(self):
+        res = self.client.post(self.url, {"author_name": "Cy", "author_email": "cy@x.com", "content": "Nice"}, format="json")
+        self.assertEqual(res.status_code, 201)
+        self.assertNotIn("author_email", res.json())
+        self.assertEqual(BlogComment.objects.get(author_name="Cy").author_email, "cy@x.com")
+
+    def test_staff_moderation_still_sees_emails(self):
+        self.as_staff()
+        res = self.api.get(f"/admin/cms/blog/{self.post.id}/comments/")
+        self.assertIn("ann@x.com", res.content.decode())
