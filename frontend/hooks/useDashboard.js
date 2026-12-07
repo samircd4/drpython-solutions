@@ -2,10 +2,9 @@
 
 import { createContext, useContext } from 'react';
 import useAuthAndUser from './useAuthAndUser';
-import useProjectsData from './useProjectsData';
-import useBillingData from './useBillingData';
-import useDashboardNavigation from './useDashboardNavigation';
 import useBuyerCommsUnread from './useBuyerCommsUnread';
+import { useDashboardProjects } from './useDashboardProjects';
+import { pendingBillingCounts, useDashboardBilling } from './useDashboardBilling';
 
 // ─── Context ────────────────────────────────────────────────────────────────
 
@@ -32,44 +31,34 @@ export default function useDashboard() {
     return ctx;
 }
 
+/**
+ * Projects and billing documents for the active role, once the user is known. Every caller shares
+ * the same TanStack cache, so the layout, the tab page and the project page don't refetch.
+ */
+export function useDashboardData() {
+    const { currentUser, activeRole } = useDashboard();
+    const enabled = Boolean(currentUser);
+    const projectsQuery = useDashboardProjects(activeRole, { enabled });
+    const billing = useDashboardBilling(activeRole, projectsQuery.projects, { enabled });
+    return {
+        projects: projectsQuery.projects,
+        projectsLoading: projectsQuery.isLoading,
+        projectsError: projectsQuery.error,
+        invoices: billing.invoices,
+        proposals: billing.proposals,
+        billingLoading: projectsQuery.isLoading || billing.isLoading,
+        billingError: billing.error,
+        refetchBilling: billing.refetch,
+        ...pendingBillingCounts(billing.invoices, billing.proposals),
+    };
+}
+
 // ─── Internal state hook (used only by DashboardProvider) ────────────────────
 
+// Auth, role and the comms badge only. Projects and billing live in TanStack Query
+// (useDashboardProjects, useDashboardBilling): call those where the data is shown.
 function useDashboardState() {
-    // Auth and User state
-    const { currentUser, loading: userLoading, handleLogout, activeRole, isSeller, ...authAndUserSettings } = useAuthAndUser();
-
-    // Projects data and state
-    const projectsData = useProjectsData(currentUser, activeRole);
-    const { projects } = projectsData;
-
-    // Billing state
-    const billingData = useBillingData(projects, activeRole);
-
-    // Navigation state
-    const navigationData = useDashboardNavigation();
-
-    // Comms unread state
-    const hasUnreadComms = useBuyerCommsUnread(currentUser);
-
-    return {
-        // Auth/User Settings
-        currentUser,
-        userLoading,
-        handleLogout,
-        activeRole,
-        isSeller,
-        ...authAndUserSettings,
-
-        // Projects Data
-        ...projectsData,
-
-        // Billing Data
-        ...billingData,
-
-        // Navigation State
-        ...navigationData,
-
-        // Comms Unread
-        hasUnreadComms,
-    };
+    const auth = useAuthAndUser();
+    const hasUnreadComms = useBuyerCommsUnread(auth.currentUser);
+    return { ...auth, userLoading: auth.loading, hasUnreadComms };
 }

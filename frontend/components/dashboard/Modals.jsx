@@ -9,11 +9,8 @@ import { canPayInvoice } from '@/lib/utils/billing-utils';
 import useDashboard from '@/hooks/useDashboard';
 import { api } from '@/lib/api';
 import { useState } from 'react';
-import ProjectDetailModal from './modals/ProjectDetailModal';
 
 export default function DashboardModals({
-    selectedProject,
-    setSelectedProject,
     selectedInvoice,
     setSelectedInvoice,
     selectedProposal,
@@ -25,7 +22,6 @@ export default function DashboardModals({
     setShowDeclineConfirm,
     onPayInvoice,
     onPrintInvoice,
-    router,
 }) {
     const { currentUser, activeRole, isSeller } = useDashboard();
     const isSellerView = activeRole === 'seller' && isSeller && !currentUser?.is_staff;
@@ -36,8 +32,6 @@ export default function DashboardModals({
     const showToast = (msg, type = 'success') => (type === 'error' ? toast.error(msg) : toast.success(msg));
     return (
         <>
-            <ProjectDetailModal selectedProject={selectedProject} setSelectedProject={setSelectedProject} router={router} />
-
             <AnimatePresence>
                 {selectedInvoice && (
                     <motion.div className="fixed inset-0 z-[210] flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

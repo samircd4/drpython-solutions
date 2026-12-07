@@ -19,7 +19,7 @@ frontend/
 │   │   ├── projects/[id]/  services/new/  services/[id]/edit/
 │   └── admin/              # staff dashboard + login/register
 ├── components/
-│   ├── ui/                 # shadcn/ui primitives ONLY (plus DatePicker.jsx until it's migrated)
+│   ├── ui/                 # shadcn/ui primitives ONLY
 │   ├── public/             # PageIntro (intro block) and NextStep (closing CTA) for inner public pages
 │   ├── blog/               # /blog and /blog/[id]: BlogCatalog, PostCard, BlogPostView, CommentThread, CommentForm
 │   ├── auth/               # /admin/login and /admin/register: AuthShell, LoginForm, RegisterForm, GoogleSignInButton
@@ -93,8 +93,9 @@ To call a new endpoint, **add a named method to the `api` object** that calls `r
 | Hook | Responsibility |
 |---|---|
 | `useAuthAndUser` | Current user, role, redirects |
-| `useDashboard`, `useDashboardNavigation` | Tab state and URL sync for `/dashboard/[tab]` |
-| `useProjectsData`, `useBillingData` | Client data loading and mutations |
+| `useDashboard` | Context for `/dashboard/**`: the auth fields from `useAuthAndUser` plus the comms unread dot. `useDashboardData()` adds projects, invoices, proposals and the sidebar's pending counts for the active role |
+| `useDashboardProjects` | Projects for the active role with each project's detail (`queryKeys.client.projects` / `queryKeys.seller.projects`); `vaultFilesOf`, `projectStats` derive the vault list and header numbers |
+| `useDashboardBilling` | Buyer invoices and proposals across projects (`queryKeys.client.billing(ids)`; sellers read them from the embedded project detail), `useRespondToProposal`, `usePayInvoice` (Stripe Checkout), `useCheckoutReturn` (the banner and payment sync after Stripe), `openInvoicePrint` |
 | `useSettings` | Which Settings view the client/seller dashboard shows (`personal` / `security`) |
 | `useAdminSession` | Admin shell: signed-in staff user (`queryKeys.me`), redirects to `/admin/login` when the session is gone or not staff, `logout()` clears the query cache |
 | `useAdminUnread` | Admin unread counts (new leads, new reviews, unread messages) for the sidebar badges and notifications menu. On `/admin/communications` it stops refetching the message lists, because the inbox keeps them live |
@@ -145,7 +146,7 @@ shadcn/ui is the standard for UI primitives in **all four areas**: the public si
 - **`variant="link"` buttons on public pages** need `text-brand-ink`: the legacy unlayered `.text-primary` utility (off-white) beats shadcn's.
 - Forms: `react-hook-form`, `zod` and `@hookform/resolvers` are installed. Schemas live in `lib/schemas/<domain>.js` (first one: `lib/schemas/project.js`). `lib/schemas.js` is the unrelated JSON-LD file.
 - Business content that must not be invented in code (team members, …) lives in `lib/site-config.js`. Sections that read it stay hidden while it's empty.
-- `/start-project` accepts `?brief=` to prefill the description (read with `useSearchParams`; the page wraps the view in `Suspense`). `components/ui/DatePicker.jsx` is legacy and will be replaced.
+- `/start-project` accepts `?brief=` to prefill the description (read with `useSearchParams`; the page wraps the view in `Suspense`).
 - **Name clash:** the legacy utilities `.text-primary`, `.text-secondary`, `.text-muted` (off-white/slate text, used across older pages) are kept *unlayered* in `globals.css` so they still win. In new code don't use them; use `text-foreground`, `text-muted-foreground`, `text-brand-teal`.
 - The CLI may rewrite `cn` imports to `from "cn"` and install an unrelated `cn` npm package. After `shadcn add`, check that imports say `@/lib/utils` and that `cn` is not in `package.json`.
 - `cn()` lives in `lib/utils/cn.js` and is re-exported from `lib/utils/index.js`. `lib/utils/` is already a folder, so the `@/lib/utils` alias resolves to that index file.

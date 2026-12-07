@@ -10,7 +10,7 @@ import {
     AlertCircle, Loader2, CheckCheck
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import useDashboard from '@/hooks/useDashboard';
+import useDashboard, { useDashboardData } from '@/hooks/useDashboard';
 import ProjectSidebar from '@/components/dashboard/ProjectSidebar';
 import ProjectStagePipeline from '@/components/dashboard/ProjectStagePipeline';
 import DashboardLoadingState from '@/components/dashboard/DashboardLoadingState';
@@ -44,9 +44,9 @@ export default function ClientProjectDetail() {
         currentUser,
         activeRole,
         isSeller,
-        clientInvoices,
-        clientProposals,
     } = useDashboard();
+    // Billing documents across the buyer's projects; ProjectSidebar filters them to this one.
+    const { invoices: clientInvoices, proposals: clientProposals } = useDashboardData();
 
     const isSellerView = activeRole === 'seller' && isSeller && !currentUser?.is_staff;
 
