@@ -1,4 +1,4 @@
-const SITE_URL = "https://drpythonsolutions.com";
+import { SITE_URL } from "./site";
 
 export const organizationSchema = {
   "@context": "https://schema.org",

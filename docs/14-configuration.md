@@ -38,6 +38,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | Variable | Required | Build or run time | Local | Production | Purpose |
 |---|---|---|---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | **Yes** | **Build** (baked into the JS) | `http://localhost:8000` | `https://api.drpythonsolutions.com` | REST and WebSocket base. Falls back to production if missing |
+| `NEXT_PUBLIC_SITE_URL` | Off production | Build | `http://localhost:3000` | unset (= `https://drpythonsolutions.com`) | Public origin for canonicals, JSON-LD, `/sitemap.xml` and `/robots.txt` (`lib/site.js`). Any value other than the production origin makes `robots.txt` block all crawlers, so **staging must set it** |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | For Google login | Build | same as backend `GOOGLE_CLIENT_ID` | same | Google Identity Services button |
 | `NODE_ENV` | No | Run | `development` | `production` | Set by Compose (default `production`) |
 | `API_INTERNAL_URL` | In Docker | Run (server only, never sent to the browser) | unset (`next dev` on the host uses `NEXT_PUBLIC_API_BASE_URL`) | `http://drpython-api:8000` (set in `docker-compose.yml`) | API base for server-side calls from the Next.js server. Used by the `/admin/*` guard in `proxy.js` |
@@ -46,7 +47,7 @@ Changing a `NEXT_PUBLIC_*` value needs a rebuild: `docker compose up -d --build 
 
 ## 3. Compose-level
 
-`docker-compose.yml` substitutes `${NEXT_PUBLIC_API_BASE_URL}` and `${NEXT_PUBLIC_GOOGLE_CLIENT_ID}` as build args. Compose reads them from the shell or from `.env` in the project directory. It also sets `API_INTERNAL_URL=http://drpython-api:8000` for the frontend container; `drpython-api` is a network alias of the API service (the service name has an underscore, which Django rejects as a host), and production `ALLOWED_HOSTS` includes it.
+`docker-compose.yml` substitutes `${NEXT_PUBLIC_API_BASE_URL}`, `${NEXT_PUBLIC_GOOGLE_CLIENT_ID}` and `${NEXT_PUBLIC_SITE_URL}` (empty when unset) as build args. Compose reads them from the shell or from `.env` in the project directory. It also sets `API_INTERNAL_URL=http://drpython-api:8000` for the frontend container; `drpython-api` is a network alias of the API service (the service name has an underscore, which Django rejects as a host), and production `ALLOWED_HOSTS` includes it.
 
 ## 4. Hardcoded settings worth knowing
 

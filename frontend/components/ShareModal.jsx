@@ -14,6 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
+import { SITE_URL } from '@/lib/site';
 
 function TwitterIcon({ className = "" }) {
     return (
@@ -68,7 +69,7 @@ export default function ShareModal({ isOpen, onClose, title, description, url, c
         return () => clearTimeout(t);
     }, [copied]);
 
-    const shareUrl = url || (typeof window !== 'undefined' ? window.location.href : 'https://drpythonsolutions.com');
+    const shareUrl = url || (typeof window !== 'undefined' ? window.location.href : SITE_URL);
     const shareTitle = title || 'Dr Python Solutions';
     const shareText = description || shareTitle;
 
