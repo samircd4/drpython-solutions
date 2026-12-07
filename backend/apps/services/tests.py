@@ -31,6 +31,16 @@ class ServiceAPITestCase(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(response.data), 1)
 
+    def test_public_services_list_exposes_updated_at(self):
+        response = self.client.get(reverse('public-services-list'))
+        row = next(r for r in response.data if r['id'] == 'test-service')
+        self.assertIsNotNone(row['updated_at'])
+
+    def test_service_view_count_does_not_bump_updated_at(self):
+        before = Service.objects.get(pk='test-service').updated_at
+        self.client.get(reverse('public-service-detail', kwargs={'identifier': 'test-service'}))
+        self.assertEqual(Service.objects.get(pk='test-service').updated_at, before)
+
     def test_public_service_detail(self):
         url = reverse('public-service-detail', kwargs={'identifier': 'test-service'})
         response = self.client.get(url)

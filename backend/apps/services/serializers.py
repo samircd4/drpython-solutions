@@ -76,9 +76,9 @@ class ServiceSerializer(serializers.ModelSerializer):
             'reviews_count', 'price', 'image', 'cover_image_url', 'gallery', 'badges', 
             'isNew', 'delivery', 'views', 'description', 'longDescription', 
             'aboutService', 'features', 'roadmap', 'faqs', 'tiers', 
-            'clientReviews', 'is_featured', 'is_published', 'created_at'
+            'clientReviews', 'is_featured', 'is_published', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
     def get_price(self, obj):
         if not obj.tiers or not isinstance(obj.tiers, dict):
@@ -208,7 +208,7 @@ class ManagedServiceSerializer(ServiceSerializer):
 
     class Meta(ServiceSerializer.Meta):
         fields = ServiceSerializer.Meta.fields + [
-            'approval_status', 'review_note', 'submitted_at', 'reviewed_at', 'seller_username', 'updated_at',
+            'approval_status', 'review_note', 'submitted_at', 'reviewed_at', 'seller_username',
         ]
 
 

@@ -95,6 +95,7 @@ class PortfolioItem(models.Model):
     live_url = models.URLField(blank=True, null=True)
     github_url = models.URLField(blank=True, null=True, help_text="Optional GitHub source code link")
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     is_published = models.BooleanField(default=True)
 
     class Meta:
@@ -162,6 +163,7 @@ class BlogPost(models.Model):
     published = models.BooleanField(default=False)
     published_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     views_count = models.PositiveIntegerField(default=0)
     likes_count = models.PositiveIntegerField(default=0)
     tags = models.ManyToManyField(

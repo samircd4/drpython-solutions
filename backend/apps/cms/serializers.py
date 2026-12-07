@@ -79,9 +79,9 @@ class PortfolioItemSerializer(GalleryMixin, serializers.ModelSerializer):
             "author_full_name", "author_avatar_url", "description", "challenge", 
             "solution", "content_markdown", "cover_image_url", "image", 
             "technologies", "tags", "impact_metric", "live_url", "github_url", 
-            "created_at", "is_published", "gallery", "cover_url",
+            "created_at", "updated_at", "is_published", "gallery", "cover_url",
         ]
-        read_only_fields = ["id", "created_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
 
     def get_cover_url(self, obj):
         """Uploaded file first, then the URL set in the editor."""
@@ -159,10 +159,10 @@ class BlogPostSerializer(GalleryMixin, serializers.ModelSerializer):
             "id", "title", "slug", "content_markdown", "featured_image",
             "cover_image_url", "cover_url", "gallery",
             "author_username", "author_avatar_url", "published", "published_at",
-            "tags", "created_at", "read_time_minutes", "views_count",
+            "tags", "created_at", "updated_at", "read_time_minutes", "views_count",
             "likes_count", "comments_count"
         ]
-        read_only_fields = ["id", "created_at", "views_count", "likes_count"]
+        read_only_fields = ["id", "created_at", "updated_at", "views_count", "likes_count"]
 
     def get_author_avatar_url(self, obj):
         if obj.author and obj.author.avatar:

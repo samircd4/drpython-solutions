@@ -95,7 +95,7 @@ POST /auth/register/
 
 | Method               | Path                                                         | Auth | Description                                                  |
 | -------------------- | ------------------------------------------------------------ | ---- | ------------------------------------------------------------ |
-| GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, ordering |
+| GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, ordering. Rows include `created_at` and `updated_at` (the sitemap's `lastmod`) |
 | GET                  | `/public/services/categories/` (alias `/public/categories/`) | 🌐   | Categories. Query: `type`                                    |
 | GET                  | `/public/services/{id-or-slug}/`                             | 🌐   | Detail (tiers, FAQs, roadmap, reviews)                       |
 | POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent (creates a lead): `{tier, client_name, client_email, notes}`. Tier title and price come from the service |
@@ -171,7 +171,7 @@ POST /auth/register/
 
 `POST /admin/services/`, `PATCH /admin/services/{id}/`, and the same on `/seller/services/`. Only these fields are written; anything else (`rating`, `reviews_count`, `views_count`, `slug`, `seller_*`) is ignored. `is_published`, `is_featured` and `badges` are staff-only (ignored on `/seller/services/`). Rules and the review workflow live in `apps/services/services.py`.
 
-**Review.** A seller's create is saved as `approval_status: "pending"`, `is_published: false`. A seller PATCH that changes anything sets it back to `pending` (and unpublishes) and clears `review_note`; a PATCH with no changes leaves it alone. Staff creates are `approved`. Staff can't set `is_published: true` on a listing that isn't approved (400 `{"is_published": ["Approve this service before publishing it."]}`). Admin and seller reads add `approval_status`, `review_note`, `submitted_at`, `reviewed_at`, `seller_username`, `updated_at`. Public endpoints and checkout only see approved, published services.
+**Review.** A seller's create is saved as `approval_status: "pending"`, `is_published: false`. A seller PATCH that changes anything sets it back to `pending` (and unpublishes) and clears `review_note`; a PATCH with no changes leaves it alone. Staff creates are `approved`. Staff can't set `is_published: true` on a listing that isn't approved (400 `{"is_published": ["Approve this service before publishing it."]}`). Admin and seller reads add `approval_status`, `review_note`, `submitted_at`, `reviewed_at`, `seller_username` (`updated_at` is in every read, public included). Public endpoints and checkout only see approved, published services.
 
 ```json
 {
@@ -398,9 +398,9 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 
 | Method                      | Path                                  | Auth | Description                                                     |
 | --------------------------- | ------------------------------------- | ---- | --------------------------------------------------------------- |
-| GET                         | `/public/portfolio/`                  | 🌐   | Published portfolio                                             |
+| GET                         | `/public/portfolio/`                  | 🌐   | Published portfolio. Rows include `created_at` and `updated_at` |
 | GET                         | `/public/portfolio/{id-or-slug}/`     | 🌐   | Case study                                                      |
-| GET                         | `/public/blog/`                       | 🌐   | Published posts                                                 |
+| GET                         | `/public/blog/`                       | 🌐   | Published posts. Rows include `published_at`, `created_at` and `updated_at` |
 | GET                         | `/public/blog/{id-or-slug}/`          | 🌐   | Post (increments views)                                         |
 | POST                        | `/public/blog/{id-or-slug}/like/`     | 🌐   | Like                                                            |
 | GET POST                    | `/public/blog/{id-or-slug}/comments/` | 🌐   | Comments. POST `{author_name, author_email?, content, parent?}`. POST throttled 10/hour (`blog_comment`); GET is not |
