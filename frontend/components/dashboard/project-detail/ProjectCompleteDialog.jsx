@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ImagePlus, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ACCEPTED_IMAGE_TYPES } from '@/lib/media';
 
@@ -91,7 +92,7 @@ export default function ProjectCompleteDialog({ open, onOpenChange, pending, onC
                             <span className="text-xs font-normal text-muted-foreground">JPEG, PNG, WebP or GIF, up to 5 MB</span>
                         </Button>
                     )}
-                    <input
+                    <Input
                         ref={input}
                         id="completion-image"
                         type="file"

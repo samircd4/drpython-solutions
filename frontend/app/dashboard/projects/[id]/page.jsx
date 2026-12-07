@@ -1,558 +1,201 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { toast } from 'sonner';
-import {
-    ArrowLeft, GripVertical, CheckCircle2, Circle, Trash2, Plus,
-    AlertCircle, Loader2, CheckCheck
-} from 'lucide-react';
-import { api } from '@/lib/api';
-import useDashboard, { useDashboardData } from '@/hooks/useDashboard';
-import ProjectSidebar from '@/components/dashboard/ProjectSidebar';
-import ProjectStagePipeline from '@/components/dashboard/ProjectStagePipeline';
-import DashboardLoadingState from '@/components/dashboard/DashboardLoadingState';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowLeft, FolderX } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
-
+import MilestonesPanel from '@/components/admin/projects/MilestonesPanel';
 import ProjectDetailHeader from '@/components/dashboard/project-detail/ProjectDetailHeader';
 import ProjectBriefSection from '@/components/dashboard/project-detail/ProjectBriefSection';
 import ProjectMilestonesSection from '@/components/dashboard/project-detail/ProjectMilestonesSection';
 import ProjectTechStackSection from '@/components/dashboard/project-detail/ProjectTechStackSection';
 import ProjectActivityLogSection from '@/components/dashboard/project-detail/ProjectActivityLogSection';
-import ProjectDetailFooter from '@/components/dashboard/project-detail/ProjectDetailFooter';
 import ProjectCompleteDialog from '@/components/dashboard/project-detail/ProjectCompleteDialog';
 import SellerInvoiceDialog from '@/components/dashboard/project-detail/SellerInvoiceDialog';
 import SellerProposalDialog from '@/components/dashboard/project-detail/SellerProposalDialog';
 import ReviewSection from '@/components/dashboard/project-detail/ReviewSection';
 import SellerReviewSection from '@/components/dashboard/project-detail/SellerReviewSection';
-import { getStoredActiveRole } from '@/lib/active-role';
+import ProjectDetailSidebar from '@/components/dashboard/project-detail/sidebar/ProjectDetailSidebar';
+import useDashboard from '@/hooks/useDashboard';
+import {
+    sellerMilestoneHooks,
+    useCancelProject,
+    useCompleteProject,
+    useProjectDetail,
+    viewerOf,
+} from '@/hooks/useProjectDetail';
+import { isLocked } from '@/lib/project-meta';
 
-export default function ClientProjectDetail() {
+function BackLink() {
+    return (
+        <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit text-muted-foreground">
+            <Link href="/dashboard/projects">
+                <ArrowLeft />
+                Projects
+            </Link>
+        </Button>
+    );
+}
+
+function DetailSkeleton() {
+    return (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]" aria-busy="true" aria-label="Loading project">
+            <div className="space-y-4">
+                <Skeleton className="h-32 w-full" />
+                <Skeleton className="h-48 w-full" />
+                <Skeleton className="h-64 w-full" />
+            </div>
+            <div className="space-y-4">
+                <Skeleton className="h-36 w-full" />
+                <Skeleton className="h-28 w-full" />
+                <Skeleton className="h-40 w-full" />
+            </div>
+        </div>
+    );
+}
+
+function Section({ title, children }) {
+    return (
+        <Card className="gap-4">
+            <CardHeader>
+                <CardTitle className="text-sm">{title}</CardTitle>
+            </CardHeader>
+            <CardContent>{children}</CardContent>
+        </Card>
+    );
+}
+
+export default function ProjectDetailPage() {
     const { id } = useParams();
     const router = useRouter();
-    const [project, setProject] = useState(null);
-    const [projectLoading, setProjectLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [showCancelModal, setShowCancelModal] = useState(false);
-    const [showCompleteModal, setShowCompleteModal] = useState(false);
-    const [isCancelling, setIsCancelling] = useState(false);
-    const [isCompleting, setIsCompleting] = useState(false);
+    const { loading, currentUser, activeRole } = useDashboard();
+    const query = useProjectDetail(id, currentUser?.is_staff ? 'buyer' : activeRole, { enabled: Boolean(currentUser) });
+    const project = query.data;
+    const viewer = viewerOf({ currentUser, activeRole, project });
 
-    const {
-        loading,
-        currentUser,
-        activeRole,
-        isSeller,
-    } = useDashboard();
-    // Billing documents across the buyer's projects; ProjectSidebar filters them to this one.
-    const { invoices: clientInvoices, proposals: clientProposals } = useDashboardData();
+    const cancel = useCancelProject(id, viewer);
+    const complete = useCompleteProject(id, viewer);
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [completeOpen, setCompleteOpen] = useState(false);
+    const [proposalOpen, setProposalOpen] = useState(false);
+    const [invoiceOpen, setInvoiceOpen] = useState(false);
 
-    const isSellerView = activeRole === 'seller' && isSeller && !currentUser?.is_staff;
+    let content;
+    if (loading || !currentUser || query.isPending) {
+        content = <DetailSkeleton />;
+    } else if (query.isError) {
+        content = [403, 404].includes(query.error?.status) ? (
+            <EmptyState
+                icon={FolderX}
+                title="Project not found"
+                description="It may have been removed, or it belongs to another account."
+                className="rounded-xl border border-dashed border-border"
+            >
+                <Button asChild variant="outline" size="sm">
+                    <Link href="/dashboard/projects">Back to projects</Link>
+                </Button>
+            </EmptyState>
+        ) : (
+            <ErrorState title="Could not load this project" error={query.error} onRetry={() => query.refetch()} />
+        );
+    } else {
+        const locked = isLocked(project);
+        content = (
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-4">
+                    <Card className="gap-4">
+                        <CardContent className="space-y-6">
+                            <ProjectDetailHeader project={project} />
+                            <ProjectBriefSection description={project.description} />
+                            <ProjectTechStackSection tags={project.tags} />
+                        </CardContent>
+                    </Card>
 
-    // Seller-specific state
-    const [milestones, setMilestones] = useState([]);
-    const [files, setFiles] = useState([]);
-    const [sellerInvoices, setSellerInvoices] = useState([]);
-    const [sellerProposals, setSellerProposals] = useState([]);
-    const [newMilestoneName, setNewMilestoneName] = useState('');
-    const [submitting, setSubmitting] = useState('');
+                    <Section title="Milestones">
+                        {viewer === 'client' ? (
+                            <ProjectMilestonesSection milestones={project.milestones} />
+                        ) : (
+                            <MilestonesPanel
+                                project={project}
+                                locked={locked}
+                                hooks={viewer === 'seller' ? sellerMilestoneHooks : undefined}
+                            />
+                        )}
+                    </Section>
 
-    // Seller admin-style modals
-    const [createProposalOpen, setCreateProposalOpen] = useState(false);
-    const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false);
+                    {viewer === 'client' && (
+                        <ReviewSection
+                            projectId={project.id}
+                            projectTitle={project.title}
+                            projectStatus={project.status}
+                            completionImageUrl={project.portfolio_image || project.completion_image_url || ''}
+                        />
+                    )}
+                    {viewer === 'seller' && <SellerReviewSection projectId={project.id} projectStatus={project.status} />}
 
-    // Milestone drag state
-    const [msDragIndex, setMsDragIndex] = useState(null);
-    const [msDragOverIndex, setMsDragOverIndex] = useState(null);
-
-    const refreshSellerBilling = async () => {
-        if (!id || !isSellerView) return;
-        try {
-            const p = await api.getSellerProjectDetail(id);
-            setProject(p);
-            setMilestones(p.milestones || []);
-            setFiles(p.files || []);
-            // If backend includes invoices/proposals on seller detail, populate local lists
-            if (p.invoices) setSellerInvoices(p.invoices || []);
-            if (p.proposals) setSellerProposals(p.proposals || []);
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
-    useEffect(() => {
-        if (!id) return;
-        const loadProject = async () => {
-            try {
-                setProjectLoading(true);
-                let p;
-
-                // Determine whether to try seller endpoint first. Use localStorage (instant) as a hint
-                // so refreshing the page while in seller mode will attempt the seller API immediately.
-                const storedRole = getStoredActiveRole();
-                const trySellerFirst = storedRole === 'seller' || isSellerView;
-
-                if (trySellerFirst) {
-                    try {
-                        p = await api.getSellerProjectDetail(id);
-                    } catch (err) {
-                        // If seller endpoint fails (404/403), fall back to client endpoint before giving up
-                        console.warn('Seller project detail fetch failed, falling back to client endpoint:', err);
-                        p = await api.getClientProjectDetail(id);
-                    }
-                } else {
-                    p = await api.getClientProjectDetail(id);
-                }
-
-                setProject(p);
-                if ((trySellerFirst || isSellerView) && p) {
-                    setMilestones(p.milestones || []);
-                    setFiles(p.files || []);
-                    if (p.invoices) setSellerInvoices(p.invoices || []);
-                    if (p.proposals) setSellerProposals(p.proposals || []);
-                }
-            } catch (err) {
-                console.error(err);
-                setError(err.message || 'Failed to load project');
-            } finally {
-                setProjectLoading(false);
-            }
-        };
-        loadProject();
-    }, [id, isSellerView]);
-
-    const failed = (err, fallback) => toast.error(err?.data?.detail || err?.data?.status?.[0] || err?.message || fallback);
-
-    // Cancel: staff, the assigned seller or the client. On failure the dialog stays open and a toast says why.
-    const handleCancelProject = async () => {
-        if (!project?.id) return;
-        setIsCancelling(true);
-        try {
-            if (currentUser?.is_staff) {
-                await api.cancelAdminProject(project.id);
-            } else if (isSellerView) {
-                await api.updateSellerProject(project.id, { status: 'cancelled' });
-            } else {
-                await api.cancelClientProject(project.id);
-            }
-            setShowCancelModal(false);
-            toast.success('Project cancelled.');
-            router.push('/dashboard/projects');
-        } catch (err) {
-            failed(err, 'The project was not cancelled.');
-        } finally {
-            setIsCancelling(false);
-        }
-    };
-
-    // Complete: staff (back to the list) or the assigned seller (stays here, reloaded). `image` is an optional File.
-    const handleCompleteProject = async (image) => {
-        if (!project?.id) return;
-        setIsCompleting(true);
-        try {
-            if (currentUser?.is_staff) {
-                await api.completeAdminProject(project.id, image);
-                setShowCompleteModal(false);
-                toast.success('Project marked complete.');
-                router.push('/dashboard/projects');
-                return;
-            }
-            await api.completeSellerProject(project.id, image);
-            setShowCompleteModal(false);
-            toast.success('Project marked complete. The client has been asked for a review.');
-            await refreshSellerBilling();
-        } catch (err) {
-            failed(err, 'The project was not marked complete.');
-        } finally {
-            setIsCompleting(false);
-        }
-    };
-
-    // ─── Seller Milestone Actions (with drag order save) ──────────────
-    const handleToggleMilestone = async (m) => {
-        if (!project?.id) return;
-        const newDone = !Boolean(m.done);
-        const payload = { done: newDone };
-        try {
-            await api.updateSellerMilestone(project.id, m.id, payload);
-            setMilestones(prev => {
-                const next = prev.map(x => x.id === m.id ? { ...x, done: newDone } : x);
-                // update project progress instantly (use `done`)
-                const doneCount = next.filter(ms => ms.done).length;
-                const prog = next.length > 0 ? Math.round((doneCount / next.length) * 100) : (project.progress || 0);
-                setProject(prevP => ({ ...prevP, milestones: next, progress: prog }));
-                return next;
-            });
-        } catch (err) { console.error(err); }
-    };
-
-    const handleAddMilestone = async () => {
-        if (!project?.id || !newMilestoneName.trim()) return;
-        setSubmitting('milestone');
-        try {
-            const res = await api.addSellerMilestone(project.id, { name: newMilestoneName, done: false, order_index: milestones.length });
-            setMilestones(prev => {
-                const next = [...prev, res];
-                const doneCount = next.filter(ms => ms.done).length;
-                const prog = next.length > 0 ? Math.round((doneCount / next.length) * 100) : 0;
-                setProject(prevP => ({ ...prevP, milestones: next, progress: prog }));
-                return next;
-            });
-            setNewMilestoneName('');
-        } catch (err) { console.error(err); }
-        finally { setSubmitting(''); }
-    };
-
-    const handleDeleteMilestone = async (mid) => {
-        if (!project?.id) return;
-        try {
-            await api.deleteSellerMilestone(project.id, mid);
-            setMilestones(prev => {
-                const next = prev.filter(m => m.id !== mid);
-                const doneCount = next.filter(ms => ms.done).length;
-                const prog = next.length > 0 ? Math.round((doneCount / next.length) * 100) : 0;
-                setProject(prevP => ({ ...prevP, milestones: next, progress: prog }));
-                return next;
-            });
-        } catch (err) { console.error(err); }
-    };
-
-    const handleMsDragStart = (idx) => {
-        if (project?.status === 'completed') return;
-        setMsDragIndex(idx);
-    };
-    const handleMsDragOver = (e, idx) => {
-        e.preventDefault();
-        if (project?.status === 'completed') return;
-        setMsDragOverIndex(idx);
-    };
-    const handleMsDragLeave = () => setMsDragOverIndex(null);
-    const handleMsDrop = async (dropIdx) => {
-        if (project?.status === 'completed' || msDragIndex === null || msDragIndex === dropIdx) {
-            setMsDragIndex(null);
-            setMsDragOverIndex(null);
-            return;
-        }
-        const newMs = [...milestones];
-        const [moved] = newMs.splice(msDragIndex, 1);
-        newMs.splice(dropIdx, 0, moved);
-        setMilestones(newMs);
-        setMsDragIndex(null);
-        setMsDragOverIndex(null);
-        try {
-            await Promise.all(newMs.map((m, i) =>
-                api.updateSellerMilestone(project.id, m.id, { order_index: i })
-            ));
-            // update project progress in case order change affects UI expectations
-            const doneCount = newMs.filter(ms => ms.completed || ms.done).length;
-            const prog = newMs.length > 0 ? Math.round((doneCount / newMs.length) * 100) : 0;
-            setProject(prevP => ({ ...prevP, milestones: newMs, progress: prog }));
-        } catch (err) {
-            console.error('Failed to save milestone order:', err);
-        }
-    };
-    const handleMsDragEnd = () => {
-        setMsDragIndex(null);
-        setMsDragOverIndex(null);
-    };
-
-    // ─── Seller File Actions ──────────────────────────────────────────
-    const handleFileUpload = async (fileOrEvent) => {
-        if (!project?.id) return;
-        const file = fileOrEvent?.target?.files?.[0] || fileOrEvent;
-        if (!file) return;
-        setSubmitting('file');
-        try {
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('label', file.name);
-            const res = await api.uploadSellerProjectFile(project.id, formData);
-            setFiles(prev => [...prev, res]);
-        } catch (err) { console.error(err); }
-        finally { setSubmitting(''); }
-    };
-
-    const handleDeleteFile = async (fileId) => {
-        if (!project?.id) return;
-        try {
-            await api.deleteSellerProjectFile(project.id, fileId);
-            setFiles(prev => prev.filter(f => f.id !== fileId));
-        } catch (err) { console.error(err); }
-    };
-
-    if (loading || !currentUser || projectLoading) {
-        return <DashboardLoadingState message={loading || !currentUser ? 'Decrypting Command Space...' : 'Loading Project...'} />;
-    }
-
-    if (error || !project) {
-        return (
-            <div className="flex-grow flex items-center justify-center px-3 lg:px-6 pb-3 lg:pb-6">
-                <div className="text-center max-w-md px-4">
-                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-2">
-                        Error
-                    </div>
-                    <div className="text-sm text-slate-300 mb-4">
-                        {error || 'Project not found'}
-                    </div>
-                    <Link
-                        href="/dashboard/projects"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-300 hover:bg-white/10 transition-all"
-                    >
-                        <ArrowLeft size={12} />
-                        Back to Projects
-                    </Link>
+                    <Section title="Activity">
+                        <ProjectActivityLogSection activities={project.activities} />
+                    </Section>
                 </div>
+
+                <aside aria-label="Project details" className="space-y-4">
+                    <ProjectDetailSidebar
+                        project={project}
+                        viewer={viewer}
+                        locked={locked}
+                        onAddInvoice={() => setInvoiceOpen(true)}
+                        onAddProposal={() => setProposalOpen(true)}
+                        onComplete={() => setCompleteOpen(true)}
+                        onCancel={() => setCancelOpen(true)}
+                    />
+                </aside>
+
+                <ConfirmDialog
+                    open={cancelOpen}
+                    onOpenChange={setCancelOpen}
+                    title="Cancel this project?"
+                    description="Its status becomes Cancelled and work on it stops. This can't be undone from here."
+                    confirmLabel="Cancel project"
+                    cancelLabel="Keep project"
+                    pending={cancel.isPending}
+                    onConfirm={() =>
+                        cancel.mutate(undefined, {
+                            onSuccess: () => {
+                                setCancelOpen(false);
+                                router.push('/dashboard/projects');
+                            },
+                        })
+                    }
+                />
+
+                {(viewer === 'staff' || viewer === 'seller') && (
+                    <ProjectCompleteDialog
+                        open={completeOpen}
+                        onOpenChange={setCompleteOpen}
+                        pending={complete.isPending}
+                        onConfirm={(image) => complete.mutate(image, { onSuccess: () => setCompleteOpen(false) })}
+                    />
+                )}
+
+                {viewer === 'seller' && (
+                    <>
+                        <SellerProposalDialog key={`proposal-${project.id}`} open={proposalOpen} onOpenChange={setProposalOpen} project={project} />
+                        <SellerInvoiceDialog open={invoiceOpen} onOpenChange={setInvoiceOpen} project={project} />
+                    </>
+                )}
             </div>
         );
     }
 
-    const viewMilestones = isSellerView ? milestones : (project.milestones || []);
-    const viewFiles = isSellerView ? files : (project.files || []);
-    const activities = project.activities || [];
-    const completedMilestones = viewMilestones.filter(m => m.completed || m.done).length;
-    const progressPct = viewMilestones.length > 0 ? Math.round((completedMilestones / viewMilestones.length) * 100) : (project.progress || 0);
-    const isProjectCompleted = (project?.status || '').toLowerCase() === 'completed';
-    const pid = project.id;
-
     return (
-        <div className="flex-grow px-3 lg:px-6 pb-3 lg:pb-6">
-            <div className="w-full">
-                <div className="grid md:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] gap-6 items-start">
-                    {/* Left Main Content Card */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={`${isSellerView ? 'glass' : 'glass'} border border-white/10 rounded-2xl overflow-hidden w-full order-2 md:order-1`}
-                    >
-                        {/* Seller Progress Banner — shown above header */}
-                        {isSellerView && viewMilestones.length > 0 && (
-                            <div className="px-5 py-3 border-b border-white/10 bg-gradient-to-r from-purple-950/40 to-slate-950">
-                                <div className="space-y-1">
-                                    <div className="flex justify-between text-[10px] font-bold text-slate-400">
-                                        <span>Milestone Progress</span>
-                                        <span className="text-purple-300">{completedMilestones}/{viewMilestones.length} · {progressPct}%</span>
-                                    </div>
-                                    <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                                        <div
-                                            className="h-full rounded-full bg-gradient-to-r from-purple-500 to-violet-400 transition-all"
-                                            style={{ width: `${progressPct}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Header */}
-                        <ProjectDetailHeader project={project} />
-
-                        {/* Stage Pipeline */}
-                        <ProjectStagePipeline project={project} />
-
-                        {/* Body */}
-                        <div className="p-4 lg:p-6 space-y-6">
-                            {/* Project brief section */}
-                            <ProjectBriefSection description={project.description} />
-
-                            {!isSellerView && (
-                                <>
-                                    {/* Client Read-Only Milestones */}
-                                    <ProjectMilestonesSection milestones={viewMilestones} />
-
-                                    {/* Tech stack tags */}
-                                    <ProjectTechStackSection tags={project.tags} />
-
-                                    {/* Activity log */}
-                                    <ProjectActivityLogSection activities={activities} />
-
-                                    {/* Review Section — only for clients on completed projects */}
-                                    <ReviewSection
-                                        projectId={project.id}
-                                        projectStage={project.stage}
-                                        projectStatus={project.status}
-                                        completionImageUrl={
-                                            project.completion_image_url ||
-                                            project.portfolio_image ||
-                                            ''
-                                        }
-                                        isAdmin={currentUser?.is_staff}
-                                    />
-                                </>
-                            )}
-
-                            {isSellerView && (
-                                <>
-                                    {/* ───── Seller: Interactive Milestones (with drag) ───── */}
-                                    <div className="p-4 rounded-xl bg-purple-950/10 border border-purple-500/15 space-y-4">
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-300">
-                                                <CheckCheck size={14} className="text-purple-400" />
-                                                Project Milestones
-                                            </div>
-                                            {viewMilestones.length > 0 && (
-                                                <span className="text-[10px] font-black text-purple-400">{completedMilestones}/{viewMilestones.length} Done</span>
-                                            )}
-                                        </div>
-
-                                        {viewMilestones.length > 0 ? (
-                                            <div className="space-y-2">
-                                                {viewMilestones.map((m, mi) => {
-                                                    const isDone = m.completed || m.done;
-                                                    return (
-                                                        <div
-                                                            key={m.id || mi}
-                                                            draggable={!isProjectCompleted}
-                                                            onDragStart={() => handleMsDragStart(mi)}
-                                                            onDragOver={(e) => handleMsDragOver(e, mi)}
-                                                            onDragLeave={handleMsDragLeave}
-                                                            onDrop={() => handleMsDrop(mi)}
-                                                            onDragEnd={handleMsDragEnd}
-                                                            className={`flex items-center gap-2 p-3 rounded-xl border group transition-all ${msDragOverIndex === mi && msDragIndex !== mi
-                                                                ? 'bg-purple-500/10 border-purple-500/40 scale-[1.005]'
-                                                                : msDragIndex === mi
-                                                                    ? 'opacity-50 border-white/10 bg-white/[0.01]'
-                                                                    : isDone
-                                                                        ? 'bg-emerald-500/5 border-emerald-500/10'
-                                                                        : 'bg-white/5 border-white/5 hover:border-white/10'
-                                                                } ${!isProjectCompleted ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                                                        >
-                                                            <GripVertical
-                                                                size={12}
-                                                                className={`shrink-0 ${isProjectCompleted ? 'text-slate-700' : 'text-slate-600 hover:text-slate-400'} ${msDragIndex === mi ? 'text-purple-400' : ''}`}
-                                                            />
-                                                            <button
-                                                                onClick={() => handleToggleMilestone(m)}
-                                                                disabled={isProjectCompleted}
-                                                                className={`shrink-0 p-0.5 rounded-lg hover:bg-white/5 transition-all ${isDone ? 'text-emerald-400' : 'text-slate-500 hover:text-white'}`}
-                                                            >
-                                                                {isDone ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                                                            </button>
-                                                            <span className={`text-xs font-bold flex-grow select-none ${isDone ? 'text-slate-500 line-through' : 'text-white'}`}>
-                                                                {m.name || m.label}
-                                                            </span>
-                                                            {!isProjectCompleted && (
-                                                                <button
-                                                                    onClick={() => handleDeleteMilestone(m.id)}
-                                                                    className="shrink-0 p-1.5 rounded-lg hover:bg-red-500/10 transition-all text-slate-600 hover:text-red-400 opacity-0 group-hover:opacity-100"
-                                                                    title="Delete milestone"
-                                                                >
-                                                                    <Trash2 size={12} />
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        ) : (
-                                            <p className="text-xs text-slate-500 italic">No milestones yet. Add your first milestone below.</p>
-                                        )}
-
-                                        {isProjectCompleted ? (
-                                            <div className="pt-2.5 border-t border-white/5 text-[11px] font-bold text-emerald-400/80 italic text-center flex items-center justify-center gap-1.5">
-                                                <CheckCircle2 size={13} className="text-emerald-400" /> Project completed — Milestones are locked.
-                                            </div>
-                                        ) : (
-                                            <div className="flex gap-2 pt-2 border-t border-white/5">
-                                                <input
-                                                    type="text"
-                                                    value={newMilestoneName}
-                                                    onChange={e => setNewMilestoneName(e.target.value)}
-                                                    onKeyDown={e => e.key === 'Enter' && handleAddMilestone()}
-                                                    placeholder="Add new milestone..."
-                                                    className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs outline-none focus:border-purple-500"
-                                                />
-                                                <button
-                                                    onClick={handleAddMilestone}
-                                                    disabled={submitting === 'milestone' || !newMilestoneName.trim()}
-                                                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-all"
-                                                >
-                                                    {submitting === 'milestone' ? <Loader2 size={12} className="animate-spin" /> : <Plus size={14} />}
-                                                    Add
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Tech stack + activity */}
-                                    <ProjectTechStackSection tags={project.tags} />
-                                    <ProjectActivityLogSection activities={activities} />
-
-                                    {/* Seller → client review, after the client's review of a completed project */}
-                                    <SellerReviewSection projectId={project.id} projectStatus={project.status} />
-                                </>
-                            )}
-                        </div>
-
-                        {/* Footer Protocol bar */}
-                        <ProjectDetailFooter />
-                    </motion.div>
-
-                    {/* Right Sidebar */}
-                    <div className="space-y-4 md:sticky md:top-[96px] z-20 order-1 md:order-2">
-                        <ProjectSidebar
-                            project={project}
-                            clientInvoices={isSellerView ? sellerInvoices : clientInvoices}
-                            clientProposals={isSellerView ? sellerProposals : clientProposals}
-                            files={viewFiles}
-                            isAdmin={currentUser?.is_staff}
-                            isSeller={isSellerView}
-                            onUpload={isSellerView ? handleFileUpload : null}
-                            onDelete={isSellerView ? handleDeleteFile : null}
-                            onAddInvoice={isSellerView ? () => setCreateInvoiceOpen(true) : null}
-                            onAddProposal={isSellerView ? () => setCreateProposalOpen(true) : null}
-                            onUpdateProjectImage={(url) => setProject(prev => ({ ...prev, completion_image_url: url }))}
-                            onCancelProject={() => setShowCancelModal(true)}
-                            onCompleteProject={() => setShowCompleteModal(true)}
-                            onEditProject={isSellerView ? undefined : () => router.push(`/admin/projects/${id}`)}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <ConfirmDialog
-                open={showCancelModal}
-                onOpenChange={setShowCancelModal}
-                title="Cancel this project?"
-                description="Its status becomes Cancelled and work on it stops. This can't be undone from here."
-                confirmLabel="Cancel project"
-                cancelLabel="Keep project"
-                pending={isCancelling}
-                onConfirm={handleCancelProject}
-            />
-
-            {(currentUser?.is_staff || isSellerView) && (
-                <ProjectCompleteDialog
-                    open={showCompleteModal}
-                    onOpenChange={setShowCompleteModal}
-                    pending={isCompleting}
-                    onConfirm={handleCompleteProject}
-                />
-            )}
-
-            {isSellerView && (
-                <>
-                    <SellerProposalDialog
-                        key={`proposal-${project.id}`}
-                        open={createProposalOpen}
-                        onOpenChange={setCreateProposalOpen}
-                        project={project}
-                        onSent={(created) => {
-                            if (created) setSellerProposals((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
-                            refreshSellerBilling();
-                        }}
-                    />
-                    <SellerInvoiceDialog
-                        open={createInvoiceOpen}
-                        onOpenChange={setCreateInvoiceOpen}
-                        project={project}
-                        onSent={(created) => {
-                            if (created) setSellerInvoices((prev) => [created, ...prev]);
-                            refreshSellerBilling();
-                        }}
-                    />
-                </>
-            )}
+        <div className="flex-grow space-y-4 px-3 pb-3 lg:px-6 lg:pb-6">
+            <BackLink />
+            {content}
         </div>
     );
 }

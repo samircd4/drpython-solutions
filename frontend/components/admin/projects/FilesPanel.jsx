@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Download, FileText, Loader2, Trash2, Upload } from 'lucide-react';
 import { getFullAvatarUrl } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import RowActions from '@/components/admin/RowActions';
@@ -12,11 +13,17 @@ import { cn } from '@/lib/utils';
 import { useDeleteProjectFile, useUploadProjectFile } from '@/hooks/useAdminProjects';
 import { formatBytes } from '@/lib/project-meta';
 
-/** Deliverables shared with the client: upload (button or drop), download, delete. */
-export default function FilesPanel({ project, locked }) {
+const ADMIN_HOOKS = { useUpload: useUploadProjectFile, useDelete: useDeleteProjectFile };
+
+/**
+ * Deliverables shared with the client: upload (button or drop), download, delete. `hooks` picks the
+ * endpoints (admin by default, `sellerFileHooks` for the seller; fixed while mounted). `locked` hides
+ * upload and delete, which is also the read-only buyer view.
+ */
+export default function FilesPanel({ project, locked, hooks = ADMIN_HOOKS }) {
     const files = project.files ?? [];
-    const upload = useUploadProjectFile(project.id);
-    const del = useDeleteProjectFile(project.id);
+    const upload = hooks.useUpload(project.id);
+    const del = hooks.useDelete(project.id);
     const input = useRef(null);
     const [over, setOver] = useState(false);
     const [toDelete, setToDelete] = useState(null);
@@ -46,7 +53,7 @@ export default function FilesPanel({ project, locked }) {
                 >
                     <Upload className="size-5 text-muted-foreground" aria-hidden />
                     <p className="text-sm text-foreground">Drop files here to share them with the client</p>
-                    <input
+                    <Input
                         ref={input}
                         type="file"
                         multiple

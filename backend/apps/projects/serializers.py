@@ -88,7 +88,7 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
     """Full detail representation including milestones, files, activities."""
     milestones = MilestoneSerializer(many=True, read_only=True)
     files = ProjectFileSerializer(many=True, read_only=True)
-    activities = ActivityLogSerializer(many=True, read_only=True)
+    activities = serializers.SerializerMethodField()
     tags = serializers.SlugRelatedField(
         many=True, read_only=True, slug_field="name")
     client = ClientProfileSerializer(read_only=True)
@@ -152,11 +152,27 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
         qs = Proposal.objects.filter(project=obj).order_by('-created_at')
         return ProposalSerializer(qs, many=True, context=self.context).data
 
+    def _viewer(self):
+        request = self.context.get("request") if self.context else None
+        return getattr(request, "user", None)
+
+    def get_activities(self, obj):
+        # Staff notes are internal (R19): only staff see them. Filtered in Python to keep the prefetch.
+        logs = obj.activities.all()
+        viewer = self._viewer()
+        if not (viewer and viewer.is_staff):
+            logs = [a for a in logs if not a.action_text.startswith(ActivityLog.NOTE_PREFIX)]
+        return ActivityLogSerializer(logs, many=True).data
+
     def get_client_review(self, obj):
         review = getattr(obj, "review", None) if hasattr(obj, "review") else None
         return ProjectReviewSerializer(review).data if review else None
 
     def get_seller_review(self, obj):
+        # The seller's review of the client is for staff and the seller who wrote it (R19), never the client.
+        viewer = self._viewer()
+        if not viewer or not (viewer.is_staff or (obj.assigned_to_id and obj.assigned_to_id == viewer.id)):
+            return None
         review = getattr(obj, "seller_review", None) if hasattr(obj, "seller_review") else None
         return SellerReviewSerializer(review).data if review else None
 

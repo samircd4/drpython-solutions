@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Security
+- **R19: internal notes and the seller's review of the client stay private.** The client and seller project detail (`ProjectDetailSerializer`) returned every activity entry, including staff notes, and gave the client the seller's review of them. Notes are now staff-only (`ActivityLog.NOTE_PREFIX`), and `seller_review` is only returned to staff and the assigned seller.
 - **R18: sellers can no longer mark their own invoice paid or accept their own proposal.** Seller PATCH on `/seller/projects/{id}/proposals/{pk}/` and `…/invoices/{pk}/` used the full serializers, which let status, payment fields, totals and the project be written. They now take only the wording, budget and dates (`SellerProposalUpdateSerializer`, `SellerInvoiceUpdateSerializer`, `SellerInvoiceItemSerializer`). The rules in `apps/billing/services.py` also enforce:
   - Answered proposals are locked, and sending a new proposal never overwrites an accepted one.
   - Paid or void invoices, and invoices with a checkout in progress, can't be edited or given new lines.
@@ -15,6 +16,18 @@ All notable changes to this project are recorded here. The format is based on [K
 - **Sending a seller's draft proposal or invoice no longer fails.** `seller_views.py` used `timezone` without importing it, so `…/send/` raised a 500. A proposal sent from the project page now also gets its `sent_at`.
 - **The invoice made when a client accepts a proposal now gets a number** (`INV-…`). It used to be saved without one and showed as `#<id>`. Failures while building it are now logged, not swallowed.
 - **Signing out no longer logs "Query data cannot be undefined".** The notification queries fall back to an empty count and list when the request ends in a 401.
+
+### Changed
+- **Client redesign slice 3e: the project page on shadcn and TanStack Query.** `/dashboard/projects/[id]` reads one query per role (`hooks/useProjectDetail.js`) and every action is a mutation that refreshes it, instead of local copies of the project, milestones and files. The 817-line `ProjectSidebar.jsx` is split into one card per file under `components/dashboard/project-detail/sidebar/`. The seller and staff reuse the admin `MilestonesPanel` and `FilesPanel`, which now take the hooks to call. The service picker is a searchable `Popover` + `Command`. `ReviewSection` is a `Form` + zod with star `RadioGroup`s (shared `StarRating`), a portfolio-consent `Checkbox` and a `Dialog` preview instead of a hand-made overlay. Raw file `<input>`s in `ProjectCompleteDialog` and `FilesPanel` are shadcn `Input`s. Billing on the page now counts only this project's invoices.
+
+### Fixed
+- **Sellers can add milestones from the project page.** The old page sent `name`, but the API needs `label`, so every add failed.
+- **A seller's portfolio image upload is real.** `api.uploadProjectPortfolioImage` called the staff URL, and on any error returned a `blob:` preview as if it had saved. Sellers now use `PATCH /seller/projects/{id}/` (`api.uploadSellerPortfolioImage`) and failures show an error.
+- **Staff can upload and delete files and pick the service from the dashboard project page.** The buttons were shown but did nothing (no handler was passed).
+- **"Paid" on the project page counts only that project.** It summed the paid invoices of every project the buyer has.
+
+### Removed
+- `components/dashboard/ProjectSidebar.jsx`, `ProjectStagePipeline.jsx` and `project-detail/ProjectDetailFooter.jsx`.
 
 ### Changed
 - **Client redesign slice 3d: projects, vault and billing tabs on shadcn.** **Projects** shows three stat `Card`s and one card per project. Each card has a five-step stage indicator (`components/dashboard/ProjectStageSteps.jsx`), a `Progress` bar, value, deadline and milestone count, and links to the project page. The empty state links to `/start-project`. **Vault** is a `Table` (a card list on phones) with real file sizes and a Download button per file. **Billing** uses `Tabs` for invoices and proposals, with a count badge on each tab and a warning `Alert` when a proposal is waiting for an answer. `components/dashboard/Modals.jsx` is replaced by shadcn dialogs in `components/dashboard/billing/`. `InvoiceDialog` shows dates, the line-item table, notes and Print / Pay. `ProposalDialog` shows the rendered Markdown with Accept, and Decline asks for confirmation in an `AlertDialog`. Sellers get Edit (react-hook-form + zod) and Send for drafts in `ProposalDialog`, and Send plus "Add a line" in `InvoiceDialog`. Each tab reads its own data from `useDashboardData()` and has loading, empty and error states. The open dialog follows the live query, so it refreshes after every action. The proposal Markdown renderer is shared with admin as `components/billing/ProposalMarkdown.jsx`.

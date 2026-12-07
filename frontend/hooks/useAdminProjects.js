@@ -28,11 +28,17 @@ export function useAdminProject(id) {
     });
 }
 
-/** After a project change: its detail, every project list, and the dashboard numbers. */
+/**
+ * After a project change: its detail, every project list, and the dashboard numbers. Staff can also
+ * work from /dashboard/projects/[id], which reads the client endpoint, so that copy is refreshed too.
+ */
 function useInvalidateProject(id) {
     const qc = useQueryClient();
     return () => {
-        if (id) qc.invalidateQueries({ queryKey: queryKeys.admin.project(id) });
+        if (id) {
+            qc.invalidateQueries({ queryKey: queryKeys.admin.project(id) });
+            qc.invalidateQueries({ queryKey: queryKeys.client.project(id) });
+        }
         qc.invalidateQueries({ queryKey: LISTS });
         qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
         qc.invalidateQueries({ queryKey: queryKeys.admin.activity });
@@ -122,15 +128,15 @@ export function useProjectStatus(id) {
 
 // ─── Milestones ──────────────────────────────────────────────────────────────
 
-/** Optimistic edit of the cached project detail; returns a rollback. */
+/** Optimistic edit of the cached project detail (admin page and dashboard page); returns a rollback. */
 function useOptimisticProject(id) {
     const qc = useQueryClient();
-    const key = queryKeys.admin.project(id);
     return async (update) => {
-        await qc.cancelQueries({ queryKey: key });
-        const previous = qc.getQueryData(key);
-        if (previous) qc.setQueryData(key, update(previous));
-        return () => qc.setQueryData(key, previous);
+        const keys = [queryKeys.admin.project(id), queryKeys.client.project(id)];
+        await Promise.all(keys.map((queryKey) => qc.cancelQueries({ queryKey })));
+        const previous = keys.map((key) => qc.getQueryData(key));
+        keys.forEach((key, i) => previous[i] && qc.setQueryData(key, update(previous[i])));
+        return () => keys.forEach((key, i) => qc.setQueryData(key, previous[i]));
     };
 }
 

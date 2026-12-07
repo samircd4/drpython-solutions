@@ -205,7 +205,7 @@ POST /auth/register/
 | Method               | Path                                    | Auth | Description                                         |
 | -------------------- | --------------------------------------- | ---- | --------------------------------------------------- |
 | GET                  | `/client/projects/`                     | 👤   | My projects                                         |
-| GET                  | `/client/projects/{id}/`                | 👤   | Detail: milestones, files, activities, client, tags |
+| GET                  | `/client/projects/{id}/`                | 👤   | Detail: milestones, files, activities, client, tags, invoices, proposals, reviews. Staff notes are left out of `activities` and `seller_review` is `null` for the client (R19) |
 | GET POST             | `/client/projects/{id}/review/`         | 👤   | The project's own client reviews it once, after it is completed (404 for another user's project, 400 if not completed or already reviewed) |
 | GET                  | `/client/projects/{id}/files/{pk}/`     | 👤   | File detail and download                            |
 | GET                  | `/admin/stats/`                         | 🛡️   | KPIs, revenue, status, acquisition, map data        |
@@ -352,7 +352,7 @@ All admin billing endpoints are 🛡️.
 | --------------------------- | ----------------------------------------------------------------------- | --------------------------- |
 | GET                         | `/seller/stats/`                                                        | Earnings and project counts |
 | GET                         | `/seller/projects/`                                                     | Projects assigned to me     |
-| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail. PATCH takes `stage`, `status`, `completion_image_url` and, as multipart, `portfolio_image` (JPEG/PNG/WebP/GIF by its bytes, ≤ 5 MB, stored as `portfolio_images/<uuid>.<ext>`). **Mark complete** sends `status=completed` and the optional image in one request |
+| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail. PATCH takes `stage`, `status`, `completion_image_url` and, as multipart, `portfolio_image` (JPEG/PNG/WebP/GIF by its bytes, ≤ 5 MB, stored as `portfolio_images/<uuid>.<ext>`). **Mark complete** sends `status=completed` and the optional image in one request. GET leaves staff notes out of `activities` (R19) |
 | GET POST                    | `/seller/projects/{id}/review/`                                         | The assigned seller reviews the client once, after the client's review. GET returns `{ client_reviewed, review }` |
 | POST · PATCH DELETE         | `/seller/projects/{id}/milestones/` · `/{pk}/`                          | Milestones                  |
 | POST · DELETE               | `/seller/projects/{id}/files/` · `/{pk}/`                               | Files                       |

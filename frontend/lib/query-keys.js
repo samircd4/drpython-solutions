@@ -21,6 +21,9 @@ export const queryKeys = {
     client: {
         // Projects with their detail (files, milestones), as the buyer dashboard shows them.
         projects: ['client', 'projects'],
+        // One project page as the buyer (staff read it through the same endpoint).
+        project: (id) => ['client', 'project', String(id)],
+        projectReview: (id) => ['client', 'project-review', String(id)],
         // Invoices and proposals across the buyer's projects; keyed by the project ids they cover.
         billing: (projectIds = []) => ['client', 'billing', projectIds],
         notifications: ['client', 'notifications'],
@@ -33,6 +36,8 @@ export const queryKeys = {
     seller: {
         // Assigned projects with their detail (invoices and proposals are embedded).
         projects: ['seller', 'projects'],
+        // One project page in seller mode: { view: 'seller' | 'client', project }.
+        project: (id) => ['seller', 'project', String(id)],
         notifications: ['seller', 'notifications'],
         notificationsUnread: ['seller', 'notifications', 'unread'],
         projectReview: (id) => ['seller', 'project-review', String(id)],

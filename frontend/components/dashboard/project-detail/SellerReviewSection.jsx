@@ -6,28 +6,11 @@ import { Loader2, Lock, Send, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useSellerProjectReview, useSubmitSellerReview } from '@/hooks/useSellerProjectReview';
 import { SELLER_REVIEW_CRITERIA, sellerReviewSchema } from '@/lib/schemas/review';
-import { cn } from '@/lib/utils';
-
-const SCORES = [1, 2, 3, 4, 5];
-
-/** 1–5 as a row of star radios: arrow keys move, the stars up to the choice are filled. */
-function StarRating({ value, onChange, label }) {
-    return (
-        <RadioGroup value={value ? String(value) : ''} onValueChange={(v) => onChange(Number(v))} className="flex gap-1" aria-label={label}>
-            {SCORES.map((n) => (
-                <label key={n} className="cursor-pointer rounded-sm p-0.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
-                    <RadioGroupItem value={String(n)} className="sr-only" aria-label={`${n} of 5`} />
-                    <Star className={cn('size-5 transition-colors', value >= n ? 'fill-primary text-primary' : 'text-muted-foreground')} aria-hidden />
-                </label>
-            ))}
-        </RadioGroup>
-    );
-}
+import StarRating from './StarRating';
 
 function SubmittedReview({ review }) {
     return (

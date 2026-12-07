@@ -289,7 +289,7 @@ class AdminProjectAddNoteView(APIView):
         action_text = (request.data.get('action_text') or '').strip()
         if not action_text:
             return Response({'detail': 'Note text is required.'}, status=status.HTTP_400_BAD_REQUEST)
-        log = ActivityLog.objects.create(project=project, action_text=f"📝 Note: {action_text}")
+        log = ActivityLog.objects.create(project=project, action_text=f"{ActivityLog.NOTE_PREFIX} {action_text}")
         serializer = ActivityLogSerializer(log)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -301,7 +301,7 @@ class AdminProjectNoteDeleteView(generics.DestroyAPIView):
     serializer_class = ActivityLogSerializer
 
     def get_queryset(self):
-        return ActivityLog.objects.filter(project__id=self.kwargs["project_id"], action_text__contains="Note:")
+        return ActivityLog.objects.filter(project__id=self.kwargs["project_id"], action_text__startswith=ActivityLog.NOTE_PREFIX)
 
 
 # ─── Admin File Upload Endpoint ───────────────────────────────────────────────

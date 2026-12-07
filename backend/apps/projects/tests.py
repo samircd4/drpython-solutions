@@ -487,3 +487,51 @@ class ProjectReviewFlowTests(TestCase):
         data = self.api.get(reverse("admin_project_detail", kwargs={"id": self.project.id})).data
         self.assertEqual(data["client_review"]["rating_quality"], 4)
         self.assertEqual(data["seller_review"]["rating_requirements"], 4)
+
+
+class ProjectDetailPrivacyTests(TestCase):
+    """R19: staff notes and the seller's review of the client stay out of the client's (and seller's) view."""
+
+    def setUp(self):
+        from apps.projects.models import ActivityLog, SellerReview
+        self.api = APIClient()
+        self.owner = make_user("owner")
+        self.seller = make_user("seller")
+        SellerProfile.objects.create(user=self.seller)
+        self.staff = make_user("staff", is_staff=True)
+        self.project = Project.objects.create(
+            client=ClientProfile.objects.create(user=self.owner), title="Scraper", stage="Complete",
+            status="completed", assigned_to=self.seller,
+        )
+        ActivityLog.objects.create(project=self.project, action_text="Seller added milestone: 'Deploy'")
+        ActivityLog.objects.create(project=self.project, action_text=f"{ActivityLog.NOTE_PREFIX} client is slow to pay")
+        ProjectReview.objects.create(project=self.project, rating_communication=5, rating_quality=5, rating_timeliness=5)
+        SellerReview.objects.create(project=self.project, seller=self.seller, rating_communication=2,
+                                    rating_requirements=2, rating_payment=1, comment="Paid late")
+
+    def get_as(self, user, name):
+        self.api.force_authenticate(user)
+        res = self.api.get(reverse(name, kwargs={"id": self.project.id}))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        return res.json()
+
+    def notes_in(self, data):
+        return [a["action_text"] for a in data["activities"] if "client is slow" in a["action_text"]]
+
+    def test_client_gets_no_notes_and_no_seller_review(self):
+        data = self.get_as(self.owner, "client_project_detail")
+        self.assertEqual(self.notes_in(data), [])
+        self.assertEqual(len(data["activities"]), 1)
+        self.assertIsNone(data["seller_review"])
+        self.assertIsNotNone(data["client_review"])
+
+    def test_seller_gets_no_notes_but_sees_their_own_review(self):
+        data = self.get_as(self.seller, "seller_project_detail")
+        self.assertEqual(self.notes_in(data), [])
+        self.assertEqual(data["seller_review"]["comment"], "Paid late")
+
+    def test_staff_see_notes_and_both_reviews(self):
+        for name in ("client_project_detail", "admin_project_detail"):
+            data = self.get_as(self.staff, name)
+            self.assertEqual(len(self.notes_in(data)), 1, name)
+            self.assertIsNotNone(data["seller_review"], name)

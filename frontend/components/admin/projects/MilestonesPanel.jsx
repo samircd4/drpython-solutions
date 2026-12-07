@@ -17,8 +17,10 @@ import { useAddMilestone, useDeleteMilestone, useReorderMilestones, useToggleMil
 import { milestoneSchema } from '@/lib/schemas/admin-project';
 import { ProgressMeter } from './ProjectBits';
 
-function AddMilestoneForm({ projectId, nextIndex }) {
-    const add = useAddMilestone(projectId);
+const ADMIN_HOOKS = { useAdd: useAddMilestone, useToggle: useToggleMilestone, useReorder: useReorderMilestones, useDelete: useDeleteMilestone };
+
+function AddMilestoneForm({ projectId, nextIndex, useAdd }) {
+    const add = useAdd(projectId);
     const form = useForm({ resolver: zodResolver(milestoneSchema), defaultValues: { label: '' } });
     const onSubmit = ({ label }) =>
         add.mutate({ label, order_index: nextIndex }, { onSuccess: () => form.reset({ label: '' }) });
@@ -47,11 +49,16 @@ function AddMilestoneForm({ projectId, nextIndex }) {
     );
 }
 
-export default function MilestonesPanel({ project, locked }) {
+/**
+ * Milestones with toggle, reorder (drag or menu), add and delete. `hooks` picks the endpoints: the
+ * admin hooks by default, `sellerMilestoneHooks` (hooks/useProjectDetail) for the assigned seller.
+ * It must not change while mounted.
+ */
+export default function MilestonesPanel({ project, locked, hooks = ADMIN_HOOKS }) {
     const milestones = [...(project.milestones ?? [])].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
-    const toggle = useToggleMilestone(project.id);
-    const reorder = useReorderMilestones(project.id);
-    const del = useDeleteMilestone(project.id);
+    const toggle = hooks.useToggle(project.id);
+    const reorder = hooks.useReorder(project.id);
+    const del = hooks.useDelete(project.id);
     const [toDelete, setToDelete] = useState(null);
     const [dragIndex, setDragIndex] = useState(null);
     const [overIndex, setOverIndex] = useState(null);
@@ -140,7 +147,7 @@ export default function MilestonesPanel({ project, locked }) {
                 </ol>
             )}
 
-            {!locked && <AddMilestoneForm projectId={project.id} nextIndex={milestones.length} />}
+            {!locked && <AddMilestoneForm projectId={project.id} nextIndex={milestones.length} useAdd={hooks.useAdd} />}
 
             <ConfirmDialog
                 open={Boolean(toDelete)}

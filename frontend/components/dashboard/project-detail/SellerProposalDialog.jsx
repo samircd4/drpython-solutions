@@ -22,7 +22,7 @@ const defaultsFor = (project) => {
     };
 };
 
-/** Seller: write and send the project's proposal to the client. `onSent(proposal)` refreshes the page. */
+/** Seller: write and send the project's proposal to the client. The project page refreshes itself (useSendSellerProposal). */
 export default function SellerProposalDialog({ open, onOpenChange, project, onSent }) {
     const send = useSendSellerProposal(project?.id);
     const form = useForm({ resolver: zodResolver(sellerProposalSchema), defaultValues: defaultsFor(project) });
