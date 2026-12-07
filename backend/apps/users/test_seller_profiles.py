@@ -109,6 +109,22 @@ class DirectoryTests(SellerTestBase):
         Project.objects.create(client=self.client_profile, title="Done", assigned_to=self.bob.user, stage="Complete")
         self.assertEqual(self.slugs(ordering="-completed_projects"), ["bob-builder", "alice-seller"])
 
+    def test_services_count_counts_only_live_services(self):
+        Service.objects.create(title="Live one", seller_profile=self.seller)
+        Service.objects.create(title="Live two", seller_profile=self.seller)
+        Service.objects.create(title="Draft", seller_profile=self.seller, is_published=False)
+        Service.objects.create(
+            title="Pending", seller_profile=self.seller, approval_status=Service.Approval.PENDING
+        )
+        # A completed project must not multiply the count (two joined Counts).
+        Project.objects.create(client=self.client_profile, title="Done", assigned_to=self.seller.user, stage="Complete")
+        rows = {row["slug"]: row for row in self.client.get("/public/sellers/").json()}
+        self.assertEqual(rows["alice-seller"]["services_count"], 2)
+        self.assertEqual(rows["alice-seller"]["completed_projects"], 1)
+        self.assertEqual(rows["bob-builder"]["services_count"], 0)
+        detail = self.client.get("/public/sellers/alice-seller/").json()
+        self.assertEqual(detail["services_count"], 2)
+
     def test_facets_only_count_public_sellers(self):
         make_seller("hidden", public=False, skills=["Rust"])
         facets = self.client.get("/public/sellers/facets/").json()

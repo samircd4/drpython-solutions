@@ -351,12 +351,14 @@ class PublicSellerSerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
     completed_projects = serializers.SerializerMethodField()
+    services_count = serializers.SerializerMethodField()
 
     class Meta:
         model = SellerProfile
         fields = [
             "slug", "name", "title_headline", "bio", "skills", "languages", "seller_level",
             "rating", "reviews_count", "avatar_url", "joined_at", "timezone", "completed_projects",
+            "services_count",
         ]
         read_only_fields = fields
 
@@ -373,6 +375,13 @@ class PublicSellerSerializer(serializers.ModelSerializer):
         from apps.users.services import completed_projects_count
         return completed_projects_count(obj)
 
+    def get_services_count(self, obj):
+        annotated = getattr(obj, "services_count", None)
+        if annotated is not None:
+            return annotated
+        from apps.users.services import live_services_count
+        return live_services_count(obj)
+
 
 class PublicSellerCardSerializer(PublicSellerSerializer):
     """Directory card: no bio or languages."""
@@ -380,7 +389,7 @@ class PublicSellerCardSerializer(PublicSellerSerializer):
     class Meta(PublicSellerSerializer.Meta):
         fields = [
             "slug", "name", "title_headline", "skills", "seller_level",
-            "rating", "reviews_count", "avatar_url", "joined_at", "completed_projects",
+            "rating", "reviews_count", "avatar_url", "joined_at", "completed_projects", "services_count",
         ]
         read_only_fields = fields
 

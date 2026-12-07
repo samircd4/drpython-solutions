@@ -142,6 +142,20 @@ export default function SellerProfileView({ slug, initialSeller }) {
                 <span className="font-sans">New seller</span>
             ),
         },
+        {
+            label: 'Services',
+            value:
+                Number(seller.services_count ?? services.length) > 0 ? (
+                    <a
+                        href="#services"
+                        className="cursor-pointer rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {Number(seller.services_count ?? services.length)}
+                    </a>
+                ) : (
+                    0
+                ),
+        },
         { label: 'Completed projects', value: Number(seller.completed_projects ?? 0) },
         since ? { label: 'Member since', value: since } : null,
         seller.timezone ? { label: 'Local time', value: <LocalTime timezone={seller.timezone} /> } : null,

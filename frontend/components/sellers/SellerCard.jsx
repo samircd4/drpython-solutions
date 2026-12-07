@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Briefcase, Star } from 'lucide-react';
+import { Briefcase, Package, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import SellerAvatar from './SellerAvatar';
 import { sellerHref, sellerRating } from '@/lib/seller-utils';
@@ -11,6 +11,7 @@ export default function SellerCard({ seller, headingLevel: Heading = 'h3' }) {
     const rating = sellerRating(seller);
     const reviews = Number(seller.reviews_count ?? 0);
     const completed = Number(seller.completed_projects ?? 0);
+    const services = Number(seller.services_count ?? 0);
     const skills = Array.isArray(seller.skills) ? seller.skills : [];
 
     return (
@@ -84,6 +85,13 @@ export default function SellerCard({ seller, headingLevel: Heading = 'h3' }) {
                     <Briefcase className="size-4" aria-hidden="true" />
                     <dd>
                         <span className="font-mono text-foreground">{completed}</span> completed
+                    </dd>
+                </div>
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                    <dt className="sr-only">Services</dt>
+                    <Package className="size-4" aria-hidden="true" />
+                    <dd>
+                        <span className="font-mono text-foreground">{services}</span> service{services === 1 ? '' : 's'}
                     </dd>
                 </div>
             </dl>
