@@ -10,6 +10,7 @@ import SellerProjectsTab from './SellerProjectsTab';
 import SellerServicesTab from './SellerServicesTab';
 import SellerPortfolioTab from './SellerPortfolioTab';
 import SellerBlogTab from './SellerBlogTab';
+import SellerProfileTab from './SellerProfileTab';
 
 export default function DashboardTabPanels(props) {
     // Same role the shell uses (useAuthAndUser), so tabs and theme never disagree.
@@ -41,6 +42,11 @@ export default function DashboardTabPanels(props) {
             {/* ── Seller: My Blog Articles ── */}
             {props.activeTab === 'blog' && isSellerMode && (
                 <SellerBlogTab key="seller-blog" />
+            )}
+
+            {/* ── Seller: Public profile ── */}
+            {props.activeTab === 'profile' && isSellerMode && (
+                <SellerProfileTab key="seller-profile" />
             )}
 
             {/* ── Vault ── */}

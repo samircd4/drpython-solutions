@@ -13,6 +13,7 @@ import {
     MessageSquare,
     Settings,
     Star,
+    Store,
     Users,
     Zap,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export const ADMIN_NAV = [
     { href: '/admin/leads', label: 'Leads', icon: Zap, unread: 'leads' },
     { href: '/admin/projects', label: 'Projects', icon: Briefcase },
     { href: '/admin/clients', label: 'Clients', icon: Users },
+    { href: '/admin/sellers', label: 'Sellers', icon: Store },
     { href: '/admin/billing', label: 'Billing', icon: DollarSign },
     { href: '/admin/cms', label: 'Content (CMS)', icon: FileEdit },
     { href: '/admin/reviews', label: 'Reviews', icon: Star, unread: 'reviews' },

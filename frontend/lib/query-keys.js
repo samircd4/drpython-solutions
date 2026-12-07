@@ -50,6 +50,9 @@ export const queryKeys = {
         tags: ['seller', 'tags'],
         services: ['seller', 'services'],
         service: (id) => ['seller', 'services', String(id)],
+        // The seller's own public-profile editor (GET/PATCH /seller/profile/) and its leads.
+        profile: ['seller', 'profile'],
+        leads: ['seller', 'leads'],
     },
     admin: {
         stats: ['admin', 'stats'],
