@@ -27,12 +27,12 @@ export default function useBuyerCommsUnread(currentUser) {
             .catch(() => {});
     }, [currentUser, isCommsPage]);
 
-    // 2. Clear red dot when user navigates to comms page
-    useEffect(() => {
-        if (isCommsPage) {
-            setHasUnreadComms(false);
-        }
-    }, [isCommsPage]);
+    // 2. Clear the red dot once the user opens the comms page. Done during render (React's
+    // "adjust state when a prop changes" pattern) rather than in an effect, so there is no
+    // extra render with a stale dot; it stays cleared after the user leaves the page.
+    if (isCommsPage && hasUnreadComms) {
+        setHasUnreadComms(false);
+    }
 
     // 3. Real-time WebSocket listener for incoming messages from staff
     useEffect(() => {
@@ -67,5 +67,5 @@ export default function useBuyerCommsUnread(currentUser) {
         };
     }, [currentUser]);
 
-    return hasUnreadComms;
+    return hasUnreadComms && !isCommsPage;
 }

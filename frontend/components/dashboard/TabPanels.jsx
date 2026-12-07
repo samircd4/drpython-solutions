@@ -1,5 +1,4 @@
 import React from 'react';
-import { AnimatePresence } from 'framer-motion';
 import useDashboard from '@/hooks/useDashboard';
 import Communications from './Communications';
 import Settings from './Settings';
@@ -17,9 +16,8 @@ export default function DashboardTabPanels(props) {
     const { activeRole } = useDashboard();
     const isSellerMode = activeRole === 'seller';
 
-
     return (
-        <AnimatePresence mode="wait">
+        <>
 
             {/* ── Projects / Active Orders ── */}
             {props.activeTab === 'projects' && (
@@ -70,6 +68,6 @@ export default function DashboardTabPanels(props) {
                     onUserChange={props.setCurrentUser}
                 />
             )}
-        </AnimatePresence>
+        </>
     );
 }
