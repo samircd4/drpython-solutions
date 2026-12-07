@@ -42,7 +42,7 @@ References: [design system](../../../docs/06-design.md), [frontend conventions](
    - Every screen has loading (`Skeleton`), empty and error states.
    - Mobile first. It must work at 360 px. Dashboards switch the Sidebar to a `Sheet` below `lg`.
 
-6. **Remove what was replaced.** Delete old custom components once nothing imports them (`AdminModal`, `ConfirmDangerModal`, `components/ui/DatePicker.jsx`, `react-tooltip` usages, …). Grep to confirm there are no imports left.
+6. **Remove what was replaced.** Delete old custom components once nothing imports them (`components/ui/DatePicker.jsx`, `react-tooltip` usages, the old `dashboard/Modals.jsx` modals, …). Grep to confirm there are no imports left.
 
 7. **Verify.** Run `npm run lint && npm run build`, then follow the `ui-review` skill. Then use `docs-sync`, which updates 05 and 07, plus 06 if tokens or variants changed.
 

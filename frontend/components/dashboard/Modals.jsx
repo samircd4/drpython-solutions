@@ -2,6 +2,7 @@ import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Terminal, CheckCircle2, Activity, Cpu, FileText, Download, Shield, Loader2, Clock, Zap, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import { toast } from 'sonner';
 
 import { centsToMoney, invoicePaymentLabel } from '@/lib/utils/formatters';
 import { canPayInvoice } from '@/lib/utils/billing-utils';
@@ -32,9 +33,7 @@ export default function DashboardModals({
     const [proposalEditForm, setProposalEditForm] = useState({ title: '', body_md: '', amount: '' });
     const [invoiceItemForm, setInvoiceItemForm] = useState({ description: '', quantity: 1, unit_amount: '' });
 
-    const showToast = (msg, type = 'success') => {
-        try { const t = window.__showToast; if (t) t(msg, type); else alert(msg); } catch { alert(msg); }
-    };
+    const showToast = (msg, type = 'success') => (type === 'error' ? toast.error(msg) : toast.success(msg));
     return (
         <>
             <ProjectDetailModal selectedProject={selectedProject} setSelectedProject={setSelectedProject} router={router} />

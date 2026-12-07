@@ -317,7 +317,7 @@ function GeneralDetailsCard({ project, clientInvoices = [], clientProposals = []
                     <div className="flex items-center gap-2">
                         <span className="text-brand-teal">{pendingInvoices.length}</span>
                         {canManageBilling && onAddInvoice && (
-                            <button onClick={onAddInvoice} className="p-1 rounded-lg bg-brand-teal/10 text-brand-teal hover:bg-brand-teal hover:text-white transition-all"><Plus size={12} /></button>
+                            <button type="button" onClick={onAddInvoice} aria-label="Send an invoice" title="Send an invoice" className="cursor-pointer p-1 rounded-lg bg-brand-teal/10 text-brand-teal hover:bg-brand-teal hover:text-white transition-all"><Plus size={12} /></button>
                         )}
                     </div>
                 </div>
@@ -326,7 +326,7 @@ function GeneralDetailsCard({ project, clientInvoices = [], clientProposals = []
                     <div className="flex items-center gap-2">
                         <span className="text-brand-teal">{pendingProposals.length}</span>
                         {canManageBilling && onAddProposal && (
-                            <button onClick={onAddProposal} className="p-1 rounded-lg bg-brand-teal/10 text-brand-teal hover:bg-brand-teal hover:text-white transition-all"><Plus size={12} /></button>
+                            <button type="button" onClick={onAddProposal} aria-label="Send a proposal" title="Send a proposal" className="cursor-pointer p-1 rounded-lg bg-brand-teal/10 text-brand-teal hover:bg-brand-teal hover:text-white transition-all"><Plus size={12} /></button>
                         )}
                     </div>
                 </div>

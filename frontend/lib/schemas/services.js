@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_GALLERY_IMAGES } from '@/lib/media';
+import { MAX_GALLERY_IMAGES, isImageRef } from '@/lib/media';
 
 const startOfToday = () => {
     const d = new Date();
@@ -57,11 +57,13 @@ const stringList = (maxItems, maxLen, noun) =>
         .array(z.string().trim().min(1).max(maxLen, `Keep each ${noun} under ${maxLen} characters.`))
         .max(maxItems, `Add at most ${maxItems} ${noun}s.`);
 
-const httpUrl = z
+// Images are uploaded, never typed, so a bad value means a broken stored image, not a typo.
+export const IMAGE_REF_ERROR = "This image can't be used. Upload it again or remove it.";
+const imageRef = z
     .string()
     .trim()
     .max(500, 'Keep image URLs under 500 characters.')
-    .regex(/^https?:\/\/\S+$/i, 'Use a full image URL starting with https://.');
+    .refine(isImageRef, IMAGE_REF_ERROR);
 
 /** "1,299.5" → 1299.5; anything else → NaN. */
 export const parseDollars = (v) => {
@@ -76,6 +78,8 @@ const tierSchema = z
         price: z.string().trim(),
         delivery_time: z.string().trim().max(100, 'Keep it under 100 characters.'),
         revisions: z.string().trim(),
+        // Older listings stored text ("Unlimited"); kept only to ask for a number instead of saving 0.
+        legacy_revisions: z.string().optional(),
         description: z.string().trim().max(500, 'Keep the description under 500 characters.'),
         features: stringList(SERVICE_LIMITS.tierFeatures, SERVICE_LIMITS.featureLength, 'feature'),
     })
@@ -90,7 +94,9 @@ const tierSchema = z
         else if (price > SERVICE_LIMITS.maxPrice) issue('price', 'The price must be $1,000,000 or less.');
         else if (Math.round(price * 100) !== price * 100) issue('price', 'Use at most 2 decimal places.');
         if (!t.delivery_time) issue('delivery_time', 'Say how long delivery takes.');
-        if (t.revisions !== '') {
+        if (t.revisions === '' && t.legacy_revisions) {
+            issue('revisions', `This package said “${t.legacy_revisions}”. Enter a number from 0 to ${SERVICE_LIMITS.maxRevisions}.`);
+        } else if (t.revisions !== '') {
             const n = Number(t.revisions);
             if (!Number.isInteger(n) || n < 0 || n > SERVICE_LIMITS.maxRevisions) {
                 issue('revisions', `Use a whole number from 0 to ${SERVICE_LIMITS.maxRevisions}.`);
@@ -127,9 +133,9 @@ export const serviceSchema = z
         cover_image_url: z
             .string()
             .trim()
-            .max(500, 'Keep the URL under 500 characters.')
-            .refine((v) => v === '' || /^https?:\/\/\S+$/i.test(v), 'Use a full image URL starting with https://, or leave it empty.'),
-        gallery: z.array(httpUrl).max(SERVICE_LIMITS.gallery, `Add at most ${SERVICE_LIMITS.gallery} gallery images.`),
+            .max(500, 'Keep image URLs under 500 characters.')
+            .refine((v) => v === '' || isImageRef(v), IMAGE_REF_ERROR),
+        gallery: z.array(imageRef).max(SERVICE_LIMITS.gallery, `Add at most ${SERVICE_LIMITS.gallery} gallery images.`),
         is_published: z.boolean(),
         is_featured: z.boolean(),
     })
@@ -168,6 +174,15 @@ export const emptyService = {
 
 const strings = (list) => (Array.isArray(list) ? list.map((s) => String(s ?? '').trim()).filter(Boolean) : []);
 
+/** Stored revisions → form: 2 → "2", "2 Revisions" → "2"; other text ("Unlimited") → "" plus legacy_revisions. */
+function revisionsToForm(value) {
+    if (value == null || value === '') return { revisions: '' };
+    const text = String(value).trim();
+    const lead = text.match(/^(\d+)(?!\d)/);
+    if (lead) return { revisions: lead[1] };
+    return { revisions: '', legacy_revisions: text };
+}
+
 /** A stored tier (current or legacy keys) → form values. A missing tier is switched off. */
 function tierToForm(raw, key) {
     if (!raw || typeof raw !== 'object') return { ...emptyTier(key, ''), enabled: false, revisions: '' };
@@ -177,7 +192,7 @@ function tierToForm(raw, key) {
         name: String(raw.name || raw.title || ''),
         price: price === '' || price == null ? '' : String(price).replace(/[$,\s]/g, ''),
         delivery_time: String(raw.delivery_time || raw.delivery || ''),
-        revisions: raw.revisions == null || raw.revisions === '' ? '' : String(raw.revisions),
+        ...revisionsToForm(raw.revisions),
         description: String(raw.description || raw.desc || ''),
         features: strings(raw.features),
     };

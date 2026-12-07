@@ -23,7 +23,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { ACCEPTED_IMAGE_TYPES, MAX_GALLERY_IMAGES } from '@/lib/media';
+import { ACCEPTED_IMAGE_TYPES, MAX_GALLERY_IMAGES, imageSrc } from '@/lib/media';
 
 const isHttpUrl = (v) => /^https?:\/\/\S+$/i.test(v.trim());
 
@@ -38,7 +38,7 @@ function Thumb({ src, label }) {
         );
     }
     // eslint-disable-next-line @next/next/no-img-element -- remote or uploaded media
-    return <img src={src} alt={label} className="size-full object-cover" onError={() => setBroken(true)} />;
+    return <img src={imageSrc(src)} alt={label} className="size-full object-cover" onError={() => setBroken(true)} />;
 }
 
 /**

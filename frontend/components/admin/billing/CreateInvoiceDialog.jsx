@@ -1,8 +1,8 @@
 'use client';
 
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -17,24 +17,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import DateField from '@/components/admin/DateField';
+import LineItemsField from '@/components/billing/LineItemsField';
 import { useAdminProjectOptions, useCreateInvoice } from '@/hooks/useAdminBilling';
-import { emptyInvoiceItem, formatCents, invoiceSchema, toCents } from '@/lib/schemas/billing';
+import { emptyInvoiceItem, invoiceSchema } from '@/lib/schemas/billing';
 
 const DEFAULTS = { project: '', due_date: '', notes: '', items: [emptyInvoiceItem] };
-
-function LiveTotal({ control }) {
-    const items = useWatch({ control, name: 'items' }) ?? [];
-    const cents = items.reduce((sum, i) => {
-        const q = Number(i?.quantity) || 0;
-        const p = Number(i?.price) || 0;
-        return sum + q * toCents(p);
-    }, 0);
-    return (
-        <p className="text-sm text-muted-foreground">
-            Total <span className="font-medium tabular-nums text-foreground">{formatCents(cents)}</span>
-        </p>
-    );
-}
 
 /**
  * "New invoice": project, due date, notes and line items. Creates a draft.
@@ -46,7 +33,6 @@ export default function CreateInvoiceDialog({ open, onOpenChange, project }) {
     const projects = useAdminProjectOptions({ enabled: open && !fixed });
     const create = useCreateInvoice();
     const form = useForm({ resolver: zodResolver(invoiceSchema), defaultValues: defaults });
-    const items = useFieldArray({ control: form.control, name: 'items' });
 
     function close(next) {
         if (create.isPending) return;
@@ -132,97 +118,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, project }) {
                             />
                         </div>
 
-                        <fieldset className="space-y-2">
-                            <legend className="text-sm font-medium text-foreground">Line items</legend>
-                            {items.fields.map((row, index) => (
-                                <div key={row.id} className="grid grid-cols-[1fr_4.5rem_8rem_auto] items-start gap-2">
-                                    <FormField
-                                        control={form.control}
-                                        name={`items.${index}.description`}
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel className="sr-only">Description, line {index + 1}</FormLabel>
-                                                <FormControl>
-                                                    <Input placeholder="Description" className="h-9" {...field} />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name={`items.${index}.quantity`}
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel className="sr-only">Quantity, line {index + 1}</FormLabel>
-                                                <FormControl>
-                                                    <Input
-                                                        type="number"
-                                                        inputMode="numeric"
-                                                        min={1}
-                                                        step={1}
-                                                        className="h-9"
-                                                        {...field}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name={`items.${index}.price`}
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel className="sr-only">
-                                                    Unit price in dollars, line {index + 1}
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <Input
-                                                        type="number"
-                                                        inputMode="decimal"
-                                                        min={0}
-                                                        step="0.01"
-                                                        placeholder="$ each"
-                                                        className="h-9"
-                                                        {...field}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="size-9"
-                                        onClick={() => items.remove(index)}
-                                        disabled={items.fields.length === 1}
-                                        aria-label={`Remove line ${index + 1}`}
-                                    >
-                                        <Trash2 />
-                                    </Button>
-                                </div>
-                            ))}
-                            {form.formState.errors.items?.root?.message || form.formState.errors.items?.message ? (
-                                <p className="text-sm text-destructive dark:text-red-400">
-                                    {form.formState.errors.items?.root?.message || form.formState.errors.items?.message}
-                                </p>
-                            ) : null}
-                            <div className="flex items-center justify-between">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => items.append(emptyInvoiceItem)}
-                                >
-                                    <Plus />
-                                    Add line
-                                </Button>
-                                <LiveTotal control={form.control} />
-                            </div>
-                        </fieldset>
+                        <LineItemsField control={form.control} errors={form.formState.errors} />
 
                         <FormField
                             control={form.control}
