@@ -21,6 +21,7 @@ import Wordmark from '@/components/site/Wordmark';
 const navLinks = [
     { name: 'Services', href: '/services' },
     { name: 'Portfolio', href: '/portfolio' },
+    { name: 'Sellers', href: '/sellers' },
     { name: 'Journal', href: '/blog' },
     { name: 'About', href: '/about' },
     { name: 'Contact', href: '/contact' },
