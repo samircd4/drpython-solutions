@@ -5,6 +5,15 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Changed
+- **Client redesign slice 3a: the dashboard's data moves to TanStack Query.** Nothing looks different. Projects, invoices and proposals now load through `hooks/useDashboardProjects.js` and `hooks/useDashboardBilling.js` (query keys `client.projects`, `client.billing`, `seller.projects`). The layout, the tab pages and `/dashboard/projects/[id]` share one cache, so each request runs once. `useDashboard` only carries the signed-in user, role and the comms dot. Accepting or declining a proposal reloads billing from the server instead of patching local state. A failed checkout start is a toast.
+
+### Fixed
+- **Switching between buyer and seller reloads projects and billing.** The old hook loaded projects once, for the role the page opened with, so after a switch the vault and billing kept showing the other role's data until a full reload.
+
+### Removed
+- `hooks/useProjectsData.js`, `hooks/useBillingData.js`, `hooks/useDashboardNavigation.js`, the unused `components/ui/DatePicker.jsx`, the `react-tooltip` package, and unreachable dashboard components (`Projects.jsx`, `ProjectCard.jsx`, `ProjectHeader.jsx`, `SecureVault.jsx`, `VaultFileItem.jsx`, `modals/ProjectDetailModal.jsx`).
+
+### Changed
 - **Admin redesign slice 6e: close-out. Phase 2 is done.** `components/AdminModal.jsx` and `components/ConfirmDangerModal.jsx` are deleted. On `/dashboard/projects/[id]`, **Cancel project** is a shadcn `AlertDialog` (`ConfirmDialog`, which now takes a `cancelLabel`: "Keep project"). **Mark complete** is `ProjectCompleteDialog`, with an optional preview image (JPEG/PNG/WebP/GIF up to 5 MB, checked before sending). Sellers' **Send proposal** (`SellerProposalDialog`) and **Send invoice** (`SellerInvoiceDialog`) are react-hook-form + zod dialogs over `hooks/useSellerProjectBilling.js`. The invoice uses the admin line-item editor, now shared as `components/billing/LineItemsField.jsx` (on phones the description gets its own row). The sidebar `+` buttons that open them are labelled for screen readers.
 - **The service editor explains which images work best.** The Images step has a tip: landscape 16:10 (the catalogue card's shape), 1600 × 1000 px ideal, at least 1200 × 750 px, JPEG/PNG/WebP/GIF up to 5 MB, and text kept away from the edges. Limits are in `lib/media.js` (`SERVICE_IMAGE_SIZE`, `IMAGE_FILE_RULES`).
 - The client and seller dashboard mounts a Sonner `Toaster`, as the admin area does.

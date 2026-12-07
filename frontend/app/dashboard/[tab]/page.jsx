@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { notFound, useRouter, useParams } from 'next/navigation';
-import useDashboard from '@/hooks/useDashboard';
+import useDashboard, { useDashboardData } from '@/hooks/useDashboard';
+import { projectStats, vaultFilesOf } from '@/hooks/useDashboardProjects';
+import { openInvoicePrint, useCheckoutReturn, usePayInvoice, useRespondToProposal } from '@/hooks/useDashboardBilling';
 import DashboardTabPanels from '@/components/dashboard/TabPanels';
 import DashboardModals from '@/components/dashboard/Modals';
 import BillingNotice from '@/components/dashboard/BillingNotice';
@@ -16,39 +18,30 @@ export default function DashboardTabPage() {
     const router = useRouter();
 
     // ── Always call hooks before any conditional return ──────────────────
-    const {
-        searchQuery,
-        setSearchQuery,
-        loading,
-        currentUser,
-        setCurrentUser,
-        projects,
-        billingView,
-        setBillingView,
-        settingsView,
-        setSettingsView,
-        clientInvoices,
-        clientProposals,
-        billingDocsLoading,
-        billingDocsError,
-        selectedInvoice,
-        setSelectedInvoice,
-        selectedProject,
-        setSelectedProject,
-        selectedProposal,
-        setSelectedProposal,
-        billingNotice,
-        setBillingNotice,
-        proposalActionInProgress,
-        proposalActionError,
-        showDeclineConfirm,
-        setShowDeclineConfirm,
-        handleProposalRespond,
-        handlePayInvoice,
-        handlePrintInvoice,
-    } = useDashboard();
+    const { loading, currentUser, setCurrentUser, settingsView, setSettingsView } = useDashboard();
+    const { projects, invoices, proposals, billingLoading, billingError, refetchBilling } = useDashboardData();
 
-    const [isDesktop, setIsDesktop] = useState(false);
+    const [billingView, setBillingView] = useState('invoices');
+    const [selectedInvoice, setSelectedInvoice] = useState(null);
+    const [selectedProposal, setSelectedProposal] = useState(null);
+    const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
+
+    const [billingNotice, setBillingNotice] = useCheckoutReturn(invoices, refetchBilling);
+    const payInvoice = usePayInvoice();
+    const respond = useRespondToProposal();
+
+    const handleProposalRespond = (projectId, proposalId, action) =>
+        respond.mutate(
+            { projectId, proposalId, action },
+            {
+                onSuccess: () => {
+                    setSelectedProposal(null);
+                    setShowDeclineConfirm(false);
+                },
+            },
+        );
+    const proposalActionInProgress = respond.isPending ? { proposalId: respond.variables?.proposalId, action: respond.variables?.action } : null;
+    const proposalActionError = respond.error ? respond.error.message || 'Failed to respond to proposal' : null;
 
     // Deep link: /dashboard/settings?view=security opens the password section.
     useEffect(() => {
@@ -56,13 +49,6 @@ export default function DashboardTabPage() {
         const view = new URLSearchParams(window.location.search).get('view');
         if (view === 'security' || view === 'personal') setSettingsView(view);
     }, [tab, setSettingsView]);
-
-    useEffect(() => {
-        const checkIsDesktop = () => setIsDesktop(window.innerWidth >= 1024);
-        checkIsDesktop();
-        window.addEventListener('resize', checkIsDesktop);
-        return () => window.removeEventListener('resize', checkIsDesktop);
-    }, []);
 
     // ── Now it's safe to do conditional returns ───────────────────────────
     if (!VALID_TABS.includes(tab)) {
@@ -73,22 +59,7 @@ export default function DashboardTabPage() {
         return <DashboardLoadingState />;
     }
 
-    const vaultFiles = projects.flatMap((m) =>
-        (m.files || []).map((f) => ({
-            ...f,
-            projectName: m.title,
-            projectId: m.id,
-        }))
-    );
-
-    const filteredProjects = projects.filter((m) =>
-        m.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.id.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-
-    const totalInvestment = projects.reduce((sum, m) => sum + Number(m.value || 0), 0);
-    const activeProjectsCount = projects.filter((m) => m.stage !== 'Complete').length;
-    const deliverablesCount = vaultFiles.length;
+    const { totalInvestment, activeProjectsCount, deliverablesCount } = projectStats(projects);
 
     return (
         <>
@@ -107,30 +78,25 @@ export default function DashboardTabPage() {
                 }}
             />
 
-
             <div className="flex-grow px-3 lg:px-6 pb-3 lg:pb-6">
                 <DashboardTabPanels
                     activeTab={tab}
-                    setActiveTab={(newTab) => router.push(`/dashboard/${newTab}`)}
-                    filteredProjects={filteredProjects}
-                    setSelectedProject={setSelectedProject}
+                    filteredProjects={projects}
                     totalInvestment={totalInvestment}
                     activeProjectsCount={activeProjectsCount}
                     deliverablesCount={deliverablesCount}
-                    searchQuery={searchQuery}
-                    setSearchQuery={setSearchQuery}
-                    vaultFiles={vaultFiles}
-                    projects={projects}
+                    searchQuery=""
+                    vaultFiles={vaultFilesOf(projects)}
                     billingNotice={billingNotice}
                     billingView={billingView}
                     setBillingView={setBillingView}
-                    clientInvoices={clientInvoices}
-                    clientProposals={clientProposals}
-                    billingDocsLoading={billingDocsLoading}
-                    billingDocsError={billingDocsError}
+                    clientInvoices={invoices}
+                    clientProposals={proposals}
+                    billingDocsLoading={billingLoading}
+                    billingDocsError={billingError?.message || null}
                     onViewInvoice={setSelectedInvoice}
-                    onPrintInvoice={handlePrintInvoice}
-                    onPayInvoice={handlePayInvoice}
+                    onPrintInvoice={openInvoicePrint}
+                    onPayInvoice={(invoice) => payInvoice.mutate(invoice)}
                     onViewProposal={setSelectedProposal}
                     currentUser={currentUser}
                     setCurrentUser={setCurrentUser}
@@ -140,8 +106,6 @@ export default function DashboardTabPage() {
             </div>
 
             <DashboardModals
-                selectedProject={selectedProject}
-                setSelectedProject={setSelectedProject}
                 selectedInvoice={selectedInvoice}
                 setSelectedInvoice={setSelectedInvoice}
                 selectedProposal={selectedProposal}
@@ -151,8 +115,8 @@ export default function DashboardTabPage() {
                 proposalActionError={proposalActionError}
                 showDeclineConfirm={showDeclineConfirm}
                 setShowDeclineConfirm={setShowDeclineConfirm}
-                onPayInvoice={handlePayInvoice}
-                onPrintInvoice={handlePrintInvoice}
+                onPayInvoice={(invoice) => payInvoice.mutate(invoice)}
+                onPrintInvoice={openInvoicePrint}
             />
         </>
     );

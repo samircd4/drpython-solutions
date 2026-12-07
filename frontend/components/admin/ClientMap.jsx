@@ -219,12 +219,7 @@ const ClientMap = ({ data: clients = [] }) => {
                         </ComposableMap>
                     </div>
 
-                    {/* ──────────────────────────────────────────────────────────────────
-                     * FIX 1 — Custom mouse-following tooltip rendered in the outer
-                     * container.  ReactTooltip cannot anchor to SVG Marker nodes so the
-                     * client card never appeared; this implementation is framework-free
-                     * and has zero dependency on data-tooltip-id attributes.
-                     * ────────────────────────────────────────────────────────────────── */}
+                    {/* Mouse-following tooltip in the outer container: a library tooltip can't anchor to SVG marker nodes. */}
                     {tooltipData &&
                         (() => {
                             // Offset so the card doesn't sit under the cursor
