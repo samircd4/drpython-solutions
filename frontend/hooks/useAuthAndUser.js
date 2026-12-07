@@ -3,16 +3,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { setStoredActiveRole, useStoredActiveRole } from '@/lib/active-role';
 import useSettings from './useSettings'; // Assuming useSettings is also a shared hook
 
 export default function useAuthAndUser() {
     const router = useRouter();
     const [currentUser, setCurrentUser] = useState(null);
     const [loading, setLoading] = useState(true); // Initial loading for user data
-    const [activeRoleState, setActiveRoleState] = useState(() => {
-        if (typeof window !== 'undefined') return localStorage.getItem('active_role') || 'buyer';
-        return 'buyer';
-    });
+    // Hydration-safe: 'buyer' on the server and first paint, then the stored role (lib/active-role.js).
+    const storedRole = useStoredActiveRole();
     const mountedRef = useRef(false);
 
     const {
@@ -47,10 +46,7 @@ export default function useAuthAndUser() {
 
             try {
                 const me = await api.getMe();
-                if (typeof window !== 'undefined' && me?.active_role) {
-                    localStorage.setItem('active_role', me.active_role);
-                    setActiveRoleState(me.active_role);
-                }
+                if (me?.active_role) setStoredActiveRole(me.active_role);
                 setCurrentUser(me);
 
             } catch (err) {
@@ -68,18 +64,11 @@ export default function useAuthAndUser() {
         try {
             const res = await api.switchRole(targetRole);
             if (res && res.user) {
-                // Persist immediately to localStorage so Sidebar reads it right away
-                if (typeof window !== 'undefined') {
-                    localStorage.setItem('active_role', res.user.active_role || targetRole);
-                }
-                setActiveRoleState(res.user.active_role || targetRole);
+                setStoredActiveRole(res.user.active_role || targetRole);
                 setCurrentUser(res.user);
             } else {
                 const me = await api.getMe();
-                if (typeof window !== 'undefined') {
-                    localStorage.setItem('active_role', me.active_role || targetRole);
-                }
-                setActiveRoleState(me.active_role || targetRole);
+                setStoredActiveRole(me.active_role || targetRole);
                 setCurrentUser(me);
             }
             return true;
@@ -130,10 +119,10 @@ export default function useAuthAndUser() {
         handleSwitchRole,
         handleBecomeSeller,
         handleBecomeBuyer,
-        activeRole: activeRoleState || currentUser?.active_role || 'buyer',
+        activeRole: currentUser?.active_role || storedRole,
         userRole: currentUser?.user_role || 'normal',
-        isBuyer: currentUser?.is_buyer || activeRoleState === 'buyer' || false,
-        isSeller: currentUser?.is_seller || activeRoleState === 'seller' || false,
+        isBuyer: currentUser?.is_buyer || storedRole === 'buyer' || false,
+        isSeller: currentUser?.is_seller || storedRole === 'seller' || false,
         isBoth: currentUser?.is_both || false,
         settingsView,
         setSettingsView,

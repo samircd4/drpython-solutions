@@ -78,7 +78,7 @@ export default function Navbar() {
     };
 
     const dashboardHref = currentUser?.is_staff ? '/admin' : '/dashboard';
-    const settingsHref = currentUser?.is_staff ? '/admin' : '/dashboard/settings';
+    const settingsHref = currentUser?.is_staff ? '/admin/settings' : '/dashboard/settings';
 
     // Solid teal bar (.theme-teal), same palette as the footer and the home page bands.
     return (
@@ -118,7 +118,7 @@ export default function Navbar() {
                             userDisplayName={displayName(currentUser)}
                             userInitials={initials(currentUser)}
                             handleLogout={handleLogout}
-                            router={router}
+                            contentClassName="theme-teal"
                         />
                     ) : (
                         <>
@@ -185,7 +185,7 @@ export default function Navbar() {
                                         </span>
                                         <div className="min-w-0">
                                             <p className="truncate font-semibold">{displayName(currentUser)}</p>
-                                            <p className="text-sm text-muted-foreground">{currentUser.is_staff ? 'Admin' : 'Client'}</p>
+                                            <p className="text-sm text-muted-foreground">{currentUser.is_staff ? 'Admin' : currentUser.active_role === 'seller' ? 'Seller' : 'Client'}</p>
                                         </div>
                                     </div>
                                     <Button asChild variant="outline" className="h-11 justify-start">

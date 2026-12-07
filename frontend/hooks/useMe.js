@@ -25,7 +25,8 @@ export function useMe() {
 
     return useQuery({
         queryKey: queryKeys.me,
-        queryFn: () => api.getMe(),
+        // A failed refresh (e.g. right after sign-out) resolves undefined; the cache needs null.
+        queryFn: async () => (await api.getMe()) ?? null,
         enabled: hasToken,
         retry: false,
     });
