@@ -11,6 +11,7 @@ from .views import (
     AdminClientListView,
     AdminClientDetailView,
     AdminSellerListView,
+    AdminSellerDetailView,
     CheckUsernameView,
     PasswordChangeView,
     OTPGenerateView,
@@ -50,6 +51,15 @@ from .seller_views import (
     SellerBlogListCreateView,
     SellerBlogDetailView,
     SellerTagListView,
+    SellerPublicProfileView,
+    SellerLeadListView,
+)
+from .public_views import (
+    PublicSellerListView,
+    PublicSellerFacetsView,
+    PublicSellerDetailView,
+    PublicSellerReviewListView,
+    PublicSellerContactView,
 )
 
 urlpatterns = [
@@ -95,6 +105,15 @@ urlpatterns = [
     path("seller/blog/", SellerBlogListCreateView.as_view(), name="seller_blog_list"),
     path("seller/blog/<str:id>/", SellerBlogDetailView.as_view(), name="seller_blog_detail"),
     path("seller/tags/", SellerTagListView.as_view(), name="seller_tag_list"),
+    path("seller/profile/", SellerPublicProfileView.as_view(), name="seller_public_profile"),
+    path("seller/leads/", SellerLeadListView.as_view(), name="seller_lead_list"),
+
+    # Public seller profiles ("facets" is a reserved slug, so it can't shadow a seller)
+    path("public/sellers/", PublicSellerListView.as_view(), name="public_seller_list"),
+    path("public/sellers/facets/", PublicSellerFacetsView.as_view(), name="public_seller_facets"),
+    path("public/sellers/<slug:slug>/", PublicSellerDetailView.as_view(), name="public_seller_detail"),
+    path("public/sellers/<slug:slug>/reviews/", PublicSellerReviewListView.as_view(), name="public_seller_reviews"),
+    path("public/sellers/<slug:slug>/contact/", PublicSellerContactView.as_view(), name="public_seller_contact"),
 
     # Two-Factor Authentication
     path("auth/otp/generate/", OTPGenerateView.as_view(), name="otp_generate"),
@@ -110,6 +129,7 @@ urlpatterns = [
     path("admin/clients/", AdminClientListView.as_view(), name="admin_client_list"),
     path("admin/clients/<str:id>/", AdminClientDetailView.as_view(), name="admin_client_detail"),
     path("admin/sellers/", AdminSellerListView.as_view(), name="admin_seller_list"),
+    path("admin/sellers/<str:id>/", AdminSellerDetailView.as_view(), name="admin_seller_detail"),
 ]
 
 

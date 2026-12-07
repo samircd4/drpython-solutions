@@ -95,12 +95,17 @@ POST /auth/register/
 
 | Method               | Path                                                         | Auth | Description                                                  |
 | -------------------- | ------------------------------------------------------------ | ---- | ------------------------------------------------------------ |
-| GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, ordering. Rows include `created_at` and `updated_at` (the sitemap's `lastmod`) |
+| GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, `seller` (public seller slug), ordering. Rows include `created_at` and `updated_at` (the sitemap's `lastmod`) |
 | GET                  | `/public/services/categories/` (alias `/public/categories/`) | 🌐   | Categories. Query: `type`                                    |
 | GET                  | `/public/services/{id-or-slug}/`                             | 🌐   | Detail (tiers, FAQs, roadmap, reviews)                       |
 | POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent (creates a lead): `{tier, client_name, client_email, notes}`. Tier title and price come from the service |
 | POST                 | `/public/services/{id-or-slug}/favorite/`                    | 🔑   | Toggle favorite                                              |
 | GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials)                               |
+| GET                  | `/public/sellers/`                                           | 🌐   | Public seller directory, an unpaginated array of cards `{slug, name, title_headline, skills, seller_level, rating, reviews_count, avatar_url, joined_at, completed_projects}`. Query: `search` (name, headline, skills), `skill` (whole skill, case-insensitive), `level`, `ordering` = `-rating` (default) \| `-completed_projects` \| `-joined_at`. Only `SellerProfile.objects.public()` |
+| GET                  | `/public/sellers/facets/`                                    | 🌐   | `{skills: [{name, count}], levels: []}` across public sellers, for the directory filters |
+| GET                  | `/public/sellers/{slug}/`                                    | 🌐   | Profile: card fields plus `bio`, `languages`, `timezone`. Never email, hourly rate, status or ids. 404 unless public |
+| GET                  | `/public/sellers/{slug}/reviews/`                            | 🌐   | Client reviews of the seller's projects, paged `{count, next, previous, results}` (10 per page, `page_size` ≤ 30). Reviewer is `reviewer_name` "First L." + `reviewer_avatar`; `service_title`/`service_slug` only for a live service |
+| POST                 | `/public/sellers/{slug}/contact/`                            | 🌐   | `{client_name, client_email, title, description, estimated_budget?}` → a `Lead` with `seller` set. Throttled 10/hour (`public_lead`). 404 unless public |
 | GET                  | `/client/services/favorites/`                                | 🔑   | My favorite services                                         |
 | GET POST             | `/admin/services/`                                           | 🛡️   | ViewSet: list and create                                     |
 | GET PUT PATCH DELETE | `/admin/services/{id}/`                                      | 🛡️   | ViewSet: detail. Writes: see *Service write payload* below    |
@@ -365,6 +370,8 @@ All admin billing endpoints are 🛡️.
 | POST                        | `/seller/services/upload-image/`                                        | Image upload, same rules as `/admin/services/upload-image/`. Also used by the seller portfolio and blog tabs |
 | GET POST · GET PATCH DELETE | `/seller/portfolio/` · `/{id}/`                                         | My portfolio                |
 | GET POST · GET PATCH DELETE | `/seller/blog/` · `/{id}/`                                              | My blog posts. Same fields as the admin journal, but `tags` is a list of names: a name matches an existing tag case-insensitively, any other name becomes a new tag, and blanks and repeats are dropped. At most 10 tags of up to 50 characters (400 otherwise). Leaving `tags` out of a PATCH keeps them. The response has the read shape (`tags: [{ id, name }]`) |
+| GET PATCH                   | `/seller/profile/`                                                      | My public profile. PATCH writes `display_name`, `title_headline`, `bio`, `skills` (≤ 15, ≤ 40 chars, deduped), `languages` (≤ 8, level `basic` \| `conversational` \| `fluent` \| `native`), `slug` (3–60 lowercase letters, numbers, single hyphens; unique; not reserved), `is_public`. Read-only: `hidden_by_staff`, `status`, `seller_level`, `rating`, `reviews_count`. Response adds `is_visible` and `hidden_reason` (`not_public`, `hidden_by_staff`, `status_<status>`, `account_inactive`). 404 for staff with no seller profile |
+| GET                         | `/seller/leads/`                                                        | Leads sent from my public profile, newest first (read-only) |
 | GET                         | `/seller/tags/`                                                         | Every tag `[{ id, name }]` by name, unpaginated, for the blog editor's suggestions. Read-only: renaming, merging and deleting stay on `/admin/cms/tags/` |
 
 ---
@@ -390,7 +397,8 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 | ---------------- | ---------------------- | ---------------------------- |
 | GET              | `/admin/clients/`      | Client list (search, status) |
 | GET PATCH DELETE | `/admin/clients/{id}/` | Client profile (CLT-NNN)     |
-| GET              | `/admin/sellers/`      | Seller list                  |
+| GET              | `/admin/sellers/`      | Seller list (now includes `slug`, `is_public`, `hidden_by_staff`, `languages`, read-only) |
+| GET PATCH        | `/admin/sellers/{id}/` | Seller profile (SLR-NNN): the `/seller/profile/` fields plus `seller_level`, `status`, `hourly_rate`, `hidden_by_staff` (force-hide). `is_public` stays the seller's choice |
 
 ---
 

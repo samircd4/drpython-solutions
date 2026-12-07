@@ -15,6 +15,7 @@ erDiagram
     ServiceCategory ||--o{ Service : category
     CustomUser ||--o{ Service : "seller_user"
     SellerProfile ||--o{ Service : "seller_profile"
+    SellerProfile ||--o{ Lead : "leads"
     Service ||--o{ ServiceReview : reviews
     CustomUser ||--o{ UserServiceFavorite : favorites
     Service ||--o{ UserServiceFavorite : ""
@@ -48,7 +49,7 @@ erDiagram
     BlogComment ||--o{ BlogComment : replies
 ```
 
-`Lead` stands alone. Converting a lead creates a user, a `ClientProfile` and a `Project` (`/admin/leads/{id}/convert/`).
+`Lead` stands alone, except for an optional `seller` FK set when it comes from a seller's public profile. Converting a lead creates a user, a `ClientProfile` and a `Project` (`/admin/leads/{id}/convert/`).
 
 ## 2. Models by app
 
@@ -58,7 +59,7 @@ erDiagram
 | `CustomUser` (extends `AbstractUser`) | `email` (unique), `avatar`, `user_role` (`normal`, `buyer`, `seller`, `both`), `active_role` (`buyer`, `seller`), `otp_secret` (≤ 64 chars; was 16, too short for pyotp's 32-char secrets, migration `users.0004_widen_otp_secret`), `otp_enabled`, `otp_verified` |
 | `ClientProfile` | `id` `CLT-NNN`, `user` 1:1, phone, website, industry, `company_name`, `company_size`, `status`, `account_manager` → user, `tags` ↔ `ClientTag`, `lifetime_value` (from a signal) |
 | `ClientTag` | `name`, `color` (hex) |
-| `SellerProfile` | `id` `SLR-NNN`, `user` 1:1, display_name, headline, bio, `skills` (JSON), level, rating, hourly_rate, `status` (`active`, `inactive`, `pending`, `suspended`) |
+| `SellerProfile` | `id` `SLR-NNN`, `user` 1:1, display_name, `slug` (unique, `/sellers/<slug>`), headline, bio, `skills` (JSON list), `languages` (JSON `[{name, level}]`), level, `rating` + `reviews_count` (denormalized, see below), hourly_rate, `status` (`active`, `inactive`, `pending`, `suspended`), `is_public` (seller opt-in, default off), `hidden_by_staff`. `SellerProfile.objects.public()` = `is_public` and active status and active user and not `hidden_by_staff` |
 | `RefreshToken` | user, token, user_agent, ip_address, expires_at, `is_revoked`, revoked_at. Backs the Active Sessions feature |
 
 ### services
@@ -77,6 +78,8 @@ erDiagram
 | `ProjectFile` | project, name, file, size, uploaded_at. Shown as the client **Vault** |
 | `ActivityLog` | project, action_text, timestamp |
 | `ProjectReview` | project 1:1, ratings for communication, quality and timeliness (1–5), comment, accept_portfolio_image. The client's review; only after the project is completed |
+| `SellerProfile.slug` | Generated from the display name on first save (`-2`, `-3`… on clashes; reserved words get `-seller`), editable by the seller via `/seller/profile/`. Backfilled by `users.0007`, which also replaced the old static 5.0 rating with real data |
+| `SellerProfile.rating` / `reviews_count` | Average and count of `ProjectReview` scores on projects `assigned_to` the seller; 0 = no reviews. Recomputed by signals in `apps/users/signals.py` when a review is saved or deleted, or a reviewed project is reassigned |
 | `SellerProfile.timezone` | IANA name reported by the browser via `POST /auth/timezone/` (`users.0005`); `ClientProfile.timezone` is filled the same way |
 | `SellerReview` | project 1:1, seller (user), ratings for communication, requirements (clear brief) and payment (1–5), comment. The assigned seller's review of the client; only after the client's review (`projects.0006`) |
 
@@ -112,7 +115,7 @@ erDiagram
 ### leads
 | Model | Key fields |
 |---|---|
-| `Lead` | `id` `LDR-NNNN`, client_name, client_email, title, description, estimated_budget, `status` (`New`, `Reviewed`, `Contacted`, `Quote Sent`, `Converted`, `Declined`) |
+| `Lead` | `id` `LDR-NNNN`, client_name, client_email, title, description, estimated_budget, `status` (`New`, `Reviewed`, `Contacted`, `Quote Sent`, `Converted`, `Declined`), `seller` (FK `SellerProfile`, null; `leads.0002`) |
 
 ## 3. ID conventions
 

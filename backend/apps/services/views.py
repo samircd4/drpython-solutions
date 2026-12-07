@@ -63,8 +63,13 @@ class PublicServiceListView(generics.ListAPIView):
     serializer_class = ServiceSerializer
 
     def get_queryset(self):
-        queryset = Service.objects.live().prefetch_related('client_reviews')
-        
+        queryset = Service.objects.live().select_related('seller_profile__user').prefetch_related('client_reviews')
+
+        seller = self.request.query_params.get('seller')
+        if seller:
+            from apps.users.models import SellerProfile
+            queryset = queryset.filter(seller_profile__in=SellerProfile.objects.public().filter(slug=seller))
+
         category = self.request.query_params.get('category')
         if category and category != 'All':
             queryset = queryset.filter(
@@ -103,10 +108,7 @@ class PublicServiceDetailView(APIView):
             )
 
         # Recalculate rating, review count, and approved deliverable gallery images
-        try:
-            service.update_rating_and_reviews_count()
-        except Exception:
-            pass
+        service.update_rating_and_reviews_count()
 
         # Increment view count
         service.views_count += 1

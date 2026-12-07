@@ -90,6 +90,8 @@ New and touched code puts business rules in `apps/<app>/services.py` as plain ke
 
 **Service listings** (`apps/services/services.py`). `save_service_image` stores editor uploads (validated like CMS images). `clean_tiers`, `clean_faqs`, `clean_roadmap` and `clean_string_list` validate and normalise the JSON fields for `SellerServiceWriteSerializer` (sellers) and `ServiceWriteSerializer` (staff, adds `is_featured` and `badges`).
 
+**Seller profiles** (`apps/users/services.py`). `generate_unique_seller_slug` and `validate_seller_slug` (format, `RESERVED_SELLER_SLUGS`, uniqueness), `clean_skills` and `clean_languages` for `/seller/profile/`, `seller_visibility` (visible + reason) and `public_seller_slug` (the slug to link to, or `None`), `recompute_seller_rating` (called from `apps/users/signals.py` on `ProjectReview` save/delete and reviewed-project reassignment), `mask_reviewer_name` ("First L."). Public views live in `apps/users/public_views.py` and only read `SellerProfile.objects.public()`.
+
 **CMS** (`apps/cms/services.py`). `validate_cms_image` and `save_cms_image` check and store editor uploads, `set_comment_approved` moderates comments, `merge_tags` moves everything from one tag to another (staff), and `resolve_tag_names` turns a seller's tag names into tags: it reuses a tag that matches case-insensitively, creates one otherwise, and drops blanks and repeats. `SellerBlogPostWriteSerializer` calls it for `/seller/blog/` and enforces the limits (`MAX_TAGS_PER_ENTRY` = 10, `MAX_TAG_LENGTH` = 50).
 
 **Project lifecycle** (`apps/projects/services.py`). `stage` is the board column; `status` is the lifecycle. Every staff and seller PATCH goes through `save_project_update`, and client cancels go through `cancel_project_by_client`:

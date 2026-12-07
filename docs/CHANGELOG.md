@@ -5,12 +5,20 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Added
+- **Public seller profiles, backend (phase 6, slice 6a).** `SellerProfile` gains `slug`, `is_public` (opt-in, off by default), `hidden_by_staff` and `languages` (`users.0006`); `users.0007` gives every seller a slug and real ratings. New endpoints: `GET /public/sellers/` (search, skill, level, ordering), `/public/sellers/facets/`, `/public/sellers/{slug}/`, `/public/sellers/{slug}/reviews/` (reviewers as "First L."), `POST /public/sellers/{slug}/contact/` (a lead tagged to the seller, throttled); `GET/PATCH /seller/profile/` and `GET /seller/leads/` for sellers; `GET/PATCH /admin/sellers/{id}/` for staff, including force-hide. `Lead.seller` (`leads.0002`). The public service, portfolio and blog lists take `?seller=<slug>`, and their rows carry the seller's slug (`seller.slug`, `author_seller_slug`) while the profile is public. Service `seller.avatar` is the real avatar URL instead of always `null`.
 - **XML and HTML sitemaps, generated robots.txt.** `/sitemap.xml` (`app/sitemap.js`) now lists every public page, including `/pricing`, `/our-process`, `/tech-stack`, `/start-project` and the new `/sitemap`, which were missing before. It also lists every live service, published portfolio item and published post. Each item gets a real `lastmod` and, when it has one, its cover image. `priority` and `changefreq` are gone. The sitemap is cached and revalidates hourly, where before it rendered on every request. If the API fails, the static pages are still served and the sitemap retries within a minute. `/sitemap` is a readable version of the same list, built with shadcn cards and linked from the footer. Both read `lib/sitemap-data.js`. `app/robots.js` replaces `public/robots.txt`: it disallows `/admin` and `/dashboard` for every agent (AI search bots stay allowed), and returns `Disallow: /` on any site URL other than production.
 - **`updated_at` on portfolio items and blog posts** (`cms.0005`, backfilled by `cms.0006` from `created_at`, or from `published_at` for posts). The public service, portfolio and blog APIs now return `updated_at`.
 - **`NEXT_PUBLIC_SITE_URL`** (build time, optional; defaults to `https://drpythonsolutions.com`). `lib/site.js` is now the only place the domain is defined; `app/layout.jsx`, the blog JSON-LD, `lib/schemas.js` and `ShareModal` read it from there. Staging must set it.
 
 ### Changed
+- **Seller rating is real.** `SellerProfile.rating` / `reviews_count` are the average and count of client reviews on the seller's projects, kept current by signals; new sellers start at 0 ("no reviews") instead of a static 5.0.
 - `/admin/**` and `/dashboard/**` send `noindex, nofollow`. Their layouts are now server components that wrap the unchanged client shells (`components/admin/AdminLayoutClient.jsx`, `components/dashboard/DashboardLayoutClient.jsx`).
+
+### Fixed
+- `Service.save()` copied the seller's rating and review count onto every service, overwriting the service's own. `Service.update_rating_and_reviews_count()` raised `NameError` (`ProjectReview` not imported), so any `ServiceReview` save crashed and the public detail view silently skipped the refresh. A service with no reviews now has rating 0, not 5.0.
+
+### Security
+- Two existing leaks logged as R20 (commenter emails on the public blog comments endpoint) and R21 (full client names on `/public/reviews/`).
 
 ### Changed
 - **Public redesign slice 5b: accessibility and phase 5 close-out.** Lighthouse accessibility is 100 on `/`, `/services/[id]` and `/start-project`, on mobile and desktop. The PRD marks phase 5 done, which finishes the shadcn redesign of all four areas. The testing doc explains how to run Lighthouse.

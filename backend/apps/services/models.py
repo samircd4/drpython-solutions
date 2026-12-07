@@ -151,8 +151,8 @@ class Service(models.Model):
             self.seller_user = self.seller_profile.user
             self.seller_name = self.seller_profile.display_name or self.seller_profile.user.get_full_name() or self.seller_profile.user.username
             self.seller_level = self.seller_profile.seller_level
-            self.rating = self.seller_profile.rating
-            self.reviews_count = self.seller_profile.reviews_count
+            # rating / reviews_count are the service's own (update_rating_and_reviews_count),
+            # not the seller's.
 
         if not self.slug:
             base_slug = slugify(self.title)
@@ -170,6 +170,7 @@ class Service(models.Model):
 
     def update_rating_and_reviews_count(self):
         from django.db.models import Q
+        from apps.projects.models import ProjectReview
         svc_reviews = list(self.client_reviews.all())
         proj_reviews = list(ProjectReview.objects.filter(
             Q(project__service=self) | Q(project__title__icontains=self.title)
@@ -180,7 +181,7 @@ class Service(models.Model):
         total_rating_sum = sum(float(r.rating) for r in svc_reviews)
         total_rating_sum += sum(float(pr.average_rating) for pr in proj_reviews)
 
-        avg_rating = round(total_rating_sum / total_count, 1) if total_count > 0 else 5.0
+        avg_rating = round(total_rating_sum / total_count, 1) if total_count > 0 else 0
 
         current_gallery = list(self.gallery or [])
         gallery_updated = False

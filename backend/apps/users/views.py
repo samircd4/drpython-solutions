@@ -17,6 +17,7 @@ from google.auth.transport import requests as google_requests
 from apps.permissions import IsStaffUser
 from .models import CustomUser, ClientProfile, SellerProfile, RefreshToken
 from .serializers import (
+    AdminSellerProfileSerializer,
     CustomTokenObtainPairSerializer,
     UserMeSerializer,
     ClientProfileSerializer,
@@ -376,6 +377,15 @@ class AdminSellerListView(generics.ListCreateAPIView):
         # A thread is only created when someone first sends a message.
         return super().get_queryset().annotate(**chat_summary_annotations("user_id"))
 
+
+
+class AdminSellerDetailView(generics.RetrieveUpdateAPIView):
+    """GET/PATCH /admin/sellers/<id>/ — staff edit a seller's profile and can force-hide it."""
+    permission_classes = [IsStaffUser]
+    queryset = SellerProfile.objects.select_related("user")
+    serializer_class = AdminSellerProfileSerializer
+    lookup_field = "id"
+    http_method_names = ["get", "patch", "head", "options"]
 
 
 # ─── Two-Factor Authentication Endpoints ───────────────────────────────────
