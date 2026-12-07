@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils import timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from rest_framework import generics, status, permissions
@@ -21,7 +22,14 @@ from apps.projects.serializers import (
     ProjectFileSerializer,
 )
 from apps.billing.models import Invoice, Proposal, InvoiceItem
-from apps.billing.serializers import ProposalSerializer, InvoiceSerializer, InvoiceItemSerializer
+from apps.billing import services as billing_rules
+from apps.billing.serializers import (
+    InvoiceSerializer,
+    ProposalSerializer,
+    SellerInvoiceItemSerializer,
+    SellerInvoiceUpdateSerializer,
+    SellerProposalUpdateSerializer,
+)
 from apps.services.models import Service, ServiceCategory
 from apps.services import services as service_rules
 from apps.services.serializers import ManagedServiceSerializer, SellerServiceWriteSerializer
@@ -268,22 +276,20 @@ class SellerProposalCreateView(APIView):
         except Exception:
             amount_cents = 0
 
-        proposal, created = Proposal.objects.get_or_create(
-            project=project,
-            defaults={
-                "title": title,
-                "body_md": body_md,
-                "status": "sent" if send_now else "draft",
-                "amount_cents": amount_cents,
-            }
-        )
-        if not created:
-            proposal.title = title
-            proposal.body_md = body_md
-            proposal.amount_cents = amount_cents
-            if send_now:
-                proposal.status = "sent"
-            proposal.save()
+        # One proposal per project: sending again rewrites the latest one, unless the client
+        # already accepted it (R18). A declined proposal can be replaced with a new offer.
+        proposal = Proposal.objects.filter(project=project).order_by("-created_at").first()
+        if proposal is not None:
+            billing_rules.assert_seller_can_replace_proposal(proposal)
+        else:
+            proposal = Proposal(project=project, status=Proposal.Status.DRAFT)
+        proposal.title = title
+        proposal.body_md = body_md
+        proposal.amount_cents = amount_cents
+        if send_now:
+            proposal.status = Proposal.Status.SENT
+            proposal.sent_at = timezone.now()
+        proposal.save()
 
         ActivityLog.objects.create(
             project=project,
@@ -356,20 +362,33 @@ class SellerInvoiceCreateView(APIView):
 # ─── Seller Proposal / Invoice Management (detail actions) ─────────────────
 
 
+def _seller_projects(user):
+    """Projects a seller may act on: their assigned ones (staff: all)."""
+    return Project.objects.all() if user.is_staff else Project.objects.filter(assigned_to=user)
+
+
 class SellerProposalDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /api/seller/projects/<id>/proposals/<pk>/"""
+    """GET/PATCH/DELETE /seller/projects/<id>/proposals/<pk>/
+
+    PATCH changes only title, body and budget, and only while the proposal is a draft or sent (R18).
+    DELETE removes drafts only.
+    """
     permission_classes = [IsSellerPermission]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    serializer_class = ProposalSerializer
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            return SellerProposalUpdateSerializer
+        return ProposalSerializer
 
     def get_queryset(self):
-        user = self.request.user
-        qs = Proposal.objects.select_related('project').all()
-        if user.is_staff:
-            return qs
-        return qs.filter(project__assigned_to=user)
+        return Proposal.objects.select_related('project').filter(
+            project__in=_seller_projects(self.request.user), project__id=self.kwargs["id"]
+        )
 
     def perform_update(self, serializer):
+        billing_rules.assert_seller_can_edit_proposal(serializer.instance)
         proposal = serializer.save()
         ActivityLog.objects.create(
             project=proposal.project,
@@ -377,6 +396,7 @@ class SellerProposalDetailView(generics.RetrieveUpdateDestroyAPIView):
         )
 
     def perform_destroy(self, instance):
+        billing_rules.assert_seller_can_delete_proposal(instance)
         proj = instance.project
         title = instance.title
         instance.delete()
@@ -410,27 +430,35 @@ class SellerProposalSendView(APIView):
 
 
 class SellerInvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /api/seller/projects/<id>/invoices/<pk>/"""
+    """GET/PATCH/DELETE /seller/projects/<id>/invoices/<pk>/
+
+    PATCH changes only due date and notes, and only while the invoice is unpaid (R18).
+    DELETE removes drafts only. Status and payment fields are never writable here.
+    """
     permission_classes = [IsSellerPermission]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    serializer_class = InvoiceSerializer
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            return SellerInvoiceUpdateSerializer
+        return InvoiceSerializer
 
     def get_queryset(self):
-        user = self.request.user
-        qs = Invoice.objects.select_related('project').prefetch_related('items').all()
-        if user.is_staff:
-            return qs
-        return qs.filter(project__assigned_to=user)
+        return Invoice.objects.select_related('project').prefetch_related('items').filter(
+            project__in=_seller_projects(self.request.user), project__id=self.kwargs["id"]
+        )
 
     def perform_update(self, serializer):
+        billing_rules.assert_seller_can_edit_invoice(serializer.instance)
         invoice = serializer.save()
-        invoice.recalculate_totals()
         ActivityLog.objects.create(
             project=invoice.project,
             action_text=f"Seller updated invoice #{invoice.number}"
         )
 
     def perform_destroy(self, instance):
+        billing_rules.assert_seller_can_delete_invoice(instance)
         proj = instance.project
         num = instance.number or instance.id
         instance.delete()
@@ -441,25 +469,27 @@ class SellerInvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class SellerInvoiceItemListCreateView(generics.ListCreateAPIView):
-    """GET/POST /api/seller/projects/<project_id>/invoices/<invoice_id>/items/"""
+    """GET/POST /seller/projects/<project_id>/invoices/<invoice_id>/items/ — 404 unless the
+    invoice is on one of the seller's projects; POST only while the invoice is editable (R18)."""
     permission_classes = [IsSellerPermission]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    serializer_class = InvoiceItemSerializer
+    serializer_class = SellerInvoiceItemSerializer
+
+    def get_invoice(self):
+        return get_object_or_404(
+            Invoice.objects.select_related('project').filter(
+                project__in=_seller_projects(self.request.user), project__id=self.kwargs["project_id"]
+            ),
+            pk=self.kwargs["invoice_id"],
+        )
 
     def get_queryset(self):
-        user = self.request.user
-        qs = InvoiceItem.objects.select_related('invoice', 'invoice__project').all()
-        if user.is_staff:
-            return qs.filter(invoice__id=self.kwargs.get('invoice_id'))
-        return qs.filter(invoice__id=self.kwargs.get('invoice_id'), invoice__project__assigned_to=user)
+        return InvoiceItem.objects.filter(invoice=self.get_invoice()).order_by("id")
 
     def perform_create(self, serializer):
-        invoice = get_object_or_404(Invoice, id=self.kwargs.get('invoice_id'))
-        user = self.request.user
-        if not user.is_staff and invoice.project.assigned_to != user:
-            raise PermissionError('Not authorized')
-        item = serializer.save(invoice=invoice)
-        invoice.recalculate_totals()
+        invoice = self.get_invoice()
+        billing_rules.assert_seller_can_edit_invoice(invoice)
+        serializer.save(invoice=invoice)  # InvoiceItem.save recalculates the total
         ActivityLog.objects.create(
             project=invoice.project,
             action_text=f"Seller added invoice item to #{invoice.number}"
@@ -467,31 +497,33 @@ class SellerInvoiceItemListCreateView(generics.ListCreateAPIView):
 
 
 class SellerInvoiceItemDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /api/seller/projects/<project_id>/invoices/<invoice_id>/items/<pk>/"""
+    """GET/PATCH/DELETE /seller/projects/<project_id>/invoices/<invoice_id>/items/<pk>/ —
+    changes only while the invoice is editable (R18)."""
     permission_classes = [IsSellerPermission]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    serializer_class = InvoiceItemSerializer
+    serializer_class = SellerInvoiceItemSerializer
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
-        user = self.request.user
-        qs = InvoiceItem.objects.select_related('invoice', 'invoice__project').all()
-        if user.is_staff:
-            return qs.filter(pk=self.kwargs.get('pk'))
-        return qs.filter(pk=self.kwargs.get('pk'), invoice__project__assigned_to=user)
+        return InvoiceItem.objects.select_related('invoice', 'invoice__project').filter(
+            invoice__project__in=_seller_projects(self.request.user),
+            invoice__project__id=self.kwargs["project_id"],
+            invoice__id=self.kwargs["invoice_id"],
+        )
 
     def perform_update(self, serializer):
-        item = serializer.save()
-        item.invoice.recalculate_totals()
+        billing_rules.assert_seller_can_edit_invoice(serializer.instance.invoice)
+        item = serializer.save()  # InvoiceItem.save recalculates the total
         ActivityLog.objects.create(
             project=item.invoice.project,
             action_text=f"Seller updated invoice item on #{item.invoice.number}"
         )
 
     def perform_destroy(self, instance):
+        billing_rules.assert_seller_can_edit_invoice(instance.invoice)
         proj = instance.invoice.project
         num = instance.invoice.number
-        instance.delete()
-        instance.invoice.recalculate_totals()
+        instance.delete()  # InvoiceItem.delete recalculates the total
         ActivityLog.objects.create(
             project=proj,
             action_text=f"Seller removed invoice item from #{num}"

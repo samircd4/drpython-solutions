@@ -120,3 +120,31 @@ class PaymentSerializer(serializers.ModelSerializer):
         if obj.invoice and obj.invoice.project and obj.invoice.project.client:
             return obj.invoice.project.client.company_name or obj.invoice.project.client.user.get_full_name() or obj.invoice.project.client.user.username
         return "N/A"
+
+
+# ─── Seller edits (risk R18) ────────────────────────────────────────────────
+# An assigned seller may only change the wording, budget and dates of their own documents.
+# Status, payment fields, totals and the project stay server-controlled, so a seller can't
+# mark an invoice paid, accept their own proposal or move a document to another project.
+
+
+class SellerProposalUpdateSerializer(ProposalSerializer):
+    class Meta(ProposalSerializer.Meta):
+        read_only_fields = [f for f in ProposalSerializer.Meta.fields if f not in ("title", "body_md", "amount_cents")]
+
+
+class SellerInvoiceUpdateSerializer(InvoiceSerializer):
+    project = serializers.PrimaryKeyRelatedField(read_only=True)
+
+    class Meta(InvoiceSerializer.Meta):
+        read_only_fields = [f for f in InvoiceSerializer.Meta.fields if f not in ("due_date", "notes")]
+
+
+class SellerInvoiceItemSerializer(InvoiceItemSerializer):
+    """Description, quantity and unit price in cents; the line amount and invoice total are computed."""
+
+    class Meta(InvoiceItemSerializer.Meta):
+        extra_kwargs = {
+            "description": {"required": True, "allow_blank": False},
+            "unit_amount_cents": {"required": True},
+        }
