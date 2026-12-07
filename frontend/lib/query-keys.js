@@ -17,6 +17,10 @@ export const queryKeys = {
         blogComments: (slug) => ['public', 'blog-comments', String(slug)],
         service: (idOrSlug) => ['public', 'service', String(idOrSlug)],
         serviceCategories: ['public', 'service-categories'],
+        sellers: (filters = {}) => ['public', 'sellers', filters],
+        sellerFacets: ['public', 'seller-facets'],
+        seller: (slug) => ['public', 'seller', String(slug)],
+        sellerReviews: (slug, page = 1) => ['public', 'seller-reviews', String(slug), page],
     },
     client: {
         // Projects with their detail (files, milestones), as the buyer dashboard shows them.

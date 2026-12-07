@@ -254,7 +254,7 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 
 | Area | Most-used components |
 |---|---|
-| Public site | NavigationMenu + Sheet (navbar, mobile service filters), Card (service, portfolio, blog), Tabs (tiers, All/Saved, pricing toggle), Select (service filters), Accordion (FAQs), Dialog (`marketplace/OrderDialog`, `ShareModal`), Form (order brief, contact, start-project, login, register), Carousel (gallery, testimonials) |
+| Public site | NavigationMenu + Sheet (navbar, mobile service filters), Card (service, portfolio, blog), Tabs (tiers, All/Saved, pricing toggle), Select (service and seller filters), ToggleGroup (seller skill chips, `spacing={2}`), Accordion (FAQs), Dialog (`marketplace/OrderDialog`, `ShareModal`, `sellers/SellerContactDialog`), Form (order brief, contact, seller contact, start-project, login, register), Carousel (gallery, testimonials) |
 | Admin dashboard | Sidebar, Table, Tabs, Sheet (project drawer), Chart, Command (search), Calendar + Popover |
 | Seller dashboard | Sidebar, Table, Form (`ServiceEditor`), Card (`SellerEarningsCard`), Tabs; the project page is shared with clients (`/dashboard/projects/[id]`) |
 | Client dashboard | Sidebar, Card, Progress, Badge, Tabs (billing), Table (vault, billing), ScrollArea (chat), Dialog (invoice, proposal, cancel or complete project, review), AlertDialog (decline proposal) |
@@ -270,6 +270,7 @@ Used in every area: Button, Input, Textarea, Label, Select, Checkbox, Switch, Fo
 | `dropdown-menu` | `UserAvatarDropdown.jsx` (public navbar + client/seller top bar, 3c), `dashboard/NotificationsMenu.jsx`, row actions |
 | `alert` | Form errors (`destructive`). Project variants `success` (emerald) and `warning` (amber) for status notices: `dashboard/BillingNotice.jsx`, `dashboard/SetPasswordNotice.jsx` (3c) |
 | `popover` + `calendar` | `components/admin/DateField.jsx` (the old `components/ui/DatePicker.jsx` is gone, 3a) |
+| `toggle-group`, `toggle` | Seller directory skill chips (`components/sellers/SellerDirectory.jsx`). Pass `spacing` for separate chips; the default `0` renders a joined segmented bar |
 | `tabs` | Admin billing tabs, CMS tabs, client/seller billing (invoices, proposals), service tiers, pricing toggle |
 | `table` | Admin projects (list view), clients, leads, invoices, payments, reviews; client vault and billing from `md` up (card lists on phones), invoice line items |
 | `card` | Stat cards, project, service and portfolio cards |

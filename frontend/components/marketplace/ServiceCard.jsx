@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import SellerByline from '@/components/sellers/SellerByline';
 import { formatPrice, serviceHref, serviceImages, startingPrice } from '@/lib/service-utils';
 
 /**
@@ -59,14 +59,14 @@ export default function ServiceCard({ service, saved, onToggleSave, onShare, pri
                     </Link>
                 </h3>
 
-                <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-                    <Avatar className="size-6">
-                        <AvatarFallback className="bg-accent text-xs font-semibold text-brand-ink">
-                            {sellerName.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                    </Avatar>
-                    <span className="truncate">{sellerName}</span>
-                </div>
+                <SellerByline
+                    raised
+                    name={sellerName}
+                    avatar={service.seller?.avatar}
+                    slug={service.seller?.slug}
+                    className="mt-3 self-start text-sm text-muted-foreground"
+                    avatarClassName="size-6"
+                />
 
                 <div className="mt-auto flex items-end justify-between gap-3 pt-5">
                     <div className="space-y-1 text-sm">

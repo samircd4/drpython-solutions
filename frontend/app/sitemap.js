@@ -6,7 +6,7 @@ import { getSitemapContent, newestDate, STATIC_ROUTES } from '@/lib/sitemap-data
 export const revalidate = 3600;
 
 // The list page of each section changes when its newest item does.
-const LIST_SECTION = { '/services': 'services', '/portfolio': 'portfolio', '/blog': 'blog' };
+const LIST_SECTION = { '/services': 'services', '/portfolio': 'portfolio', '/blog': 'blog', '/sellers': 'sellers' };
 
 function entry(path, lastModified, image) {
     return {
@@ -23,7 +23,7 @@ export default async function sitemap() {
         entry(path, LIST_SECTION[path] ? newestDate(content[LIST_SECTION[path]]) : undefined)
     ));
 
-    const itemEntries = ['services', 'portfolio', 'blog'].flatMap((key) => (
+    const itemEntries = ['services', 'portfolio', 'blog', 'sellers'].flatMap((key) => (
         content[key].map((item) => entry(item.path, item.lastModified, item.image))
     ));
 

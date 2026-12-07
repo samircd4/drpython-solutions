@@ -35,6 +35,13 @@ Result: the client has a project with stage **Analysis**, a paid deposit invoice
 6. The client accepts in `/dashboard/billing`: `…/proposals/{pk}/respond/ {action: "accept"}`.
 7. The admin creates and sends an invoice. The client pays (flow 3).
 
+## 2b. Visitor contacts a seller from their profile
+
+1. `/sellers` lists public profiles (search, skill, level, sort; filters in the URL). A seller's name on a service card, service page, blog post or case study also links to the profile while it's public.
+2. `/sellers/<slug>`: **Contact <name>** opens a dialog (name, email, subject, message, optional budget; prefilled when signed in).
+3. `POST /public/sellers/{slug}/contact/` creates `LDR-NNNN` with `seller` set (throttled with the other public lead forms). The dialog shows "Message sent".
+4. The seller sees it under **Profile enquiries** in `/dashboard/profile` (`GET /seller/leads/`) and replies by email; staff see it in `/admin/leads` and can take it through flow 2 from step 3.
+
 ## 3. Admin invoices and the client pays
 
 ```mermaid

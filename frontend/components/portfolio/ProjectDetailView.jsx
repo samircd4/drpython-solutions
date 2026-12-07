@@ -17,6 +17,7 @@ import ShareModal from '@/components/ShareModal';
 import NextStep from '@/components/public/NextStep';
 import ImageGallery from '@/components/content/ImageGallery';
 import ProjectCard from './ProjectCard';
+import SellerByline from '@/components/sellers/SellerByline';
 import { contentImages } from '@/lib/content-images';
 import { usePublicPortfolio, usePublicPortfolioItem } from '@/hooks/usePublicPortfolio';
 import {
@@ -200,6 +201,18 @@ export default function ProjectDetailView({ idOrSlug }) {
                         </h1>
                         {project.description ? (
                             <p className="mt-5 max-w-prose text-lg leading-relaxed text-muted-foreground">{project.description}</p>
+                        ) : null}
+                        {project.author_seller_slug ? (
+                            <p className="mt-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                Built by{' '}
+                                <SellerByline
+                                    name={project.author_full_name || 'this seller'}
+                                    avatar={project.author_avatar_url}
+                                    slug={project.author_seller_slug}
+                                    className="min-h-11"
+                                    nameClassName="font-medium text-foreground"
+                                />
+                            </p>
                         ) : null}
                     </div>
 

@@ -12,6 +12,7 @@ export const SITEMAP_GROUPS = [
     { key: 'services', title: 'Services' },
     { key: 'portfolio', title: 'Portfolio' },
     { key: 'blog', title: 'Blog' },
+    { key: 'sellers', title: 'Sellers' },
 ];
 
 export const STATIC_ROUTES = [
@@ -26,12 +27,15 @@ export const STATIC_ROUTES = [
     { path: '/services', title: 'All services', group: 'services' },
     { path: '/portfolio', title: 'All projects', group: 'portfolio' },
     { path: '/blog', title: 'All articles', group: 'blog' },
+    { path: '/sellers', title: 'All sellers', group: 'sellers' },
 ];
 
 const SECTIONS = [
     { key: 'services', endpoint: '/public/services/', imageFields: ['image', 'cover_image_url'] },
     { key: 'portfolio', endpoint: '/public/portfolio/', imageFields: ['cover_url', 'image', 'cover_image_url'] },
     { key: 'blog', endpoint: '/public/blog/', imageFields: ['cover_url', 'featured_image', 'cover_image_url'] },
+    // Only public profiles are listed by the API; a seller has a name, not a title.
+    { key: 'sellers', endpoint: '/public/sellers/', imageFields: ['avatar_url'], titleField: 'name' },
 ];
 
 const DATE_FIELDS = ['updated_at', 'published_at', 'created_at'];
@@ -69,7 +73,7 @@ export function toSitemapItem(section, row) {
     const image = section.imageFields.map((field) => absoluteImageUrl(row[field])).find(Boolean);
     return {
         path: `/${section.key}/${encodeURIComponent(identifier)}`,
-        title: row.title || String(identifier),
+        title: row[section.titleField || 'title'] || String(identifier),
         lastModified,
         image,
     };
@@ -88,7 +92,7 @@ async function loadSection(section) {
     }
 }
 
-/** `{ services, portfolio, blog, failed }`. A section that failed to load is `[]` and listed in `failed`. */
+/** `{ services, portfolio, blog, sellers, failed }`. A section that failed to load is `[]` and listed in `failed`. */
 export async function getSitemapContent() {
     const results = await Promise.all(SECTIONS.map(loadSection));
     const content = { failed: [] };

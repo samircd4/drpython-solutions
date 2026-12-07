@@ -65,6 +65,7 @@ We solve high-friction technical challenges—such as bypassing sophisticated an
 - **Homepage:** https://drpythonsolutions.com
 - **Services:** https://drpythonsolutions.com/services
 - **Portfolio:** https://drpythonsolutions.com/portfolio
+- **Sellers:** https://drpythonsolutions.com/sellers
 - **Pricing:** https://drpythonsolutions.com/pricing
 - **Blog:** https://drpythonsolutions.com/blog
 - **Initialize Project:** https://drpythonsolutions.com/start-project
