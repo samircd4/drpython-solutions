@@ -10,9 +10,8 @@ import Chatbot from './Chatbot';
 let pathname = '/services';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('@/lib/api', () => ({
-    api: { getChatMessages: vi.fn(), sendChatMessageWithAttachment: vi.fn() },
+    api: { getMe: vi.fn() },
     isAuthenticated: () => false,
-    getWebSocketUrl: (id) => `ws://test/ws/chat/${id}/`,
     getGuestWebSocketUrl: (id) => `ws://test/ws/guest/?session_id=${id}`,
 }));
 vi.mock('@/lib/geo', () => ({ detectCountry: vi.fn() }));

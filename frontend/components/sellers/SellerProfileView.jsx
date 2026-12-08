@@ -17,6 +17,7 @@ import ProjectCard from '@/components/portfolio/ProjectCard';
 import PostCard from '@/components/blog/PostCard';
 import SellerAvatar from './SellerAvatar';
 import SellerContactDialog from './SellerContactDialog';
+import MessageSellerButton from '@/components/chat/MessageSellerButton';
 import SellerReviews from './SellerReviews';
 import { useNow } from '@/hooks/useNow';
 import { usePublicSeller } from '@/hooks/usePublicSellers';
@@ -220,7 +221,13 @@ export default function SellerProfileView({ slug, initialSeller }) {
                             </ul>
                         ) : null}
                         <div className="mt-8">
-                            <SellerContactDialog slug={seller.slug} sellerName={name} />
+                            <MessageSellerButton
+                                sellerRef={seller.slug}
+                                label={`Message ${name}`}
+                                size="lg"
+                                className="h-12 gap-2 px-6 text-base hover:shadow-glow-teal"
+                                fallback={<SellerContactDialog slug={seller.slug} sellerName={name} />}
+                            />
                         </div>
                     </div>
 
@@ -327,7 +334,13 @@ export default function SellerProfileView({ slug, initialSeller }) {
                         </p>
                     </div>
                     <div className="flex flex-col gap-3 sm:flex-row lg:col-span-5 lg:justify-end">
-                        <SellerContactDialog slug={seller.slug} sellerName={name} />
+                        <MessageSellerButton
+                                sellerRef={seller.slug}
+                                label={`Message ${name}`}
+                                size="lg"
+                                className="h-12 gap-2 px-6 text-base hover:shadow-glow-teal"
+                                fallback={<SellerContactDialog slug={seller.slug} sellerName={name} />}
+                            />
                         <Button asChild size="lg" variant="outline" className="h-12 gap-2 bg-card px-6 text-base">
                             <Link href="/sellers">
                                 Other sellers

@@ -76,13 +76,14 @@ stateDiagram-v2
 ```
 `status` runs alongside the stage: `active`, `on_hold`, `cancelled` or `completed`. Stage `Complete` and status `completed` always change together. Admins can move any project to any stage and set any status (a completed card dragged out of Complete reopens as active); sellers can't move a closed project. Once the project is completed, the client can submit a **review** (3 ratings + comment + portfolio consent). The admin moderates it in `/admin/reviews` and can turn the project into a portfolio item in `/admin/cms`.
 
-## 5. Real-time chat (client ↔ admin)
+## 5. Real-time chat (members, sellers and the team)
 
-1. The client opens `/dashboard/comms`. History loads 50 messages at a time from `GET /client/communications/messages/?limit=50`.
-2. The socket connects to `ws/chat/{thread_id}/?token=…`, joins the group and broadcasts presence.
-3. The admin sees the thread in `/admin/communications` with an online dot and unread count.
-4. Messages, typing and read receipts flow both ways right away. Attachments go over REST and are broadcast to the thread, so they also appear live (widget, `/dashboard/comms` and `/admin/communications` all render them).
+1. A signed-in client or seller has one socket per tab, `ws/me/?token=…` (`UserSocketProvider`), shared by the sidebar's unread dot, the site's chat widget and `/dashboard/comms`.
+2. **Support.** In **Dr Python Support** (or the widget) they write to the team: the first message creates the thread (`POST /{mode}/chat/support/messages/`). The admin sees it in `/admin/communications` with an online dot and unread count, and answers there.
+3. **A client writes to a seller.** **Message** on a seller profile, service page or project opens `/dashboard/comms?seller=…`. If they already talk, that conversation opens; otherwise the first message starts it (`POST /client/chat/sellers/{ref}/messages/`) and the seller gets a notice. The seller answers from **Clients** in seller mode; sellers can't start conversations. A visitor who isn't signed in gets the Contact form instead (a lead).
+4. History loads 50 messages at a time (`GET /{mode}/chat/threads/{id}/messages/?limit=50`). New messages, typing (repeated every 3 s, dropped after 6 s without a repeat), read receipts and online status arrive over `ws/me/` on every open tab. Opening a conversation marks it read; loading history doesn't. Attachments go over REST and are broadcast like any message.
 5. Either side can **reply** to a message: the reply is sent with `reply_to` and shows a quote of the original on both sides.
+6. Staff can read client↔seller conversations but not write in them; both sides see that conversations may be reviewed to resolve disputes.
 
 ## 6. Guest chat
 
