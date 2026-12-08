@@ -29,3 +29,4 @@ We record significant decisions as short Architecture Decision Records in `docs/
 | [0011](0011-services-layer.md) | Business logic in a per-app `services.py` layer | Accepted |
 | [0012](0012-public-design-system-v1.md) | Lock public design system v1 (paper + deep teal) | Accepted |
 | [0013](0013-in-app-notifications.md) | In-app notifications fired from status changes, polled by the dashboard | Accepted |
+| [0014](0014-client-seller-conversations.md) | Client↔seller conversations next to the support thread | Accepted |

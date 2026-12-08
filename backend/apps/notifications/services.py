@@ -165,6 +165,31 @@ def seller_reviewed(project, review):
     )
 
 
+# ── Chat ──────────────────────────────────────────────────────────────────────
+
+def chat_link(thread):
+    return f"/dashboard/comms?thread={thread.pk}"
+
+
+def chat_message(thread, recipient, role, sender_name, text):
+    """A client or seller wrote in a direct conversation. One unread notice per conversation:
+    while the last one is still unread, later messages don't add another."""
+    link = chat_link(thread)
+    if Notification.objects.filter(
+        recipient=recipient, role=role, kind=Kind.CHAT_MESSAGE, link=link, read_at__isnull=True
+    ).exists():
+        return None
+    preview = " ".join((text or "Sent an attachment").split())
+    return notify(recipient, role, Kind.CHAT_MESSAGE, f"New message from {sender_name}", preview, link)
+
+
+def chat_read(thread, user):
+    """The user opened the conversation: its message notices are read too."""
+    return Notification.objects.filter(
+        recipient=user, kind=Kind.CHAT_MESSAGE, link=chat_link(thread), read_at__isnull=True
+    ).update(read_at=timezone.now())
+
+
 # ── Reading ───────────────────────────────────────────────────────────────────
 
 def for_user(user, role):

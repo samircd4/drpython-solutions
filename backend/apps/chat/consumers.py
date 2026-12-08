@@ -7,20 +7,22 @@ from channels.db import database_sync_to_async
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from asgiref.sync import sync_to_async
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 
-from .models import ChatMessage, ChatThread, GuestChatSession, GuestChatMessage
+from .models import ChatThread, GuestChatSession, GuestChatMessage
 from .services import (
     GUEST_IDENTIFY_PER_MINUTE,
     GUEST_MESSAGES_PER_MINUTE,
     GUEST_SESSIONS_PER_HOUR,
     WS_MESSAGES_PER_MINUTE,
+    can_view_thread,
     clean_guest_identity,
     client_ip_from_scope,
-    create_chat_message,
     create_guest_message,
     guest_message_data,
     hit_rate_limit,
+    mark_thread_read,
+    post_message,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,7 +48,7 @@ def parse_session_id(value):
 
 
 def validation_detail(exc):
-    """A one-line message from a DRF ValidationError, for an error frame."""
+    """A one-line message from a DRF error (validation, permission), for an error frame."""
     detail = exc.detail
     if isinstance(detail, dict):
         detail = next(iter(detail.values()), "")
@@ -125,7 +127,8 @@ def rate_limited(key, limit, window_seconds):
 
 class ChatConsumer(SocketConsumer):
     """
-    Client or seller ↔ staff chat on one thread: ws/chat/<thread_id>/?token=<jwt>.
+    One conversation: ws/chat/<thread_id>/?token=<jwt>. A support thread (a member and
+    the team) or a direct one (a client and a seller; staff may watch it but not write).
     Every field of an outgoing event that says who sent it (sender_id, is_staff)
     comes from the authenticated user, never from the client's frame.
     """
@@ -141,17 +144,23 @@ class ChatConsumer(SocketConsumer):
             await self.close(code=4001)
             return
 
-        # Staff may connect to any thread; a client or seller only to their own.
-        if not await self.check_thread_access(self.user, self.thread_id):
+        # Staff may open any thread; a client or seller only their own.
+        self.thread = await self.get_thread_if_allowed(self.user, self.thread_id)
+        if self.thread is None:
             logger.debug("chat ws rejected: user %s not allowed on thread %s", self.user.pk, self.thread_id)
             await self.close(code=4003)
             return
 
-        self.thread_client_id = await self.get_thread_client_id(self.thread_id)
+        self.thread_client_id = self.thread.client_id
+        # Staff watching a client↔seller conversation are invisible: no presence, no typing.
+        self.is_support = self.thread.kind == ChatThread.Kind.SUPPORT
+        self.silent = self.user.is_staff and not self.is_support
 
         await self.channel_layer.group_add(self.thread_group_name, self.channel_name)
         await self.accept()
 
+        if self.silent:
+            return
         if self.user.is_staff:
             await track_staff_connect(self.user.id)
             await self.channel_layer.group_send(
@@ -181,6 +190,9 @@ class ChatConsumer(SocketConsumer):
     async def disconnect(self, close_code):
         if not hasattr(self, 'thread_client_id'):
             return  # rejected before joining: nothing to clean up
+        if self.silent:
+            await self.channel_layer.group_discard(self.thread_group_name, self.channel_name)
+            return
 
         if self.user.is_staff:
             await track_staff_disconnect(self.user.id)
@@ -223,27 +235,13 @@ class ChatConsumer(SocketConsumer):
         event_type = data.get('type')
 
         if event_type == 'read_receipt':
-            await self.mark_messages_as_read(self.user)
-            await self.channel_layer.group_send(
-                self.thread_group_name,
-                {
-                    "type": "chat_event",
-                    "event": {"type": "read_receipt", "reader_id": self.user.id, "is_staff": self.user.is_staff},
-                },
-            )
-            # Lets the admin inbox update its unread counts.
-            await self.channel_layer.group_send(
-                "guest_admin_watch",
-                {
-                    "type": "guest_event",
-                    "event": {
-                        "type": "client_read_receipt",
-                        "client_id": self.thread_client_id if self.user.is_staff else self.user.id,
-                        "is_staff": self.user.is_staff,
-                    },
-                },
-            )
+            # Marks the other side's messages read and tells the thread (and the staff
+            # inbox, for a support thread) when anything changed.
+            await self.mark_read()
             return
+
+        if self.silent:
+            return  # staff watching a client↔seller conversation can't type or write in it
 
         if event_type == 'typing':
             is_typing = data.get('is_typing') is True
@@ -251,7 +249,7 @@ class ChatConsumer(SocketConsumer):
                 self.thread_group_name,
                 {"type": "chat_event", "event": {"type": "typing", "is_typing": is_typing, **self._sender()}},
             )
-            if not self.user.is_staff:
+            if not self.user.is_staff and self.is_support:
                 await self.channel_layer.group_send(
                     "guest_admin_watch",
                     {
@@ -290,7 +288,7 @@ class ChatConsumer(SocketConsumer):
 
         try:
             await self.save_chat_message(text, reply_to)
-        except ValidationError as exc:
+        except APIException as exc:  # invalid message, or not allowed to write here
             await self.send_error(validation_detail(exc))
 
     async def send_error(self, detail):
@@ -307,28 +305,21 @@ class ChatConsumer(SocketConsumer):
     # ── Database helpers (run in a thread pool) ──────────────────────────────
 
     @database_sync_to_async
-    def get_thread_client_id(self, thread_id):
+    def get_thread_if_allowed(self, user, thread_id):
+        """The thread if `user` may open it (services.can_view_thread), else None."""
         thread = ChatThread.objects.filter(pk=thread_id).first()
-        return thread.client_id if thread else None
-
-    @database_sync_to_async
-    def check_thread_access(self, user, thread_id):
-        """Staff can access any thread; a client or seller only their own."""
-        if user.is_staff:
-            return ChatThread.objects.filter(pk=thread_id).exists()
-        return ChatThread.objects.filter(pk=thread_id, client=user).exists()
+        return thread if thread and can_view_thread(user, thread) else None
 
     @database_sync_to_async
     def save_chat_message(self, text, reply_to=None):
+        """Through services.post_message, like REST: it checks who may write here and in what role."""
         thread = ChatThread.objects.get(pk=self.thread_id)
-        return create_chat_message(thread, self.user, text, reply_to=reply_to)
+        return post_message(thread, self.user, text, reply_to=reply_to)
 
     @database_sync_to_async
-    def mark_messages_as_read(self, user):
-        """Each side marks the other side's messages read."""
-        ChatMessage.objects.filter(
-            thread_id=self.thread_id, sender__is_staff=not user.is_staff, is_read=False
-        ).update(is_read=True)
+    def mark_read(self):
+        thread = ChatThread.objects.get(pk=self.thread_id)
+        return mark_thread_read(thread, self.user)
 
 
 class GuestChatConsumer(SocketConsumer):

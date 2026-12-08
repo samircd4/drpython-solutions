@@ -11,12 +11,19 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.views import APIView
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.permissions import IsStaffUser
 from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
-from .services import create_chat_message, create_client_message, create_guest_message, guest_message_data
+from .services import (
+    create_client_message,
+    create_guest_message,
+    guest_message_data,
+    mark_thread_read,
+    post_message,
+    support_thread_for,
+)
+from .throttles import send_throttles
 from .selectors import (
     chat_summary_annotations,
     guest_summary_annotations,
@@ -51,8 +58,10 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         # Optimization: select_related client to fix N+1 query loops on rosters
+        # Support threads only: client↔seller conversations aren't the team's to answer.
         return (
-            ChatThread.objects.select_related('client')
+            ChatThread.objects.filter(kind=ChatThread.Kind.SUPPORT)
+            .select_related('client')
             .annotate(**chat_summary_annotations('client_id'))
             .order_by('-updated_at')
         )
@@ -82,14 +91,11 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         """
         pk_str = str(pk).strip()
         if pk_str.isdigit():
-            thread = ChatThread.objects.filter(pk=int(pk_str)).first()
+            thread = ChatThread.objects.filter(pk=int(pk_str), kind=ChatThread.Kind.SUPPORT).first()
             if thread:
                 return thread
         client_user = self._find_client_user(pk_str)
-        if create:
-            thread, _ = ChatThread.objects.get_or_create(client=client_user)
-            return thread
-        return ChatThread.objects.filter(client=client_user).first()
+        return support_thread_for(client_user, create=create)
 
     def _get_thread_or_404(self, pk):
         thread = self._get_thread(pk)
@@ -104,9 +110,6 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         Optional paging: ?limit=<1..100>&before=<message id> returns
         {"results": [...], "has_more": bool}; without limit, the whole history.
         """
-        from asgiref.sync import async_to_sync
-        from channels.layers import get_channel_layer
-
         page = parse_page_params(request.query_params)
         thread = self._get_thread(pk)
         if thread is None:
@@ -114,24 +117,9 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({'results': [], 'has_more': False} if page else [])
         messages = thread.messages.select_related(*MESSAGE_RELATED)
 
-        # Mark client messages as read when admin pulls thread logs
-        updated = thread.messages.filter(is_read=False, sender__is_staff=False).update(is_read=True)
-
-        # Notify the client in real time that their messages were read
-        if updated:
-            channel_layer = get_channel_layer()
-            if channel_layer:
-                group_name = f"chat_{thread.pk}"
-                async_to_sync(channel_layer.group_send)(
-                    group_name,
-                    {
-                        "type": "chat_event",
-                        "event": {
-                            "type": "read_receipt",
-                            "is_staff": True
-                        }
-                    }
-                )
+        # Staff opening the conversation read it: mark the member's messages read and
+        # tell the member live (mark_thread_read broadcasts the receipt).
+        mark_thread_read(thread, request.user)
 
         return Response(serialize_history(messages, page))
 
@@ -166,7 +154,11 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         pk_str = str(pk).strip()
         user = None
         if pk_str.isdigit():
-            thread = ChatThread.objects.select_related('client').filter(pk=int(pk_str)).first()
+            thread = (
+                ChatThread.objects.select_related('client')
+                .filter(pk=int(pk_str), kind=ChatThread.Kind.SUPPORT)
+                .first()
+            )
             if thread:
                 user = thread.client
         if user is None:
@@ -181,7 +173,7 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         in this thread). Broadcast live to the thread.
         """
         thread = self._get_thread(pk, create=True)
-        data = create_chat_message(
+        data = post_message(
             thread,
             request.user,  # the authenticated staff member
             request.data.get('text', ''),
@@ -193,44 +185,36 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ClientChatViewSet(viewsets.ViewSet):
     """
-    Client-facing chat endpoint. All access is strictly scoped to the
-    authenticated user's own ChatThread — no cross-tenant access is possible.
+    The first client-facing chat endpoints (/client/communications/), scoped to the
+    caller's own support thread. Kept for the current dashboard until it moves to
+    /client/chat/ and /seller/chat/ (apps.chat.member_views).
     """
     permission_classes = [IsAuthenticated]
     authentication_classes = [JWTAuthentication, SessionAuthentication]
-    # Routed with explicit as_view() in urls.py, so @action throttle kwargs
-    # would be ignored: throttle sends here instead.
-    throttle_scope = 'chat_upload'
 
     def get_throttles(self):
+        # Routed with explicit as_view() in urls.py, so @action throttle kwargs would be ignored.
         if self.action == 'send_message':
-            return [ScopedRateThrottle()]
+            return send_throttles(self.request)
         return []
 
     def _get_own_thread(self, user):
-        """
-        Returns the ChatThread owned by the current user.
-        Creates one on the fly if it doesn't exist (e.g. for legacy accounts
-        that pre-date the automatic thread creation in UserRegisterSerializer).
-        """
-        thread, _ = ChatThread.objects.get_or_create(client=user)
-        return thread
+        """The caller's support thread, created on the fly (the current dashboard needs its id)."""
+        return support_thread_for(user, create=True)
 
     @action(detail=False, methods=['get'], url_path='messages')
     def messages(self, request):
         """
         GET /client/communications/messages/
-        Returns the message history for the logged-in client's thread (paged
-        like the admin endpoint when ?limit= is given) and marks staff messages read.
+        Returns the message history for the caller's support thread (paged like the
+        admin endpoint when ?limit= is given). Reading it marks nothing read: the
+        unread badge and the site widget load it in the background. The open
+        conversation marks messages read over the socket (read_receipt).
         """
         page = parse_page_params(request.query_params)
         thread = self._get_own_thread(request.user)
         msgs = thread.messages.select_related(*MESSAGE_RELATED)
-
-        # Mark inbound staff messages as read now that the client is viewing them
-        data = serialize_history(msgs, page)
-        thread.messages.filter(is_read=False, sender__is_staff=True).update(is_read=True)
-        return Response(data)
+        return Response(serialize_history(msgs, page))
 
     @action(detail=False, methods=['get'], url_path='team-stats')
     def team_stats(self, request):

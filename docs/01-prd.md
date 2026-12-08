@@ -166,6 +166,8 @@ Phase 5 ships in two slices: 5a) token sweep and dead-code removal ✅, 5b) Ligh
 
 Phase 6 (public seller profiles) ships in three slices: 6a) backend API ✅, 6b) seller editor and `/admin/sellers` ✅, 6c) public pages `/sellers` and `/sellers/<slug>`, seller links and sitemap ✅. **Phase 6 is done.** Follow-ups: ~~R20 (blog commenter emails) and R21 (full names on `/public/reviews/`)~~ fixed 2026-12-08; ~~R22 (comment avatars matched by a typed email)~~ fixed 2026-12-08; a banner image, social links and slug redirect history.
 
+Phase 7 (chat: client↔seller conversations next to Dr Python Support, [ADR-0014](adr/0014-client-seller-conversations.md)) ships in four slices: 7a) backend: thread kinds, sender roles, `/client/chat/` and `/seller/chat/`, only clients start a conversation, explicit read, notices, system notices ✅ (in review), 7b) one live connection per tab, presence counted per connection, a repeating typing signal, 7c) the two-tab Messages screen for clients and sellers, **Message** buttons (seller profile, service, project) that open the chat in the dashboard, the unread badge and site widget on the shared connection, 7d) the admin inbox (Client or Seller label on each support message, read-only client↔seller conversations), docs and a two-browser review.
+
 Phases 3 and 4 share `components/dashboard/**`, so shared pieces (Sidebar, Topbar, Settings) are migrated once in phase 3.
 
 ### P2 — platform

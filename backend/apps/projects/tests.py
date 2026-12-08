@@ -249,7 +249,9 @@ class ProjectLifecycleTests(TestCase):
             self.assertEqual(self.patch({"status": "completed"}).status_code, status.HTTP_200_OK)
         msgs = list(self.messages())
         self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0].sender, self.staff)
+        # A system notice from Dr Python, whoever completed the project.
+        self.assertIsNone(msgs[0].sender)
+        self.assertEqual(msgs[0].sender_role, "system")
         self.assertIn(self.project.id, msgs[0].text)
         self.assertIn("is complete", msgs[0].text)
 

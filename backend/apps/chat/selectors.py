@@ -3,11 +3,11 @@ Read-side queries for chat: conversation summaries for list views and paged
 message history. Summaries are annotations (subqueries), so a list costs a
 fixed number of queries however many rows it has.
 """
-from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, Exists, IntegerField, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 
-from .models import ChatMessage, ChatThread, GuestChatMessage
+from .models import MEMBER_ROLES, ChatMessage, ChatThread, GuestChatMessage
 
 ATTACHMENT_ONLY_TEXT = "Sent an attachment"
 
@@ -16,25 +16,29 @@ MAX_PAGE_SIZE = 100
 
 def chat_summary_annotations(user_field):
     """
-    Annotations describing the chat thread of the user in `user_field` (a field on
+    Annotations describing the support thread of the user in `user_field` (a field on
     the annotated model holding a user id, e.g. "user_id" on a profile or
-    "client_id" on a thread). Read them back with `chat_summary`.
+    "client_id" on a thread). Read them back with `chat_summary`. Unread means the
+    member's messages that staff haven't read.
     """
     user = OuterRef(user_field)
-    messages = ChatMessage.objects.filter(thread__client_id=user).order_by("-created_at", "-id")
+    support = {"thread__client_id": user, "thread__kind": ChatThread.Kind.SUPPORT}
+    messages = ChatMessage.objects.filter(**support).order_by("-created_at", "-id")
     unread = (
-        ChatMessage.objects.filter(thread__client_id=user, is_read=False, sender__is_staff=False)
+        ChatMessage.objects.filter(**support, is_read=False, sender_role__in=MEMBER_ROLES)
         .order_by()
         .values("thread__client_id")
         .annotate(n=Count("id"))
         .values("n")
     )
     return {
-        "chat_thread_pk": Subquery(ChatThread.objects.filter(client_id=user).values("id")[:1]),
+        "chat_thread_pk": Subquery(
+            ChatThread.objects.filter(client_id=user, kind=ChatThread.Kind.SUPPORT).values("id")[:1]
+        ),
         "chat_unread": Coalesce(Subquery(unread, output_field=IntegerField()), 0),
         "chat_last_text": Subquery(messages.values("text")[:1]),
         "chat_last_at": Subquery(messages.values("created_at")[:1]),
-        "chat_last_from_staff": Subquery(messages.values("sender__is_staff")[:1]),
+        "chat_last_role": Subquery(messages.values("sender_role")[:1]),
         "chat_last_is_read": Subquery(messages.values("is_read")[:1]),
     }
 
@@ -51,10 +55,55 @@ def chat_summary(obj):
         last = {
             "text": obj.chat_last_text or ATTACHMENT_ONLY_TEXT,
             "timestamp": obj.chat_last_at.isoformat(),
-            "from_client": not obj.chat_last_from_staff,
+            "from_client": obj.chat_last_role in MEMBER_ROLES,
+            "sender_role": obj.chat_last_role,
             "is_read": obj.chat_last_is_read,
         }
     return obj.chat_thread_pk, obj.chat_unread, last
+
+
+def member_thread_annotations(user):
+    """
+    For a member's list of threads: whether a thread has any message, how many of the
+    other side's messages `user` hasn't read, and the last message. Unread is worked out
+    per kind: in a support thread the team's messages, in a direct thread the other
+    party's (anything not sent by `user`).
+    """
+    thread = OuterRef("pk")
+    messages = ChatMessage.objects.filter(thread_id=thread).order_by("-created_at", "-id")
+    unread_q = Q(thread_id=thread, is_read=False) & (
+        Q(thread__kind=ChatThread.Kind.SUPPORT, sender_role__in=("staff", "system"))
+        | Q(thread__kind=ChatThread.Kind.DIRECT) & ~Q(sender_id=user.pk)
+    )
+    unread = (
+        ChatMessage.objects.filter(unread_q)
+        .order_by()
+        .values("thread_id")
+        .annotate(n=Count("id"))
+        .values("n")
+    )
+    return {
+        "has_messages": Exists(ChatMessage.objects.filter(thread_id=thread)),
+        "unread_n": Coalesce(Subquery(unread, output_field=IntegerField()), 0),
+        "last_text": Subquery(messages.values("text")[:1]),
+        "last_at": Subquery(messages.values("created_at")[:1]),
+        "last_role": Subquery(messages.values("sender_role")[:1]),
+        "last_sender_id": Subquery(messages.values("sender_id")[:1]),
+        "last_is_read": Subquery(messages.values("is_read")[:1]),
+    }
+
+
+def member_last_message(obj, user):
+    """The last-message block of a thread annotated with `member_thread_annotations`."""
+    if obj.last_at is None:
+        return None
+    return {
+        "text": obj.last_text or ATTACHMENT_ONLY_TEXT,
+        "timestamp": obj.last_at.isoformat(),
+        "sender_role": obj.last_role,
+        "from_me": obj.last_sender_id == user.pk,
+        "is_read": obj.last_is_read,
+    }
 
 
 def guest_summary_annotations():

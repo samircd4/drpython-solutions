@@ -439,10 +439,10 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 
 | Method | Path                                          | Auth | Description                                             |
 | ------ | --------------------------------------------- | ---- | ------------------------------------------------------- |
-| GET    | `/client/communications/messages/`            | 👤   | My thread history. Optional `?limit=1..100&before=<message id>` → `{results, has_more}` (see below) |
+| GET    | `/client/communications/messages/`            | 👤   | My support thread history (created if missing). Optional `?limit=1..100&before=<message id>` → `{results, has_more}` (see below). **Marks nothing read** (it did until 2026-12-08). Kept for the current dashboard; new code uses `/client/chat/` |
 | POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB; optional `reply_to`: a message id in your own thread, else 400). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
 | GET    | `/client/communications/team-stats/`          | 👤   | Your own totals with us for the chat info card: `{team_timezone, client, seller}` (see below) |
-| GET    | `/admin/communications/`                      | 🛡️   | All client threads (unread count, last message). Summaries are subquery annotations: the query count doesn't grow with rows |
+| GET    | `/admin/communications/`                      | 🛡️   | Support threads of clients and sellers (client↔seller conversations are not listed) (unread count, last message). Summaries are subquery annotations: the query count doesn't grow with rows |
 | GET    | `/admin/communications/{id}/`                 | 🛡️   | Thread                                                  |
 | GET    | `/admin/communications/{id}/messages/`        | 🛡️   | History (marks the client's messages read). Optional paging as for the client endpoint; the admin inbox loads 50 at a time |
 | POST   | `/admin/communications/{id}/send_message/`    | 🛡️   | Admin reply (same `text`/`attachment`/`reply_to` rules, broadcast live) |
@@ -454,9 +454,25 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 | POST   | `/admin/guest-communications/{id}/reply/`     | 🛡️   | Reply to a guest                                        |
 | POST   | `/admin/guest-communications/{id}/mark_read/` | 🛡️   | Mark read                                               |
 
-**Chat message shape** (REST and the `ws/chat/` `{"message": …}` frame): `id, text, attachment, attachment_name, attachment_size, is_read, timestamp, from_client`, plus
-- `sender`: `{name, avatar}` (full name or username; avatar is a media path or `null`).
-- `reply_to`: `null`, or `{id, text (first 140 characters), attachment_name, from_client, sender_name}` of the quoted message. It turns `null` if the original is deleted.
+**Client and seller conversations** ([ADR-0014](adr/0014-client-seller-conversations.md)). The same endpoints exist under `/client/chat/` (👤 any signed-in non-staff user) and `/seller/chat/` (👤 with a seller profile); the prefix is the dashboard mode. Staff get 403 here: they use the admin inbox.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| GET  | `…/chat/support/` | The support thread: `{thread_id (null until the first message), unread_count, last_message, staff_online}`. Creates nothing |
+| POST | `…/chat/support/messages/` | Write to the team (`text` and/or `attachment`, optional `reply_to`). Creates the thread with the first message. The message's `sender_role` is the mode (`client` or `seller`) → `201 {thread_id, message}` |
+| GET  | `…/chat/threads/` | Direct conversations on this side that have at least one message, newest first: `[{id, kind, other: {user_id, role, name, avatar, seller_id, seller_slug}, unread_count, last_message: {text, timestamp, sender_role, from_me, is_read}, updated_at}]`. A client sees sellers (`seller_slug` only while the profile is public), a seller sees clients (as "First L.") |
+| GET  | `…/chat/threads/{id}/messages/` | History of one of the caller's threads (support or direct on this side), paged like the endpoints above. Marks nothing read |
+| POST | `…/chat/threads/{id}/messages/` | Write in it. A seller can only answer: the thread must already exist, and only a client starts one |
+| POST | `…/chat/threads/{id}/read/` | The conversation is on screen: mark the other side's messages read, send a read receipt if anything changed, and read its message notices → `{marked_read}` |
+| GET  | `/client/chat/sellers/{SLR-id or slug}/` | `{seller: {seller_id, seller_slug, user_id, name, avatar}, thread_id}` for opening a conversation. 404 for a seller the client can't reach |
+| POST | `/client/chat/sellers/{SLR-id or slug}/messages/` | Write to a seller, starting the conversation if needed → `201 {thread_id, message}`. Allowed for a public seller, the seller of one of the client's projects, or one they already talk to; anyone else is 404; writing to yourself is 400. A failed first message leaves no thread. An account with only a seller profile gets a client profile. **There is no seller equivalent** |
+
+Every message in a direct conversation notifies the other side (`chat_message` notice, link `/dashboard/comms?thread={id}`), at most one unread notice per conversation. Sends are throttled per user: `chat_message` 30/minute, plus `chat_upload` 30/hour for messages with a file (the same limits apply to `/client/communications/send_message/`, which used to allow only 30 messages an hour of any kind).
+
+**Chat message shape** (REST and the `ws/chat/` `{"message": …}` frame): `id, text, attachment, attachment_name, attachment_size, is_read, timestamp, from_client, sender_role`, plus
+- `sender_role`: `client`, `seller`, `staff` or `system`. `from_client` is true for `client` and `seller` (the member side of a support thread); in a direct conversation compare `sender.id` with your own id instead.
+- `sender`: `{id, name, avatar}` (full name or username; avatar is a media path or `null`). System notices: `{id: null, name: "Dr Python", avatar: null}`.
+- `reply_to`: `null`, or `{id, text (first 140 characters), attachment_name, from_client, sender_role, sender_name}` of the quoted message. It turns `null` if the original is deleted.
 
 **Chat stats blocks** (money is integer cents of **paid** invoices; "active" = project status `active` or `on_hold`; `timezone` is `null` when unset or not a real IANA zone):
 - `client`: `{id (CLT-), projects_created, projects_completed, active_orders, total_spent_cents, timezone, country}`, or `null` without a client profile.
@@ -469,7 +485,7 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 
 | URL                                                 | Auth                        | Purpose                                                                   |
 | --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------- |
-| `ws(s)://{api}/ws/chat/{thread_id}/?token=<access>` | JWT (client owner or staff) | Client ↔ admin thread                                                     |
+| `ws(s)://{api}/ws/chat/{thread_id}/?token=<access>` | JWT (the thread's member, client or seller; or staff) | One conversation: support (member ↔ team) or direct (client ↔ seller; staff join silently and can't write) |
 | `ws(s)://{api}/ws/guest/?session_id=<uuid>`         | None (UUID)                 | Visitor chat widget. Rejected with code `4001` if `session_id` is missing |
 | `ws(s)://{api}/ws/guest-watch/?token=<access>`      | JWT, staff                  | Admin live feed of all guest sessions                                     |
 

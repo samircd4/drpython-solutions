@@ -168,8 +168,9 @@ class ChatAttachmentTests(TestCase):
 
     # ── Throttling ─────────────────────────────────────────────────────────
     def test_client_send_is_throttled(self):
-        from rest_framework.throttling import ScopedRateThrottle
-        with mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"chat_upload": "2/hour"}):
+        from rest_framework.throttling import SimpleRateThrottle
+        rates = {"chat_message": "2/hour", "chat_upload": "30/hour"}
+        with mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", rates):
             self.api.force_authenticate(self.client_a)
             for _ in range(2):
                 self.assertEqual(
@@ -178,6 +179,22 @@ class ChatAttachmentTests(TestCase):
                 )
             res = self.api.post(CLIENT_SEND_URL, {"text": "x"}, format="multipart")
             self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_the_upload_limit_counts_only_files(self):
+        """Text messages aren't held to the hourly upload limit (they used to be: 30 messages an hour)."""
+        from rest_framework.throttling import SimpleRateThrottle
+        rates = {"chat_message": "100/hour", "chat_upload": "1/hour"}
+        with mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", rates):
+            self.api.force_authenticate(self.client_a)
+            ok = self.api.post(CLIENT_SEND_URL, {"attachment": pdf_file()}, format="multipart")
+            self.assertEqual(ok.status_code, status.HTTP_201_CREATED)
+            again = self.api.post(CLIENT_SEND_URL, {"attachment": pdf_file()}, format="multipart")
+            self.assertEqual(again.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            for _ in range(3):
+                self.assertEqual(
+                    self.api.post(CLIENT_SEND_URL, {"text": "x"}, format="multipart").status_code,
+                    status.HTTP_201_CREATED,
+                )
 
 
 class AdminThreadLookupTests(TestCase):
@@ -406,5 +423,6 @@ class ChatListAndPagingTests(TestCase):
         page = self.api.get(CLIENT_MESSAGES_URL, {"limit": 2}).json()
         self.assertEqual(len(page["results"]), 2)
         self.assertTrue(page["has_more"])
-        # Reading marks staff messages read.
-        self.assertFalse(ChatMessage.objects.filter(thread=thread, sender=self.staff, is_read=False).exists())
+        # Loading history marks nothing read: the unread badge and the site widget load it
+        # in the background. The open conversation marks messages read over the socket.
+        self.assertTrue(ChatMessage.objects.filter(thread=thread, sender=self.staff, is_read=False).exists())

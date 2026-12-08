@@ -63,7 +63,7 @@ class ReplyRestTests(MuteChannelLayerMixin, TestCase):
         self.assertEqual(body["reply_to"]["text"], "Which plan?")
         self.assertFalse(body["reply_to"]["from_client"])
         self.assertEqual(body["reply_to"]["sender_name"], "Sam")
-        self.assertEqual(body["sender"], {"name": "Ada Lovelace", "avatar": None})
+        self.assertEqual(body["sender"], {"id": self.client_a.pk, "name": "Ada Lovelace", "avatar": None})
         self.assertEqual(ChatMessage.objects.get(pk=body["id"]).reply_to_id, self.original.id)
 
     def test_client_cannot_quote_another_thread(self):

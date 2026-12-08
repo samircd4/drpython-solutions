@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, CheckCheck, CircleCheck, FileText, Flag, Receipt, Star, Wallet } from 'lucide-react';
+import { Bell, CheckCheck, CircleCheck, FileText, Flag, MessageSquare, Receipt, Star, Wallet } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,6 +32,7 @@ const KIND_ICON = {
     project_status: Flag,
     milestone_updated: CircleCheck,
     review_received: Star,
+    chat_message: MessageSquare,
 };
 
 /** Bell menu in the client/seller header: the active role's notices, newest first. */

@@ -57,9 +57,13 @@ def check_stage_change(project, new_stage=None, new_status=None):
 
 
 def _notify_client_completed(project, actor):
-    """Post a fixed completion message into the client's chat thread once the update commits."""
-    from apps.chat.models import ChatThread
-    from apps.chat.services import create_chat_message
+    """Post a fixed completion notice into the client's support thread once the update commits.
+
+    It is a system message: whoever completed the project (staff or the seller), the notice
+    comes from Dr Python, not from that person.
+    """
+    from apps.chat.models import ChatMessage
+    from apps.chat.services import create_chat_message, support_thread_for
 
     client_user = getattr(project.client, "user", None)
     if not client_user:
@@ -71,8 +75,8 @@ def _notify_client_completed(project, actor):
 
     def send():
         try:
-            thread, _ = ChatThread.objects.get_or_create(client=client_user)
-            create_chat_message(thread, actor, text)
+            thread = support_thread_for(client_user, create=True)
+            create_chat_message(thread, None, text, role=ChatMessage.Role.SYSTEM)
         except Exception:  # the project is already saved; a failed notice must not turn it into a 500
             logger.exception("Could not send the completion message for project %s", project.id)
 

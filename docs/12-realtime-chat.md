@@ -2,10 +2,10 @@
 
 Django Channels powers two kinds of conversation:
 
-| | Client threads | Guest sessions |
+| | Member threads | Guest sessions |
 |---|---|---|
-| Who | Logged-in client ↔ staff | Anonymous visitor ↔ staff |
-| Model | `ChatThread` (one per client user) + `ChatMessage` | `GuestChatSession` (UUID) + `GuestChatMessage` |
+| Who | **Support**: a signed-in client or seller ↔ staff. **Direct**: a client ↔ a seller (staff read only) | Anonymous visitor ↔ staff |
+| Model | `ChatThread` (`kind` support or direct, [ADR-0014](adr/0014-client-seller-conversations.md)) + `ChatMessage` (with `sender_role`) | `GuestChatSession` (UUID) + `GuestChatMessage` |
 | Socket | `/ws/chat/{thread_id}/?token=` | `/ws/guest/?session_id=` (visitor), `/ws/guest-watch/?token=` (staff) |
 | Group | `chat_{thread_id}` | Per-session group + a staff watch group |
 | Attachments | Yes (`chat_attachments/`, through REST) | No |
@@ -29,17 +29,21 @@ consumers ──group_send──> channel layer ──> every consumer in the gr
 
 ## 2. Client thread lifecycle
 
-1. A client gets `chat_thread_id` from `/auth/me/` (the thread is created on demand).
+**Thread kinds.** A member has one **support** thread with the team, shared by the client and seller dashboards; each message records the mode it was sent in (`sender_role` `client` or `seller`). A **direct** thread joins one client and one seller. Only the client can open it, by sending the first message (`POST /client/chat/sellers/{ref}/messages/`); the seller can only answer. Staff can read direct threads (their socket joins without presence or typing) but can't write in them. Every send, over REST or the socket, goes through `services.post_message`, which decides who may write and in which role. Endpoints: [09-api.md](09-api.md) (`/client/chat/…`, `/seller/chat/…`).
+
+**Read state.** Each side marks the other side's messages read: in a support thread the member reads `staff` and `system` messages and staff read `client` and `seller` ones; in a direct thread the client and the seller read each other's. Loading history never marks anything read. `POST …/threads/{id}/read/` or the socket's `read_receipt` does, and sends a receipt only when something changed. The admin inbox's history endpoint still marks the member's messages read when staff open the conversation.
+
+1. A client gets `chat_thread_id` (their support thread) from `/auth/me/` (the thread is created on demand).
 2. The frontend loads history over REST with `GET /client/communications/messages/` (whole history, or a page with `?limit=&before=`, see [09-api.md](09-api.md)). The admin inbox loads 50 messages at a time (`useInfiniteQuery`; **Load older messages** fetches the page before) and writes socket messages into the newest page (`appendToPages` in `lib/admin-inbox.js`).
 3. It opens `ws/chat/{thread_id}/?token=<access>` (the thread id must be numeric). The consumer checks that the user owns the thread or is staff (`4001` anonymous, `4003` not allowed), joins `chat_{id}` and broadcasts `presence: online`.
-4. Sending `{"message": "…"}` goes through `services.create_chat_message`, the same path as REST: **sender = the socket's user**, text capped at 5,000 characters, then broadcast to `chat_{id}` and `guest_admin_watch`. Each user may send **20 messages a minute** over sockets. A refused message gets `{"type": "error", "detail": "…"}` back on the sender's socket only. To reply to a message, add `"reply_to": <message id>` (an integer; it must be in the same thread, or the frame gets an error). REST sends take the same `reply_to` form field. Messages carry `sender` and a `reply_to` preview ([09-api.md](09-api.md)).
+4. Sending `{"message": "…"}` goes through `services.post_message`, the same path as REST: **sender = the socket's user**, refused with an error frame where they may not write (staff in a direct thread), text capped at 5,000 characters, then broadcast to `chat_{id}` and `guest_admin_watch`. Each user may send **20 messages a minute** over sockets. A refused message gets `{"type": "error", "detail": "…"}` back on the sender's socket only. To reply to a message, add `"reply_to": <message id>` (an integer; it must be in the same thread, or the frame gets an error). REST sends take the same `reply_to` form field. Messages carry `sender` and a `reply_to` preview ([09-api.md](09-api.md)).
 5. `{"type": "typing", "is_typing": bool}`, `{"type": "presence", "status": "online"|"offline"}` and `{"type": "read_receipt"}` are relayed as `chat_event`. **The server builds these events itself**: `is_typing` must be `true` to count, `status` must be `online` or `offline`, and `is_staff` / `sender_id` always come from the socket's user, so a client can't pose as staff. Any other field, unknown event type or non-JSON frame is ignored. Read receipts set `is_read` on the other side's messages.
 6. On disconnect, the consumer broadcasts `presence: offline` and `typing: false`.
 
 Attachments go through REST (`POST /client/communications/send_message/` or the admin `send_message`) as multipart. Both call `apps/chat/services.py` (`create_client_message` / `create_chat_message`), which validates the file, saves the message and **broadcasts it** to `chat_{thread_id}` (`chat_message`) and `guest_admin_watch` (`client_message`), so the other side sees it live. The REST response and the WebSocket echo share the message `id`; clients dedupe by id.
 
 - **Allowed:** `png jpg jpeg webp gif pdf txt csv docx xlsx zip`, max **10 MB**, one file per message. The server checks the real content (Pillow `verify()` for images, `%PDF-` for PDFs, the zip signature for DOCX/XLSX/ZIP, no NUL bytes in TXT/CSV), not the browser's content type. Text is capped at 5,000 characters.
-- **Client throttle:** `ScopedRateThrottle` scope `chat_upload`, 30/hour per user (`REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`). Set in `ClientChatViewSet.get_throttles` because the client routes use explicit `as_view()`.
+- **Client and seller throttles:** `chat_message` 30/minute for every REST send and `chat_upload` 30/hour for sends with a file, per user (`apps/chat/throttles.py`, rates in `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`). Until 2026-12-08 every send counted against the upload limit, so a client could send only 30 messages an hour.
 - **Payload:** messages now include `attachment` (media URL), `attachment_name` and `attachment_size` (bytes, `null` if the file is missing).
 - **Guests can't attach files** (owner decision 2026-12-02). `GuestChatMessage` has no attachment field; the widget's paperclip links guests to sign-in.
 
