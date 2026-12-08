@@ -1,5 +1,7 @@
 # Real-time Chat
 
+New to the chat? Start with the plain-language [overview](chat-overview.md): the stack, how a message travels, current features and how to watch the sockets locally.
+
 Django Channels powers two kinds of conversation:
 
 | | Member threads | Guest sessions |
