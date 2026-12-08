@@ -24,7 +24,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ### Security
 - **R20 fixed:** the public blog comments endpoint no longer returns commenters' email addresses (on comments, replies or the POST response). Staff moderation still shows them.
 - **R21 fixed:** `/public/reviews/` shows project reviewers as "First L." (or "Client"), like seller profiles, instead of their full name or username.
-- Logged R22 (Low): public comment avatars are matched by the email the commenter types, so a member's avatar can be shown on someone else's comment.
+- **R22 fixed:** a blog comment shows a member's avatar only when that member posted it while signed in (`BlogComment.author`, `cms.0007`). Typing someone else's email no longer borrows their avatar. Comments posted before this show initials.
 - Two existing leaks logged as R20 (commenter emails on the public blog comments endpoint) and R21 (full client names on `/public/reviews/`).
 
 ### Changed

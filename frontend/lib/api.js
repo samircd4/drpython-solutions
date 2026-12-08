@@ -741,10 +741,11 @@ export const api = {
     },
 
     async createBlogComment(identifier, commentData) {
+        // Signed in: send the token so the comment is linked to the member and shows their avatar.
         return request(`/public/blog/${encodeURIComponent(identifier)}/comments/`, {
             method: "POST",
             body: JSON.stringify(commentData),
-            skipAuth: true,
+            skipAuth: !isAuthenticated(),
         });
     },
 

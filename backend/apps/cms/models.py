@@ -208,6 +208,14 @@ class BlogComment(models.Model):
     )
     author_name = models.CharField(max_length=100)
     author_email = models.EmailField(blank=True, null=True)
+    # Set only from the signed-in request user, never from the payload (R22).
+    author = models.ForeignKey(
+        "users.CustomUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="blog_comments",
+    )
     content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
     is_approved = models.BooleanField(default=True)

@@ -47,6 +47,7 @@ erDiagram
     BlogPost }o--o{ TechTag : tags
     BlogPost ||--o{ BlogComment : comments
     BlogComment ||--o{ BlogComment : replies
+    CustomUser |o--o{ BlogComment : "signed-in author"
 ```
 
 `Lead` stands alone, except for an optional `seller` FK set when it comes from a seller's public profile. Converting a lead creates a user, a `ClientProfile` and a `Project` (`/admin/leads/{id}/convert/`).
@@ -110,7 +111,7 @@ erDiagram
 | `TechTag` | name (unique) |
 | `PortfolioItem` | `id` `PF-NNN`, title, slug, category (`web_scraping`, `ecommerce`, `api_automation`), client_name, author, description, challenge, solution, content_markdown, image (upload) or cover_image_url, `gallery` (JSON list of up to 12 image URLs, `cms.0004`), `technologies` (JSON), tags, impact_metric, live_url, github_url, is_published, created_at, `updated_at` (`auto_now`, `cms.0005`; existing rows backfilled from created_at in `cms.0006`). The API adds `cover_url` (upload first, then the URL) |
 | `BlogPost` | `id` `BLG-NNN`, title, slug, content_markdown, featured_image (upload), cover_image_url and `gallery` (JSON list of up to 12 image URLs; both `cms.0004`), author, `published`, published_at, created_at, `updated_at` (`auto_now`, `cms.0005`; backfilled from published_at or created_at in `cms.0006`; view and like counters use `.update()` and don't touch it), views_count, likes_count, tags. The API adds `cover_url` (featured_image first, then cover_image_url) |
-| `BlogComment` | post, `parent` (self, for threads), author_name, author_email, content, is_approved |
+| `BlogComment` | post, `parent` (self, for threads), author_name, author_email, `author` → CustomUser (nullable, `SET_NULL`, `cms.0007`; set only when the commenter was signed in, and the only source of the comment's avatar), content, is_approved |
 
 ### leads
 | Model | Key fields |

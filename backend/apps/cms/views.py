@@ -163,7 +163,7 @@ class PublicBlogCommentListView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        comments = post.comments.filter(is_approved=True, parent__isnull=True)
+        comments = post.comments.filter(is_approved=True, parent__isnull=True).select_related("author")
         serializer = BlogCommentSerializer(comments, many=True)
         return Response(serializer.data)
 
@@ -181,7 +181,9 @@ class PublicBlogCommentListView(APIView):
 
         serializer = BlogCommentSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save(post=post)
+            # The avatar comes from this link, so only a signed-in request sets it (R22).
+            author = request.user if request.user.is_authenticated else None
+            serializer.save(post=post, author=author)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
