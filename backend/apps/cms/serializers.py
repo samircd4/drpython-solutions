@@ -1,5 +1,6 @@
+from urllib.parse import quote
+
 from rest_framework import serializers
-from apps.users.models import CustomUser
 from .models import TechTag, PortfolioItem, BlogPost, BlogComment
 from .services import MAX_GALLERY_IMAGES, MAX_TAG_LENGTH, MAX_TAGS_PER_ENTRY, resolve_tag_names
 
@@ -146,15 +147,15 @@ class BlogCommentSerializer(serializers.ModelSerializer):
 
     def get_replies(self, obj):
         if obj.replies.exists():
-            return BlogCommentSerializer(obj.replies.filter(is_approved=True).order_by("created_at"), many=True).data
+            replies = obj.replies.filter(is_approved=True).select_related("author").order_by("created_at")
+            return BlogCommentSerializer(replies, many=True).data
         return []
 
     def get_author_avatar_url(self, obj):
-        if obj.author_email:
-            user = CustomUser.objects.filter(email__iexact=obj.author_email).first()
-            if user and user.avatar:
-                return user.avatar.url
-        name = obj.author_name or "Engineer"
+        # Only the member who posted while signed in, never a match on the typed email (R22).
+        if obj.author_id and obj.author.avatar:
+            return obj.author.avatar.url
+        name = quote(obj.author_name or "Engineer", safe="")
         return f"https://ui-avatars.com/api/?name={name}&background=0d9488&color=fff&bold=true"
 
 

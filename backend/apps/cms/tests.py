@@ -440,3 +440,42 @@ class PublicCommentPrivacyTests(CmsAdminBase):
         self.as_staff()
         res = self.api.get(f"/admin/cms/blog/{self.post.id}/comments/")
         self.assertIn("ann@x.com", res.content.decode())
+
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA)
+class CommentAvatarSpoofTests(CmsAdminBase):
+    """R22: a comment shows a member's avatar only when that member posted it while signed in."""
+
+    def setUp(self):
+        super().setUp()
+        self.buyer.avatar = png_upload("buyer.png")
+        self.buyer.save()
+        self.url = f"/public/blog/{self.post.slug}/comments/"
+
+    def _avatar_of(self, name):
+        rows = self.client.get(self.url).json()
+        return next(r["author_avatar_url"] for r in rows if r["author_name"] == name)
+
+    def test_typing_a_members_email_does_not_borrow_their_avatar(self):
+        res = self.client.post(self.url, {"author_name": "Mallory", "author_email": "b@x.com", "content": "Hi"}, format="json")
+        self.assertEqual(res.status_code, 201)
+        self.assertIsNone(BlogComment.objects.get(author_name="Mallory").author)
+        self.assertNotIn("buyer", self._avatar_of("Mallory"))
+
+    def test_signed_in_member_gets_their_own_avatar(self):
+        self.api.force_authenticate(self.buyer)
+        res = self.api.post(self.url, {"author_name": "Buyer", "content": "Hi"}, format="json")
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(BlogComment.objects.get(author_name="Buyer").author, self.buyer)
+        self.assertIn("buyer", self._avatar_of("Buyer"))
+
+    def test_author_cannot_be_set_from_the_payload(self):
+        res = self.client.post(
+            self.url, {"author_name": "Eve", "content": "Hi", "author": self.buyer.pk}, format="json"
+        )
+        self.assertEqual(res.status_code, 201)
+        self.assertIsNone(BlogComment.objects.get(author_name="Eve").author)
+
+    def test_placeholder_avatar_encodes_the_name(self):
+        BlogComment.objects.create(post=self.post, author_name="A&B=C D", content="x")
+        self.assertIn("name=A%26B%3DC%20D&", self._avatar_of("A&B=C D"))
