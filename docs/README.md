@@ -31,6 +31,7 @@ For a new feature or a new project, write the documents in this order. Each one 
 | 10 | [Auth & Security](10-auth-security.md) | JWT, 2FA, Google OAuth, roles, CORS, known risks |
 | 11 | [Payments](11-payments.md) | Stripe proposals → invoices → checkout → webhook |
 | 12 | [Real-time Chat](12-realtime-chat.md) | Channels, Redis, client threads, guest sessions |
+| 12a | [Chat overview](chat-overview.md) | Plain-language tour: stack, message flow, features, how to see the sockets |
 | 13 | [Setup](13-setup.md) | Local and Docker setup, seeding, troubleshooting |
 | 14 | [Configuration](14-configuration.md) | Every environment variable |
 | 15 | [Deployment](15-deployment.md) | Production topology, release steps, rollback |
