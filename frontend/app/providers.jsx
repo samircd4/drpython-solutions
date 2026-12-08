@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import { UserSocketProvider } from '@/components/chat/UserSocketProvider';
 
 export default function Providers({ children }) {
     // One client per browser session; created lazily so it is not shared across SSR requests.
@@ -21,7 +22,8 @@ export default function Providers({ children }) {
 
     return (
         <QueryClientProvider client={queryClient}>
-            {children}
+            {/* One ws/me/ socket per tab for a signed-in client or seller (badge, widget, Messages). */}
+            <UserSocketProvider>{children}</UserSocketProvider>
             {process.env.NODE_ENV === 'development' ? <ReactQueryDevtools initialIsOpen={false} /> : null}
         </QueryClientProvider>
     );

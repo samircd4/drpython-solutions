@@ -9,7 +9,7 @@ Django Channels powers two kinds of conversation:
 | Socket | `/ws/chat/{thread_id}/?token=` | `/ws/guest/?session_id=` (visitor), `/ws/guest-watch/?token=` (staff) |
 | Group | `chat_{thread_id}` | Per-session group + a staff watch group |
 | Attachments | Yes (`chat_attachments/`, through REST) | No |
-| Client UI | `components/dashboard/Communications.jsx` over `hooks/useClientChat.js`, with the shared `components/chat/*` | `components/Chatbot.jsx` + `components/chat/` |
+| Client UI | `components/chat/messages/MessagesTab.jsx` over `hooks/useMemberChat.js` and the shared `ws/me/` socket (`components/chat/UserSocketProvider.jsx`), with the shared `components/chat/*` | `components/Chatbot.jsx` + `components/chat/` |
 | Admin UI | `components/admin/inbox/*` over `hooks/useAdminInbox.js`, `/admin/communications` | same inbox, "Visitors" tab |
 
 ## 1. Infrastructure
@@ -40,7 +40,7 @@ consumers ──group_send──> channel layer ──> every consumer in the gr
 5. `{"type": "typing", "is_typing": bool}`, `{"type": "presence", "status": "online"|"offline"}` and `{"type": "read_receipt"}` are relayed as `chat_event`. **The server builds these events itself**: `is_typing` must be `true` to count, `status` must be `online` or `offline`, and `is_staff` / `sender_id` always come from the socket's user, so a client can't pose as staff. Any other field, unknown event type or non-JSON frame is ignored. Read receipts set `is_read` on the other side's messages.
 6. On disconnect, the consumer broadcasts `typing: false`, and `presence: offline` only when it is true: the user's last socket closed (for staff, the team's last). Closing one of two tabs, or staff moving between threads in the inbox, says nothing.
 
-`ws/chat/{id}/` is the old per-thread socket, kept for the current dashboard and admin inbox until slices 7c and 7d move them to `ws/me/` (below).
+`ws/chat/{id}/` is the old per-thread socket. Since slice 7c only the admin inbox uses it, until 7d moves it to `ws/me/` (below). The client side (dashboard, widget, unread dot) uses `ws/me/`; `/client/communications/messages/` and `send_message/` are no longer called by the frontend.
 
 ### The per-user socket `ws/me/` (slice 7b)
 
@@ -89,7 +89,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 ## 4. Unread counters
 
 - Admin: `hooks/useAdminUnread.js` for the sidebar (threads + guests). The inbox keeps its lists live from `ws/guest-watch/` through `hooks/useAdminInbox.js`.
-- Client: `hooks/useBuyerCommsUnread.js`.
+- Client and seller: `useChatUnread(mode)` in `hooks/useMemberChat.js` (support `unread_count` + each conversation's), refetched whenever `ws/me/` delivers a message or a read receipt.
 - Thread list payloads include `unread_count`, `last_message` and `is_online`. `/admin/clients/`, `/admin/sellers/`, `/admin/communications/` and `/admin/guest-communications/` compute them as subquery annotations (`apps/chat/selectors.py`), so a list costs the same number of queries for 5 rows or 500. Listing never creates a thread; `chat_thread_id` stays `null` until the first message. The visitor list carries no messages; the open session loads them from `GET /admin/guest-communications/{id}/`.
 
 ## 5. Scaling and operations
@@ -99,7 +99,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 | Multiple workers | Redis layer is required. Sticky sessions aren't needed |
 | Reverse proxy | Must forward `Upgrade` and `Connection` headers for `/ws/` (see [15-deployment.md](15-deployment.md)) |
 | Timeouts | Set the proxy read timeout ≥ 1 h for idle sockets, or add client pings |
-| Reconnects | Every chat socket in the dashboards goes through `hooks/useReconnectingSocket.js`: retries after 2 s, 4 s, 8 s, 16 s, then every 30 s with no limit, and at once on `online` or when the tab becomes visible again. `4003` and `4004` are final. After a reconnect the hook's caller refetches what it may have missed (the thread history; for the inbox watch socket, the three lists and the open visitor). While a socket is down the pane shows **Reconnecting…** (`ConnectionNotice` in `components/chat/ChatPaneParts.jsx`). The public widget (`Chatbot.jsx`) still has its own reconnect code |
+| Reconnects | Every chat socket in the dashboards goes through `hooks/useReconnectingSocket.js`: retries after 2 s, 4 s, 8 s, 16 s, then every 30 s with no limit, and at once on `online` or when the tab becomes visible again. `4003` and `4004` are final. After a reconnect the hook's caller refetches what it may have missed (the thread history; for the inbox watch socket, the three lists and the open visitor). While a socket is down the pane shows **Reconnecting…** (`ConnectionNotice` in `components/chat/ChatPaneParts.jsx`). The shared `ws/me/` socket and the public widget's guest socket use the same hook, so a signed-in widget gets a fresh token on every attempt (it used to retry forever with the token it started with, and the dashboard's unread dot opened a socket that never reconnected) |
 | Token expiry | The access token in the socket URL is checked only at connect time. Each attempt takes its token from `getFreshAccessToken()` (`lib/api.js`), which refreshes one that expires within 30 s. If the refresh fails the socket stops (`closed`) and the pane asks for a reload |
 | Rate limits and presence | Counted in the Django cache (`services.hit_rate_limit`, `presence.py`'s `presence:user:{id}` and `presence:staff`). With `DEBUG=False` that is Redis (`REDIS_CACHE_URL`), shared by every worker. Presence counters change with atomic `incr` / `decr` (until 2026-12-08 the staff list was read-modified-written and a member's flag was deleted by whichever of their sockets closed first) |
 | Client IP | Guest limits key on the IP read like DRF's throttles: with `DRF_NUM_PROXIES` set, the address the last proxy appended to `X-Forwarded-For` |

@@ -265,12 +265,40 @@ export function getFullAvatarUrl(avatarUrl) {
  *   API_BASE_URL = "http://localhost:8000"  → "ws://localhost:8000/ws/chat/3/"
  *   API_BASE_URL = "https://api.drpythonsolutions.com" → "wss://api.drpythonsolutions.com/ws/chat/3/"
  */
+/** The URL prefix for a dashboard mode: 'seller' → seller, anything else → client. */
+function chatPrefix(mode) {
+    return mode === "seller" ? "seller" : "client";
+}
+
+/** `{ text, file?, replyTo? }` as the body of a chat send: multipart with a file, else JSON. */
+function chatMessageBody({ text = "", file = null, replyTo = null }) {
+    if (file) {
+        const body = new FormData();
+        if (text) body.append("text", text);
+        body.append("attachment", file);
+        if (replyTo != null) body.append("reply_to", String(replyTo));
+        return body;
+    }
+    return JSON.stringify(replyTo != null ? { text, reply_to: replyTo } : { text });
+}
+
 export function getWebSocketUrl(threadId) {
     // Replace http(s):// with ws(s):// — preserves host, port, and path prefix.
     const wsBase = API_BASE_URL
         .replace(/^https:\/\//i, 'wss://')
         .replace(/^http:\/\//i, 'ws://');
     return `${wsBase}/ws/chat/${threadId}/`;
+}
+
+/**
+ * The signed-in user's own socket: every conversation they take part in (ws/me/). Add
+ * `?token=` with an access token from getFreshAccessToken().
+ */
+export function getUserSocketUrl() {
+    const wsBase = API_BASE_URL
+        .replace(/^https:\/\//i, 'wss://')
+        .replace(/^http:\/\//i, 'ws://');
+    return `${wsBase}/ws/me/`;
 }
 
 const SOCKET_TOKEN_MIN_LIFE_MS = 30_000;
@@ -1090,20 +1118,6 @@ export const api = {
     // ─── Chat: Client & Admin Communications ─────────────────────────────────
 
     /**
-     * Load message history for a chat thread.
-     *
-     * - Staff users hit the admin endpoint (requires thread ID).
-     * - Regular clients hit their own tenant-isolated endpoint
-     *   (no ID needed — the backend resolves from request.user).
-     */
-    async getChatMessages(threadId, isStaff = false) {
-        if (isStaff) {
-            return request(`/admin/communications/${encodeURIComponent(threadId)}/messages/`);
-        }
-        return request('/client/communications/messages/');
-    },
-
-    /**
      * [Admin] One page of a client's or seller's thread, newest first by page.
      * GET /admin/communications/{threadId}/messages/?limit=&before=
      * → { results: [oldest … newest], has_more }. Pass the oldest loaded id as `before`
@@ -1137,17 +1151,6 @@ export const api = {
     },
 
     /**
-     * [Client/Seller] One page of the caller's own thread with the team.
-     * GET /client/communications/messages/?limit=&before= → { results: [oldest … newest], has_more }.
-     * Loading it marks the team's messages read.
-     */
-    async getClientChatMessagesPage({ limit = 50, before = null } = {}) {
-        const params = new URLSearchParams({ limit: String(limit) });
-        if (before != null) params.set('before', String(before));
-        return request(`/client/communications/messages/?${params}`);
-    },
-
-    /**
      * [Admin] Stats for the info card beside a conversation: the person's projects, orders,
      * money (cents) and timezone. `lookup` is a thread id, CLT-/SLR- id or username.
      * GET /admin/communications/{lookup}/peer-stats/
@@ -1165,23 +1168,6 @@ export const api = {
     },
 
     /**
-     * [Client] Send a message with a file into the caller's own thread.
-     * POST /client/communications/send_message/ (multipart). The server
-     * validates the file (images, PDF, TXT, CSV, DOCX, XLSX, ZIP; max 10 MB)
-     * and broadcasts the saved message over the thread's WebSocket.
-     */
-    async sendChatMessageWithAttachment(text, file, replyTo = null) {
-        const body = new FormData();
-        if (text) body.append("text", text);
-        if (file) body.append("attachment", file);
-        if (replyTo != null) body.append("reply_to", String(replyTo));
-        return request('/client/communications/send_message/', {
-            method: "POST",
-            body,
-        });
-    },
-
-    /**
      * [Admin] Send a message, optionally with one file, into a client's or seller's thread.
      * POST /admin/communications/{threadId}/send_message/ (multipart). Same file rules as the
      * client side; the server broadcasts the saved message to the thread's WebSocket.
@@ -1195,6 +1181,61 @@ export const api = {
         return request(`/admin/communications/${encodeURIComponent(threadId)}/send_message/`, {
             method: "POST",
             body,
+        });
+    },
+
+    // ─── Chat: client and seller conversations (/client/chat/, /seller/chat/) ──
+    // `mode` is the dashboard mode, 'client' or 'seller': it picks the prefix, and a
+    // message to the team is sent in that role. Payloads: docs/09-api.md.
+
+    /** The support thread: { thread_id (null until the first message), unread_count, last_message, staff_online }. */
+    async getMemberChatSupport(mode) {
+        return request(`/${chatPrefix(mode)}/chat/support/`);
+    },
+
+    /** Conversations with sellers (client mode) or clients (seller mode) that have messages, newest first. */
+    async getMemberChatThreads(mode) {
+        return request(`/${chatPrefix(mode)}/chat/threads/`);
+    },
+
+    /** One page of a thread's history → { results: [oldest … newest], has_more }. Marks nothing read. */
+    async getMemberChatMessagesPage(mode, threadId, { limit = 50, before = null } = {}) {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (before != null) params.set('before', String(before));
+        return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/messages/?${params}`);
+    },
+
+    /** Write in an existing thread → the saved message. */
+    async sendMemberChatMessage(mode, threadId, message) {
+        return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/messages/`, {
+            method: "POST",
+            body: chatMessageBody(message),
+        });
+    },
+
+    /** Write to the team, creating the support thread with the first message → { thread_id, message }. */
+    async sendMemberSupportMessage(mode, message) {
+        return request(`/${chatPrefix(mode)}/chat/support/messages/`, {
+            method: "POST",
+            body: chatMessageBody(message),
+        });
+    },
+
+    /** The conversation is on screen: mark the other side's messages read → { marked_read }. */
+    async markMemberChatRead(mode, threadId) {
+        return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/read/`, { method: "POST" });
+    },
+
+    /** [Client] A seller to message, by SLR- id or slug → { seller: {…}, thread_id }. 404 if out of reach. */
+    async getChatSeller(ref) {
+        return request(`/client/chat/sellers/${encodeURIComponent(ref)}/`);
+    },
+
+    /** [Client] Write to a seller, starting the conversation if needed → { thread_id, message }. */
+    async sendChatSellerMessage(ref, message) {
+        return request(`/client/chat/sellers/${encodeURIComponent(ref)}/messages/`, {
+            method: "POST",
+            body: chatMessageBody(message),
         });
     },
 

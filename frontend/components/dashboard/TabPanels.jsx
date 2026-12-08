@@ -1,6 +1,6 @@
 import React from 'react';
 import useDashboard from '@/hooks/useDashboard';
-import Communications from './Communications';
+import MessagesTab from '@/components/chat/messages/MessagesTab';
 import Settings from './Settings';
 import BillingTab from './BillingTab';
 import ProjectsTab from './ProjectsTab';
@@ -56,7 +56,7 @@ export default function DashboardTabPanels(props) {
 
             {/* ── Communications ── */}
             {props.activeTab === 'comms' && (
-                <Communications key="comms" isSellerMode={isSellerMode} />
+                <MessagesTab key={`comms-${activeRole}`} isSellerMode={isSellerMode} />
             )}
 
             {/* ── Billing ── */}

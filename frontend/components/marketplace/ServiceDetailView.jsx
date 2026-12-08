@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import SellerByline from '@/components/sellers/SellerByline';
+import MessageSellerButton from '@/components/chat/MessageSellerButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -270,6 +271,14 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
                         slug={service.seller?.slug}
                         className="min-h-11"
                         nameClassName="font-medium text-foreground"
+                    />
+                    {/* Signed-in members write to the seller; visitors keep the order and Contact flows. */}
+                    <MessageSellerButton
+                        sellerRef={service.seller?.seller_profile_id}
+                        label="Message seller"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-11 gap-2"
                     />
                     {summary.average != null ? (
                         <a href="#reviews" className="flex min-h-11 items-center gap-1.5 rounded-sm text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

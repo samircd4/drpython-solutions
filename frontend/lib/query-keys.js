@@ -22,6 +22,17 @@ export const queryKeys = {
         seller: (slug) => ['public', 'seller', String(slug)],
         sellerReviews: (slug, page = 1) => ['public', 'seller-reviews', String(slug), page],
     },
+    // Client and seller conversations (/client/chat/, /seller/chat/). Lists depend on the
+    // dashboard mode; a thread's messages are the same in both, so they're keyed by id only.
+    member: {
+        chat: {
+            all: ['member', 'chat'],
+            support: (mode) => ['member', 'chat', 'support', mode],
+            threads: (mode) => ['member', 'chat', 'threads', mode],
+            messages: (threadId) => ['member', 'chat', 'messages', String(threadId)],
+            seller: (ref) => ['member', 'chat', 'seller', String(ref)],
+        },
+    },
     client: {
         // Projects with their detail (files, milestones), as the buyer dashboard shows them.
         projects: ['client', 'projects'],

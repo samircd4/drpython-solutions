@@ -29,7 +29,7 @@ describe('api: chat replies and info-card stats', () => {
 
     it('adds reply_to to multipart sends', async () => {
         const file = new File(['x'], 'a.txt', { type: 'text/plain' });
-        await api.sendChatMessageWithAttachment('see file', file, 7);
+        await api.sendAdminChatMessageWithAttachment(11, 'see file', file, 7);
         expect(lastCall().init.body.get('reply_to')).toBe('7');
         expect(lastCall().init.body.get('attachment')).toBeInstanceOf(File);
 
@@ -38,10 +38,7 @@ describe('api: chat replies and info-card stats', () => {
         expect(lastCall().init.body.has('reply_to')).toBe(false);
     });
 
-    it('pages the client thread and fetches both stats endpoints', async () => {
-        await api.getClientChatMessagesPage({ limit: 50, before: 9 });
-        expect(lastCall().url).toMatch(/\/client\/communications\/messages\/\?limit=50&before=9$/);
-
+    it('fetches both stats endpoints', async () => {
         await api.getChatPeerStats('CLT-001');
         expect(lastCall().url).toMatch(/\/admin\/communications\/CLT-001\/peer-stats\/$/);
 
@@ -92,5 +89,42 @@ describe('getFreshAccessToken (WebSocket URLs)', () => {
         expect(await getFreshAccessToken()).toBeNull();
         expect(localStorage.getItem('access_token')).toBe(stale);
         expect(localStorage.getItem('refresh_token')).toBe('r.e.f');
+    });
+});
+
+describe('api: client and seller conversations', () => {
+    beforeEach(() => {
+        global.fetch = vi.fn(() => ok({}));
+        localStorage.clear();
+        localStorage.setItem('access_token', 'a.b.c');
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    const lastCall = () => {
+        const [url, init] = global.fetch.mock.calls.at(-1);
+        return { url: String(url), init };
+    };
+
+    it('picks the member chat prefix from the mode and sends files as multipart', async () => {
+        await api.getMemberChatThreads('seller');
+        expect(lastCall().url).toMatch(/\/seller\/chat\/threads\/$/);
+        await api.getMemberChatSupport('client');
+        expect(lastCall().url).toMatch(/\/client\/chat\/support\/$/);
+        await api.getMemberChatMessagesPage('client', 5, { limit: 50, before: 9 });
+        expect(lastCall().url).toMatch(/\/client\/chat\/threads\/5\/messages\/\?limit=50&before=9$/);
+
+        await api.sendMemberChatMessage('seller', 5, { text: 'Hi', replyTo: 3 });
+        expect(lastCall().url).toMatch(/\/seller\/chat\/threads\/5\/messages\/$/);
+        expect(JSON.parse(lastCall().init.body)).toEqual({ text: 'Hi', reply_to: 3 });
+
+        const file = new File(['x'], 'a.txt', { type: 'text/plain' });
+        await api.sendChatSellerMessage('SLR-001', { text: '', file });
+        expect(lastCall().url).toMatch(/\/client\/chat\/sellers\/SLR-001\/messages\/$/);
+        expect(lastCall().init.body.get('attachment')).toBeInstanceOf(File);
+        expect(lastCall().init.body.has('text')).toBe(false);
+
+        await api.markMemberChatRead('client', 5);
+        expect(lastCall().url).toMatch(/\/client\/chat\/threads\/5\/read\/$/);
+        expect(lastCall().init.method).toBe('POST');
     });
 });

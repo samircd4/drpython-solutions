@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from 'react';
 import useAuthAndUser from './useAuthAndUser';
-import useBuyerCommsUnread from './useBuyerCommsUnread';
+import { useChatUnread } from './useMemberChat';
 import { useDashboardProjects } from './useDashboardProjects';
 import { pendingBillingCounts, useDashboardBilling } from './useDashboardBilling';
 
@@ -60,6 +60,10 @@ export function useDashboardData() {
 // (useDashboardProjects, useDashboardBilling): call those where the data is shown.
 function useDashboardState() {
     const auth = useAuthAndUser();
-    const hasUnreadComms = useBuyerCommsUnread(auth.currentUser);
-    return { ...auth, userLoading: auth.loading, hasUnreadComms };
+    // Unread messages in the active mode (support + client↔seller), kept live by the shared
+    // socket (UserSocketProvider). Staff don't use these endpoints.
+    const user = auth.currentUser;
+    const mode = auth.activeRole === 'seller' ? 'seller' : 'client';
+    const unreadComms = useChatUnread(mode, { enabled: Boolean(user && !user.is_staff) });
+    return { ...auth, userLoading: auth.loading, hasUnreadComms: unreadComms > 0, unreadComms };
 }
