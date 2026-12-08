@@ -485,7 +485,8 @@ Every message in a direct conversation notifies the other side (`chat_message` n
 
 | URL                                                 | Auth                        | Purpose                                                                   |
 | --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------- |
-| `ws(s)://{api}/ws/chat/{thread_id}/?token=<access>` | JWT (the thread's member, client or seller; or staff) | One conversation: support (member ↔ team) or direct (client ↔ seller; staff join silently and can't write) |
+| `ws(s)://{api}/ws/me/?token=<access>`               | JWT, any signed-in user     | Every conversation of the user on one socket: messages, typing (with `expires_in`), read receipts, presence. Frames name a `thread_id`; see [12-realtime-chat.md](12-realtime-chat.md#the-per-user-socket-wsme-slice-7b) |
+| `ws(s)://{api}/ws/chat/{thread_id}/?token=<access>` | JWT (the thread's member, client or seller; or staff) | One conversation: support (member ↔ team) or direct (client ↔ seller; staff join silently and can't write). Kept until the dashboard and admin inbox move to `ws/me/` |
 | `ws(s)://{api}/ws/guest/?session_id=<uuid>`         | None (UUID)                 | Visitor chat widget. Rejected with code `4001` if `session_id` is missing |
 | `ws(s)://{api}/ws/guest-watch/?token=<access>`      | JWT, staff                  | Admin live feed of all guest sessions                                     |
 
@@ -499,6 +500,7 @@ Every message in a direct conversation notifies the other side (`chat_message` n
 | `{"type": "presence", …}`                                              | chat        | Presence update                         |
 | `{"type": "identify", "name": "…", "email": "…", "page": "https://…/services", "timezone": "Asia/Dhaka", "country": "Bangladesh"}` | guest | Attaches visitor details to the session (all fields optional; invalid ones dropped) |
 | `{"type": "typing" \| "read_receipt", "session_id": "…"}`              | guest-watch | Admin typing or read in a guest session |
+| `{"type": "message" \| "typing" \| "read" \| "ping", "thread_id": 12, …}` | me | See [12-realtime-chat.md](12-realtime-chat.md#the-per-user-socket-wsme-slice-7b) |
 
 **Server → client events**: `history` (guest connect), message objects, `{type: "presence", status: "online" | "offline"}`, `{type: "typing", …}`, `{type: "read_receipt", …}`. The guest-watch socket also receives `client_message`, `client_typing`, `client_presence`, `client_read_receipt` and `identify` (`session_id` plus the visitor details that changed).
 
