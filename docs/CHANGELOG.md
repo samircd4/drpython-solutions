@@ -22,6 +22,9 @@ All notable changes to this project are recorded here. The format is based on [K
 - `Service.save()` copied the seller's rating and review count onto every service, overwriting the service's own. `Service.update_rating_and_reviews_count()` raised `NameError` (`ProjectReview` not imported), so any `ServiceReview` save crashed and the public detail view silently skipped the refresh. A service with no reviews now has rating 0, not 5.0.
 
 ### Security
+- **R20 fixed:** the public blog comments endpoint no longer returns commenters' email addresses (on comments, replies or the POST response). Staff moderation still shows them.
+- **R21 fixed:** `/public/reviews/` shows project reviewers as "First L." (or "Client"), like seller profiles, instead of their full name or username.
+- Logged R22 (Low): public comment avatars are matched by the email the commenter types, so a member's avatar can be shown on someone else's comment.
 - Two existing leaks logged as R20 (commenter emails on the public blog comments endpoint) and R21 (full client names on `/public/reviews/`).
 
 ### Changed
