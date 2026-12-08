@@ -1,11 +1,13 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .member_views import ClientChatThreadViewSet, SellerChatThreadViewSet
-from .views import AdminChatViewSet, ClientChatViewSet, GuestChatViewSet
+from .views import AdminChatViewSet, AdminDirectChatViewSet, ClientChatViewSet, GuestChatViewSet
 
 # ── Admin chat routes (staff-only) ───────────────────────────────────────────
 admin_router = DefaultRouter()
 admin_router.register(r'communications', AdminChatViewSet, basename='admin-chat')
+# Client↔seller conversations: staff read them, never write in them.
+admin_router.register(r'direct-conversations', AdminDirectChatViewSet, basename='admin-direct-chat')
 
 # ── Guest chat routes (staff-only management of public sessions) ──────────────
 guest_router = DefaultRouter()

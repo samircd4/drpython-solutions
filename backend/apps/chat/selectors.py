@@ -106,6 +106,35 @@ def member_last_message(obj, user):
     }
 
 
+def direct_threads_for_staff():
+    """
+    Every client↔seller conversation that has a message, newest activity first, for the
+    staff's read-only view. Annotated with the message count and the last message; the
+    client, the seller and their profiles come in the same query.
+    """
+    thread = OuterRef("pk")
+    messages = ChatMessage.objects.filter(thread_id=thread).order_by("-created_at", "-id")
+    count = (
+        ChatMessage.objects.filter(thread_id=thread)
+        .order_by()
+        .values("thread_id")
+        .annotate(n=Count("id"))
+        .values("n")
+    )
+    return (
+        ChatThread.objects.filter(kind=ChatThread.Kind.DIRECT)
+        .filter(Exists(ChatMessage.objects.filter(thread_id=thread)))
+        .select_related("client", "client__client_profile", "seller", "seller__seller_profile")
+        .annotate(
+            message_n=Coalesce(Subquery(count, output_field=IntegerField()), 0),
+            last_text=Subquery(messages.values("text")[:1]),
+            last_at=Subquery(messages.values("created_at")[:1]),
+            last_role=Subquery(messages.values("sender_role")[:1]),
+        )
+        .order_by("-last_at", "-id")
+    )
+
+
 def guest_summary_annotations():
     """Unread count and last message for each GuestChatSession, as annotations."""
     session = OuterRef("pk")

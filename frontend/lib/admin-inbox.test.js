@@ -4,8 +4,10 @@ import {
     flattenPages,
     mapPages,
     olderPageParam,
+    roleTag,
     applyClientEvent,
     applyGuestEvent,
+    directName,
     displayName,
     formatRowTime,
     guestName,
@@ -179,6 +181,25 @@ describe('helpers', () => {
         expect(matchesSearch(client(), 'clt-001', 'clients')).toBe(true);
         expect(matchesSearch({ id: 'a', name: 'Guest', page_url: '/pricing' }, 'pricing', 'visitors')).toBe(true);
         expect(matchesSearch(client(), 'zzz', 'clients')).toBe(false);
+    });
+
+    it('names a client and seller conversation and searches both sides', () => {
+        const row = {
+            client: { name: 'Ada Lovelace', username: 'ada', email: 'ada@x.test', profile_id: 'CLT-001' },
+            seller: { name: 'Linus Studio', username: 'linus', email: 'linus@x.test', profile_id: 'SLR-001' },
+        };
+        expect(directName(row)).toBe('Ada Lovelace ↔ Linus Studio');
+        expect(matchesSearch(row, 'linus@', 'direct')).toBe(true);
+        expect(matchesSearch(row, 'clt-001', 'direct')).toBe(true);
+        expect(matchesSearch(row, 'grace', 'direct')).toBe(false);
+    });
+
+    it('labels member roles only', () => {
+        expect(roleTag('client')).toBe('Client');
+        expect(roleTag('seller')).toBe('Seller');
+        expect(roleTag('staff')).toBe('');
+        expect(roleTag('system')).toBe('');
+        expect(roleTag(undefined)).toBe('');
     });
 
     it('sorts by the latest message, with silent conversations last in server order', () => {

@@ -169,6 +169,52 @@ class MemberThreadSerializer(serializers.ModelSerializer):
         return member_last_message(obj, self.context['user'])
 
 
+def _staff_party(user, role):
+    """One side of a direct conversation as staff see it: full name, email and profile id."""
+    profile = getattr(user, 'client_profile' if role == 'client' else 'seller_profile', None)
+    name = user.get_full_name().strip() or user.username
+    if role == 'seller' and profile is not None:
+        name = (profile.display_name or '').strip() or name
+    return {
+        'user_id': user.pk,
+        'name': name,
+        'username': user.username,
+        'email': user.email,
+        'avatar': _avatar(user),
+        'profile_id': profile.pk if profile is not None else None,
+    }
+
+
+class AdminDirectThreadSerializer(serializers.ModelSerializer):
+    """
+    A client↔seller conversation in the staff's read-only list.
+    Expects selectors.direct_threads_for_staff() annotations.
+    """
+    client = serializers.SerializerMethodField()
+    seller = serializers.SerializerMethodField()
+    message_count = serializers.IntegerField(source='message_n', read_only=True)
+    last_message = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ChatThread
+        fields = ['id', 'client', 'seller', 'message_count', 'last_message', 'created_at', 'updated_at']
+
+    def get_client(self, obj):
+        return _staff_party(obj.client, 'client')
+
+    def get_seller(self, obj):
+        return _staff_party(obj.seller, 'seller')
+
+    def get_last_message(self, obj):
+        if obj.last_at is None:
+            return None
+        return {
+            'text': obj.last_text or ATTACHMENT_ONLY_TEXT,
+            'timestamp': obj.last_at.isoformat(),
+            'sender_role': obj.last_role,
+        }
+
+
 class GuestChatMessageSerializer(serializers.ModelSerializer):
     timestamp = serializers.DateTimeField(source='created_at', read_only=True)
 

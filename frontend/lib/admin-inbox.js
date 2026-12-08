@@ -5,9 +5,23 @@ import { formatTime, toDate } from '@/lib/chat-time';
  * Pure helpers for the admin inbox (/admin/communications). Client and seller rows come from
  * GET /admin/clients/ and /admin/sellers/ (each has user_id, chat_thread_id, unread_count,
  * last_message, is_online). Visitor rows come from GET /admin/guest-communications/.
+ * Direct rows (client↔seller, read-only for staff) come from GET /admin/direct-conversations/.
  */
 
-export const INBOX_TABS = ['clients', 'sellers', 'visitors'];
+export const INBOX_TABS = ['clients', 'sellers', 'direct', 'visitors'];
+
+const ROLE_TAGS = { client: 'Client', seller: 'Seller' };
+
+/** "Client" or "Seller": the capacity a member's message was sent in. Empty for staff and system. */
+export function roleTag(role) {
+    return ROLE_TAGS[role] ?? '';
+}
+
+/** Title for a client↔seller conversation: "Ada Lovelace ↔ Sid Studio". */
+export function directName(row) {
+    if (!row) return '';
+    return `${row.client?.name || 'Client'} ↔ ${row.seller?.name || 'Seller'}`;
+}
 
 /** Name for a client or seller row. */
 export function displayName(row) {
@@ -206,9 +220,12 @@ export function sortByRecent(rows) {
 export function matchesSearch(row, query, kind) {
     const q = query.trim().toLowerCase();
     if (!q) return true;
+    const party = (p) => (p ? `${p.name || ''} ${p.username || ''} ${p.email || ''} ${p.profile_id || ''}` : '');
     const hay =
         kind === 'visitors'
             ? `${guestName(row)} ${row.email || ''} ${row.page_url || ''}`
-            : `${displayName(row)} ${row.username || ''} ${row.email || ''} ${row.id || ''}`;
+            : kind === 'direct'
+              ? `${party(row.client)} ${party(row.seller)}`
+              : `${displayName(row)} ${row.username || ''} ${row.email || ''} ${row.id || ''}`;
     return hay.toLowerCase().includes(q);
 }

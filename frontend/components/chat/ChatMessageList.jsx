@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, Check, CheckCheck, FileText, Loader2, Reply, RotateCw } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import MessageAttachment from '@/components/chat/MessageAttachment';
 import { initials } from '@/lib/admin-inbox';
@@ -166,11 +167,17 @@ function MessageRow({ msg, onRetry, onReply, onJump, loadedIds, highlighted, ava
                     )}
                     {msg.text && <p className="whitespace-pre-wrap">{msg.text}</p>}
                     <div className="mt-1 flex items-center justify-end gap-1 font-mono text-xs text-muted-foreground">
+                        {msg.tag && (
+                            <Badge variant="outline" className="mr-1 h-4 px-1.5 font-sans text-[10px] font-medium">
+                                <span className="sr-only">Sent as </span>
+                                {msg.tag}
+                            </Badge>
+                        )}
                         <time dateTime={d ? d.toISOString() : undefined} title={formatFullDateTime(d)}>
                             <span aria-hidden="true">{formatTime(d)}</span>
                             <span className="sr-only">{formatFullDateTime(d)}</span>
                         </time>
-                        {mine && !failed && <MessageStatus msg={msg} />}
+                        {(msg.showStatus ?? mine) && !failed && <MessageStatus msg={msg} />}
                     </div>
                 </div>
                 {failed && (
@@ -253,6 +260,8 @@ function scrollToMessage(el, smooth) {
  * - `onReply(msg)` adds a Reply button to each sent message. A message that quotes another
  *   (`msg.replyTo`) shows the quote; clicking it scrolls to the original if it's loaded.
  * - `typingPerson` / `typingLabel` describe who is typing.
+ * - `msg.tag` (optional) is a short label beside the time, e.g. the role a message was sent in.
+ * - `msg.showStatus` (optional) overrides whether the sent/read ticks show; by default only on your own.
  */
 export default function ChatMessageList({
     messages,

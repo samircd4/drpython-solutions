@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 from django.db.models import prefetch_related_objects
@@ -26,6 +27,7 @@ from .services import (
 from .throttles import send_throttles
 from .selectors import (
     chat_summary_annotations,
+    direct_threads_for_staff,
     guest_summary_annotations,
     message_page,
     parse_page_params,
@@ -34,6 +36,7 @@ from .selectors import (
 )
 from .serializers import (
     MESSAGE_RELATED,
+    AdminDirectThreadSerializer,
     ChatMessageSerializer,
     ChatThreadSerializer,
     GuestChatMessageSerializer,
@@ -45,6 +48,7 @@ from .serializers import (
 from apps.users.models import ClientProfile, SellerProfile
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
     """
@@ -181,6 +185,33 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
             request.data.get('reply_to'),
         )
         return Response(data, status=status.HTTP_201_CREATED)
+
+
+class AdminDirectChatViewSet(viewsets.ViewSet):
+    """
+    Staff, read-only: client↔seller conversations, for disputes.
+
+    GET /admin/direct-conversations/                → the conversations that have messages
+    GET /admin/direct-conversations/{id}/messages/  → history (?limit=&before= pages it)
+
+    Reading never marks anything read and nothing here writes: staff can't send, clear or
+    delete in a conversation between a client and a seller (services.sending_role refuses
+    too). Each history read is logged with the staff member's id.
+    """
+    permission_classes = [IsAuthenticated, IsStaffUser]
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
+
+    def list(self, request):
+        return Response(AdminDirectThreadSerializer(direct_threads_for_staff(), many=True).data)
+
+    @action(detail=True, methods=['get'])
+    def messages(self, request, pk=None):
+        if not str(pk).isdigit():
+            raise NotFound({"detail": "Conversation not found."})
+        thread = get_object_or_404(ChatThread, pk=int(pk), kind=ChatThread.Kind.DIRECT)
+        page = parse_page_params(request.query_params)
+        logger.info("Staff user %s read direct conversation %s", request.user.pk, thread.pk)
+        return Response(serialize_history(thread.messages.select_related(*MESSAGE_RELATED), page))
 
 
 class ClientChatViewSet(viewsets.ViewSet):

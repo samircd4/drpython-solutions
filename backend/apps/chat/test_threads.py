@@ -395,3 +395,83 @@ class SenderRoleTests(ChatThreadBase):
             ChatThread.objects.create(client=self.seller, seller=self.seller, kind=Kind.DIRECT)
         with self.assertRaises(IntegrityError), transaction.atomic():
             ChatThread.objects.create(client=self.client_a, kind=Kind.DIRECT)  # direct needs a seller
+
+
+class AdminDirectConversationTests(ChatThreadBase):
+    """Staff read client↔seller conversations (disputes) but never write, clear or mark them."""
+
+    LIST = "/admin/direct-conversations/"
+
+    def setUp(self):
+        super().setUp()
+        self.thread = self.started_thread()
+        self.as_user(self.seller)
+        self.api.post(f"/seller/chat/threads/{self.thread.pk}/messages/", {"text": "Sure, tell me more."}, format="json")
+        # A started-then-empty conversation is not listed.
+        self.empty = ChatThread.objects.create(kind=Kind.DIRECT, client=self.client_b, seller=self.other_seller)
+
+    def history(self, query=""):
+        return self.api.get(f"{self.LIST}{self.thread.pk}/messages/{query}")
+
+    def test_role_matrix(self):
+        for user, expected in (
+            (None, status.HTTP_401_UNAUTHORIZED),
+            (self.client_a, status.HTTP_403_FORBIDDEN),
+            (self.client_b, status.HTTP_403_FORBIDDEN),
+            (self.seller, status.HTTP_403_FORBIDDEN),
+            (self.staff, status.HTTP_200_OK),
+        ):
+            self.api.force_authenticate(user)
+            self.assertEqual(self.api.get(self.LIST).status_code, expected, user)
+            self.assertEqual(self.history().status_code, expected, user)
+
+    def test_list_shows_both_sides_and_the_last_message(self):
+        self.as_user(self.staff)
+        rows = self.api.get(self.LIST).json()
+        self.assertEqual([r["id"] for r in rows], [self.thread.pk])
+        row = rows[0]
+        self.assertEqual(row["client"]["name"], "Ada lovelace")
+        self.assertEqual(row["client"]["email"], "client_a@example.test")
+        self.assertEqual(row["client"]["profile_id"], self.client_a.client_profile.pk)
+        self.assertEqual(row["seller"]["name"], "Seller_S Studio")
+        self.assertEqual(row["seller"]["profile_id"], self.seller_profile.pk)
+        self.assertEqual(row["message_count"], 2)
+        self.assertEqual(row["last_message"]["text"], "Sure, tell me more.")
+        self.assertEqual(row["last_message"]["sender_role"], Role.SELLER)
+
+    def test_history_pages_and_marks_nothing_read(self):
+        self.as_user(self.staff)
+        res = self.history("?limit=1")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        body = res.json()
+        self.assertTrue(body["has_more"])
+        self.assertEqual([m["sender_role"] for m in body["results"]], [Role.SELLER])
+        older = self.history(f"?limit=10&before={body['results'][0]['id']}").json()
+        self.assertEqual([m["sender_role"] for m in older["results"]], [Role.CLIENT])
+        self.assertFalse(ChatMessage.objects.filter(thread=self.thread, is_read=True).exists())
+        self.layer.group_send.reset_mock()
+        self.history()
+        self.layer.group_send.assert_not_called()  # no read receipt
+
+    def test_support_threads_and_unknown_ids_are_not_found(self):
+        self.as_user(self.staff)
+        support = services.support_thread_for(self.client_a, create=True)
+        for pk in (support.pk, 999999, "abc"):
+            self.assertEqual(self.api.get(f"{self.LIST}{pk}/messages/").status_code, status.HTTP_404_NOT_FOUND, pk)
+
+    def test_staff_have_no_write_routes_here(self):
+        self.as_user(self.staff)
+        self.assertEqual(self.api.post(self.LIST, {}).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        res = self.api.post(f"{self.LIST}{self.thread.pk}/messages/", {"text": "hi"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(self.api.delete(f"{self.LIST}{self.thread.pk}/").status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.thread.messages.count(), 2)
+
+    def test_the_list_query_count_does_not_grow_with_rows(self):
+        for i in range(3):
+            client = make_user(f"extra_client_{i}")
+            ClientProfile.objects.create(user=client)
+            self.start(client)
+        self.as_user(self.staff)
+        with self.assertNumQueries(1):  # one query, however many rows
+            self.api.get(self.LIST)

@@ -30,6 +30,8 @@ vi.mock('@/lib/api', () => ({
         getGuestSessionDetail: vi.fn(),
         getAdminChatMessagesPage: vi.fn(),
         getChatPeerStats: vi.fn(),
+        getAdminDirectConversations: vi.fn(),
+        getAdminDirectMessagesPage: vi.fn(),
         sendChatMessage: vi.fn(),
         sendAdminChatMessageWithAttachment: vi.fn(),
         sendGuestReply: vi.fn(),
@@ -110,6 +112,22 @@ describe('admin communications inbox', () => {
         api.getGuestSessions.mockResolvedValue([
             { id: 'aaaa1111-2222', name: 'Guest', email: null, is_online: true, unread_count: 2, last_message: null },
         ]);
+        api.getAdminDirectConversations.mockResolvedValue([
+            {
+                id: 40,
+                client: { user_id: 7, name: 'Ada Lovelace', username: 'ada', email: 'ada@example.test', avatar: null, profile_id: 'CLT-001' },
+                seller: { user_id: 9, name: 'Linus Studio', username: 'linus', email: 'linus@example.test', avatar: null, profile_id: 'SLR-001' },
+                message_count: 2,
+                last_message: { text: 'Sure, tell me more.', timestamp: today.toISOString(), sender_role: 'seller' },
+            },
+        ]);
+        api.getAdminDirectMessagesPage.mockResolvedValue({
+            results: [
+                { id: 21, text: 'Can you build a scraper?', sender_role: 'client', from_client: true, is_read: false, timestamp: today.toISOString(), sender: { id: 7, name: 'Ada Lovelace', avatar: null } },
+                { id: 22, text: 'Sure, tell me more.', sender_role: 'seller', from_client: true, is_read: false, timestamp: today.toISOString(), sender: { id: 9, name: 'Linus Studio', avatar: null } },
+            ],
+            has_more: false,
+        });
         api.getAdminChatMessagesPage.mockResolvedValue({
             results: [
                 { id: 1, text: 'Hello from yesterday', from_client: true, is_read: true, timestamp: yesterday.toISOString() },
@@ -414,6 +432,55 @@ describe('admin communications inbox', () => {
         // The client stays in the list, now without a conversation (and so without a Delete menu).
         expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Actions for Ada Lovelace' })).not.toBeInTheDocument();
+    });
+
+    it('tags each support message with the role it was sent in', async () => {
+        api.getAdminChatMessagesPage.mockResolvedValue({
+            results: [
+                { id: 1, text: 'Asking as a buyer', from_client: true, sender_role: 'client', is_read: true, timestamp: today.toISOString() },
+                { id: 2, text: 'Now as a seller', from_client: true, sender_role: 'seller', is_read: true, timestamp: today.toISOString() },
+                { id: 3, text: 'Team reply', from_client: false, sender_role: 'staff', is_read: true, timestamp: today.toISOString() },
+            ],
+            has_more: false,
+        });
+        go('?tab=clients&id=CLT-001');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation with Ada Lovelace' });
+        const row = async (text) => (await within(pane).findByText(text)).closest('li');
+        expect(await row('Asking as a buyer')).toHaveTextContent('Sent as Client');
+        expect(await row('Now as a seller')).toHaveTextContent('Sent as Seller');
+        expect(await row('Team reply')).not.toHaveTextContent('Sent as');
+    });
+
+    it('shows client and seller conversations read-only on the Direct tab', async () => {
+        renderAdmin(<AdminCommunicationsPage />);
+        await userEvent.click(await screen.findByRole('tab', { name: /direct/i }));
+        expect(window.location.search).toBe('?tab=direct');
+        await userEvent.click(await screen.findByRole('button', { name: /Ada Lovelace ↔ Linus Studio/ }));
+        expect(window.location.search).toBe('?tab=direct&id=40');
+        const pane = await screen.findByRole('region', { name: 'Conversation between Ada Lovelace and Linus Studio' });
+        const fromClient = (await within(pane).findByText('Can you build a scraper?')).closest('li');
+        expect(fromClient).toHaveTextContent('Sent as Client');
+        expect(within(pane).getByText('Sure, tell me more.').closest('li')).toHaveTextContent('Sent as Seller');
+        expect(api.getAdminDirectMessagesPage).toHaveBeenCalledWith(40, { limit: 50, before: null });
+        // Read-only: no composer, no reply buttons, no delete; a note says why.
+        expect(within(pane).queryByRole('textbox')).not.toBeInTheDocument();
+        expect(within(pane).queryByRole('button', { name: /^reply to/i })).not.toBeInTheDocument();
+        expect(within(pane).queryByRole('button', { name: /actions for/i })).not.toBeInTheDocument();
+        expect(within(pane).getByRole('note')).toHaveTextContent(/read-only/i);
+        // Nothing marks it read and no thread socket opens for it.
+        expect(FakeSocket.instances.some((s) => s.url.includes('/ws/chat/40/'))).toBe(false);
+    });
+
+    it('searches direct conversations by either side', async () => {
+        go('?tab=direct');
+        renderAdmin(<AdminCommunicationsPage />);
+        const search = await screen.findByRole('searchbox', { name: /search client and seller/i });
+        await userEvent.type(search, 'SLR-001');
+        expect(screen.getByRole('button', { name: /Ada Lovelace ↔ Linus Studio/ })).toBeInTheDocument();
+        await userEvent.clear(search);
+        await userEvent.type(search, 'nobody');
+        expect(screen.getByText('No matches for "nobody"')).toBeInTheDocument();
     });
 
     it('shows the error state with Retry', async () => {

@@ -85,6 +85,10 @@ class UserSocketTests(TransactionTestCase):
         self.assertTrue(connected)
         self.opened.append(comm)
         if drain_frames:
+            # ws/me/ always opens with "hello". Wait for it rather than for a quiet moment:
+            # on a slow machine it can take longer than drain()'s 0.1 s, and then reach a
+            # test that expects silence.
+            await receive_until(comm, lambda f: f.get("type") == "hello", timeout=3.0)
             await drain(comm)
         return comm
 
