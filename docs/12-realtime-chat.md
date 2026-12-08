@@ -35,10 +35,40 @@ consumers ──group_send──> channel layer ──> every consumer in the gr
 
 1. A client gets `chat_thread_id` (their support thread) from `/auth/me/` (the thread is created on demand).
 2. The frontend loads history over REST with `GET /client/communications/messages/` (whole history, or a page with `?limit=&before=`, see [09-api.md](09-api.md)). The admin inbox loads 50 messages at a time (`useInfiniteQuery`; **Load older messages** fetches the page before) and writes socket messages into the newest page (`appendToPages` in `lib/admin-inbox.js`).
-3. It opens `ws/chat/{thread_id}/?token=<access>` (the thread id must be numeric). The consumer checks that the user owns the thread or is staff (`4001` anonymous, `4003` not allowed), joins `chat_{id}` and broadcasts `presence: online`.
+3. It opens `ws/chat/{thread_id}/?token=<access>` (the thread id must be numeric). The consumer checks that the user owns the thread or is staff (`4001` anonymous, `4003` not allowed) and joins `chat_{id}`. Staff broadcast `presence: online` to the thread; a member is told whether any staff member is online.
 4. Sending `{"message": "…"}` goes through `services.post_message`, the same path as REST: **sender = the socket's user**, refused with an error frame where they may not write (staff in a direct thread), text capped at 5,000 characters, then broadcast to `chat_{id}` and `guest_admin_watch`. Each user may send **20 messages a minute** over sockets. A refused message gets `{"type": "error", "detail": "…"}` back on the sender's socket only. To reply to a message, add `"reply_to": <message id>` (an integer; it must be in the same thread, or the frame gets an error). REST sends take the same `reply_to` form field. Messages carry `sender` and a `reply_to` preview ([09-api.md](09-api.md)).
 5. `{"type": "typing", "is_typing": bool}`, `{"type": "presence", "status": "online"|"offline"}` and `{"type": "read_receipt"}` are relayed as `chat_event`. **The server builds these events itself**: `is_typing` must be `true` to count, `status` must be `online` or `offline`, and `is_staff` / `sender_id` always come from the socket's user, so a client can't pose as staff. Any other field, unknown event type or non-JSON frame is ignored. Read receipts set `is_read` on the other side's messages.
-6. On disconnect, the consumer broadcasts `presence: offline` and `typing: false`.
+6. On disconnect, the consumer broadcasts `typing: false`, and `presence: offline` only when it is true: the user's last socket closed (for staff, the team's last). Closing one of two tabs, or staff moving between threads in the inbox, says nothing.
+
+`ws/chat/{id}/` is the old per-thread socket, kept for the current dashboard and admin inbox until slices 7c and 7d move them to `ws/me/` (below).
+
+### The per-user socket `ws/me/` (slice 7b)
+
+One socket per signed-in user and tab carries every conversation they take part in: `ws/me/?token=<access>` (`UserSocketConsumer`, `4001` without a valid token). It joins `user_{id}`, and for members also `support_presence`. Every thread event goes to the user groups of the thread's members (the client, and a direct thread's seller), so a page needs no socket per thread and the unread badge, the chat widget and the Messages tab can share one. Staff are accepted (counted for presence) but still follow support threads through `ws/guest-watch/` until 7d.
+
+| Client → server | Effect |
+|---|---|
+| `{"type": "message", "thread_id", "text", "reply_to"?, "role"?, "ref"?}` | Through `services.post_message`, like REST. `role` (`client` / `seller`) is the dashboard mode for a support thread. `ref` (a string ≤ 64) is echoed in `sent` / `error` so the tab can match its draft. 20 a minute per user |
+| `{"type": "typing", "thread_id", "is_typing"}` | Repeat every 3 s while typing; `false` when the user stops. 60 a minute per user; more are dropped |
+| `{"type": "read", "thread_id"}` | Same as `POST …/threads/{id}/read/` |
+| `{"type": "ping"}` | `{"type": "pong"}`; keeps the presence counters from expiring |
+
+| Server → client | When |
+|---|---|
+| `{"type": "hello", "user_id", "staff_online", "online_user_ids", "typing": {"interval": 3, "ttl": 6}}` | Once, on connect. `online_user_ids` lists the user's direct-conversation partners who are online |
+| `{"type": "message", "thread_id", "message"}` | Any message in one of the user's threads, the user's own included (other tabs). Same message shape as REST |
+| `{"type": "sent", "thread_id", "ref", "message_id"}` | To the sending socket only, after its message was saved |
+| `{"type": "typing", "thread_id", "is_typing", "expires_in": 6, "sender_id", "is_staff"}` | The other side typing; never echoed to the typist's own tabs. **Drop the indicator after `expires_in` seconds without a repeat**, so a lost "stopped" can't leave it on |
+| `{"type": "read", "thread_id", "reader_id", "is_staff"}` | Someone read the other side's messages (also to the reader's other tabs) |
+| `{"type": "presence", "user_id", "status"}` | A direct-conversation partner came online or went offline |
+| `{"type": "presence", "scope": "support", "status"}` | The team came online (first staff socket) or went offline (last one) |
+| `{"type": "error", "detail", "thread_id"?, "ref"?}` | A refused frame: a thread the user can't open ("Conversation not found."), an empty or invalid message, staff writing in a direct thread, the rate limit |
+
+Every frame naming a thread is checked against `services.can_view_thread`. The socket remembers which threads it may use; messages and reads look the thread up again, so a thread deleted meanwhile is refused instead of saved back. Messages sent over REST and `ws/chat/` reach `ws/me/` too, and staff typing on `ws/chat/` reaches the member's `ws/me/`, so old and new sockets can be mixed while the frontend moves over.
+
+### Presence (`apps/chat/presence.py`)
+
+Every authenticated chat socket (`ws/me/`, `ws/chat/`, `ws/guest-watch/`) counts one connection for its user in the cache, with atomic `incr` / `decr`. A user is online while their count is above zero; the team is online while the staff count is. `services.announce_presence` speaks only when a count crosses zero: to the staff inbox (`client_presence`), to the user's direct-conversation partners, and for the team to `support_presence`. Staff silently watching a direct thread aren't counted. `is_online` on admin rows and `staff_online` on `…/chat/support/` read the same counters. Counters are never deleted, only left to expire 24 h after the last connect or ping, so a worker that dies without running its disconnects can leave a user "online" for at most that long.
 
 Attachments go through REST (`POST /client/communications/send_message/` or the admin `send_message`) as multipart. Both call `apps/chat/services.py` (`create_client_message` / `create_chat_message`), which validates the file, saves the message and **broadcasts it** to `chat_{thread_id}` (`chat_message`) and `guest_admin_watch` (`client_message`), so the other side sees it live. The REST response and the WebSocket echo share the message `id`; clients dedupe by id.
 
@@ -71,7 +101,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 | Timeouts | Set the proxy read timeout ≥ 1 h for idle sockets, or add client pings |
 | Reconnects | Every chat socket in the dashboards goes through `hooks/useReconnectingSocket.js`: retries after 2 s, 4 s, 8 s, 16 s, then every 30 s with no limit, and at once on `online` or when the tab becomes visible again. `4003` and `4004` are final. After a reconnect the hook's caller refetches what it may have missed (the thread history; for the inbox watch socket, the three lists and the open visitor). While a socket is down the pane shows **Reconnecting…** (`ConnectionNotice` in `components/chat/ChatPaneParts.jsx`). The public widget (`Chatbot.jsx`) still has its own reconnect code |
 | Token expiry | The access token in the socket URL is checked only at connect time. Each attempt takes its token from `getFreshAccessToken()` (`lib/api.js`), which refreshes one that expires within 30 s. If the refresh fails the socket stops (`closed`) and the pane asks for a reload |
-| Rate limits and presence | Counted in the Django cache (`services.hit_rate_limit`, `user_online_*`, `active_staff_users`). With `DEBUG=False` that is Redis (`REDIS_CACHE_URL`), shared by every worker. The staff presence list is read-modified-written, so two staff connecting at the same instant on different workers can briefly miscount |
+| Rate limits and presence | Counted in the Django cache (`services.hit_rate_limit`, `presence.py`'s `presence:user:{id}` and `presence:staff`). With `DEBUG=False` that is Redis (`REDIS_CACHE_URL`), shared by every worker. Presence counters change with atomic `incr` / `decr` (until 2026-12-08 the staff list was read-modified-written and a member's flag was deleted by whichever of their sockets closed first) |
 | Client IP | Guest limits key on the IP read like DRF's throttles: with `DRF_NUM_PROXIES` set, the address the last proxy appended to `X-Forwarded-For` |
 
 ## 6. Gaps

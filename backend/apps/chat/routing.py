@@ -3,6 +3,8 @@ from django.urls import re_path
 from . import consumers
 
 websocket_urlpatterns = [
+    # Every conversation of the signed-in user on one socket (JWT required)
+    re_path(r"^/?ws/me/$", consumers.UserSocketConsumer.as_asgi()),
     # Client or seller ↔ staff chat (JWT required); thread ids are numeric
     re_path(r"^/?ws/chat/(?P<thread_id>\d+)/$", consumers.ChatConsumer.as_asgi()),
     # Public guest chat (UUID session, no auth required)

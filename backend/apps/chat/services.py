@@ -18,6 +18,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
+from . import presence
 from .models import MEMBER_ROLES, TEAM_ROLES, ChatThread, ChatMessage, GuestChatMessage, GuestChatSession
 from .serializers import ChatMessageSerializer
 
@@ -102,13 +103,104 @@ def _send_to_groups(*events):
         async_to_sync(channel_layer.group_send)(group, message)
 
 
+# ── Real-time fan-out ────────────────────────────────────────────────────────
+# Each signed-in user has one socket, ws/me/, in the group user_<id>; events of a
+# thread go to the user groups of its members (the client, and the seller of a direct
+# thread). Staff still follow support threads through guest_admin_watch, and the
+# per-thread ws/chat/<id>/ sockets (group chat_<id>) keep their old frames until the
+# dashboard and the admin inbox move to ws/me/.
+
+TYPING_INTERVAL_SECONDS = 3   # a typing client repeats {"type": "typing", "is_typing": true} this often
+TYPING_TTL_SECONDS = 6        # and a receiver drops the indicator after this long without one
+SUPPORT_PRESENCE_GROUP = "support_presence"  # every member's ws/me/: hears when the team comes online
+
+
+def user_group(user_id):
+    return f"user_{user_id}"
+
+
+def thread_member_ids(thread):
+    """The users a thread belongs to (staff aside): the client, and a direct thread's seller."""
+    return [thread.client_id] + ([thread.seller_id] if thread.kind == Kind.DIRECT else [])
+
+
+def _to_members(thread, event, exclude=None):
+    """(group, message) pairs carrying `event` to the members' ws/me/ sockets."""
+    return [
+        (user_group(uid), {"type": "chat_event", "event": event})
+        for uid in thread_member_ids(thread)
+        if uid != exclude
+    ]
+
+
+def send_typing(thread, user, is_typing):
+    """
+    `user` is typing in `thread` (or stopped). Over ws/me/ the frame carries
+    `expires_in`: a typing client repeats the event every TYPING_INTERVAL_SECONDS, so
+    a receiver that hears nothing for TYPING_TTL_SECONDS clears the indicator even if
+    the "stopped" event never comes. Staff don't type in conversations they only watch.
+    """
+    if user.is_staff and thread.kind != Kind.SUPPORT:
+        return
+    sender = {"is_staff": user.is_staff, "sender_id": user.pk}
+    events = [(f"chat_{thread.pk}", {"type": "chat_event", "event": {"type": "typing", "is_typing": is_typing, **sender}})]
+    events += _to_members(
+        thread,
+        {"type": "typing", "thread_id": thread.pk, "is_typing": is_typing, "expires_in": TYPING_TTL_SECONDS, **sender},
+        exclude=user.pk,
+    )
+    if thread.kind == Kind.SUPPORT and not user.is_staff:
+        events.append((
+            "guest_admin_watch",
+            {"type": "guest_event", "event": {"type": "client_typing", "client_id": user.pk, "is_typing": is_typing}},
+        ))
+    _send_to_groups(*events)
+
+
+def direct_partner_ids(user):
+    """Everyone `user` has a client↔seller conversation with, on either side."""
+    rows = ChatThread.objects.filter(Q(client=user) | Q(seller=user), kind=Kind.DIRECT).values_list(
+        "client_id", "seller_id"
+    )
+    return {seller_id if client_id == user.pk else client_id for client_id, seller_id in rows}
+
+
+def announce_presence(user, online=None, team_online=None):
+    """
+    Tell others that `user` came online or went offline (`online` True / False; None
+    means no change), and, for staff, that the team as a whole did (`team_online`).
+    Called only when presence.connect/disconnect report a change, so one tab of
+    several closing says nothing.
+    - a member: the staff inbox, and the ws/me/ of everyone they have a direct
+      conversation with ({"type": "presence", "user_id", "status"});
+    - the team: every member's ws/me/ ({"type": "presence", "scope": "support", "status"}).
+    """
+    status = {True: "online", False: "offline"}
+    events = []
+    if online is not None and not user.is_staff:
+        events.append((
+            "guest_admin_watch",
+            {"type": "guest_event", "event": {"type": "client_presence", "client_id": user.pk, "status": status[online]}},
+        ))
+        event = {"type": "presence", "user_id": user.pk, "status": status[online]}
+        events += [(user_group(uid), {"type": "chat_event", "event": event}) for uid in direct_partner_ids(user)]
+    if team_online is not None:
+        events.append((
+            SUPPORT_PRESENCE_GROUP,
+            {"type": "chat_event", "event": {"type": "presence", "scope": "support", "status": status[team_online]}},
+        ))
+    _send_to_groups(*events)
+
+
 def _broadcast(thread, serialized):
     """
-    Send a saved message to the thread's WebSocket group. Support messages also go to
+    Send a saved message to the thread's WebSocket groups. Support messages also go to
     the staff inbox; direct (client and seller) conversations don't, because the inbox
     only shows support threads.
     """
     events = [(f"chat_{thread.pk}", {"type": "chat_message", "message": serialized})]
+    # The sender's own user group too: their other tabs show the message.
+    events += _to_members(thread, {"type": "message", "thread_id": thread.pk, "message": serialized})
     if thread.kind == Kind.SUPPORT:
         events.append((
             "guest_admin_watch",
@@ -368,6 +460,9 @@ def mark_thread_read(thread, user):
         f"chat_{thread.pk}",
         {"type": "chat_event", "event": {"type": "read_receipt", "reader_id": user.pk, "is_staff": user.is_staff}},
     )]
+    events += _to_members(
+        thread, {"type": "read", "thread_id": thread.pk, "reader_id": user.pk, "is_staff": user.is_staff}
+    )
     if thread.kind == Kind.SUPPORT:
         events.append((
             "guest_admin_watch",
@@ -381,9 +476,8 @@ def mark_thread_read(thread, user):
 
 
 def staff_online():
-    """Whether any staff member has the inbox or a support thread open (counted by the sockets)."""
-    staff = cache.get("active_staff_users", [])
-    return isinstance(staff, list) and len(staff) > 0
+    """Whether any staff member has a chat socket open (see presence.py)."""
+    return presence.staff_online()
 
 
 def create_client_message(user, text, attachment=None, reply_to=None, role=None):
@@ -460,6 +554,7 @@ def clean_guest_identity(name="", email="", page="", tz="", country=""):
 # Django cache, so they are shared between workers once CACHES points at Redis.
 
 WS_MESSAGES_PER_MINUTE = 20        # signed-in client, seller or staff, per user
+WS_TYPING_PER_MINUTE = 60          # typing events, per user (the heartbeat sends about 20)
 GUEST_MESSAGES_PER_MINUTE = 10     # anonymous visitor, per IP
 GUEST_SESSIONS_PER_HOUR = 10       # new visitor sessions, per IP
 GUEST_IDENTIFY_PER_MINUTE = 30     # visitor detail updates (page changes), per session

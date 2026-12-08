@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import CustomUser, ClientProfile, SellerProfile
-from django.core.cache import cache
+from apps.chat import presence
 from apps.chat.models import MEMBER_ROLES
 from apps.chat.services import support_thread_for
 from apps.chat.selectors import chat_summary
@@ -59,7 +59,7 @@ class ChatSummaryFieldsMixin:
         return thread_last_message(thread) if thread else None
 
     def get_is_online(self, obj):
-        return bool(obj.user_id and cache.get(f"user_online_{obj.user_id}"))
+        return presence.is_online(obj.user_id)
 
 
 class SellerProfileSerializer(ChatSummaryFieldsMixin, serializers.ModelSerializer):

@@ -5,24 +5,32 @@ import uuid
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from django.contrib.auth.models import AnonymousUser
-from django.core.cache import cache
 from asgiref.sync import sync_to_async
 from rest_framework.exceptions import APIException, ValidationError
 
+from . import presence
 from .models import ChatThread, GuestChatSession, GuestChatMessage
 from .services import (
     GUEST_IDENTIFY_PER_MINUTE,
     GUEST_MESSAGES_PER_MINUTE,
     GUEST_SESSIONS_PER_HOUR,
+    SUPPORT_PRESENCE_GROUP,
+    TYPING_INTERVAL_SECONDS,
+    TYPING_TTL_SECONDS,
     WS_MESSAGES_PER_MINUTE,
+    WS_TYPING_PER_MINUTE,
+    announce_presence,
     can_view_thread,
     clean_guest_identity,
     client_ip_from_scope,
     create_guest_message,
     guest_message_data,
     hit_rate_limit,
+    direct_partner_ids,
     mark_thread_read,
     post_message,
+    send_typing,
+    user_group,
 )
 
 logger = logging.getLogger(__name__)
@@ -83,41 +91,29 @@ class NotFoundConsumer(AsyncWebsocketConsumer):
         await self.close(code=4004)
 
 
-@sync_to_async
-def track_staff_connect(user_id):
-    """Increment staff connection count and update global online status."""
-    key = f"staff_conn_count_{user_id}"
-    count = cache.get(key, 0) + 1
-    cache.set(key, count, timeout=86400)
-
-    staff_list = cache.get("active_staff_users", [])
-    if not isinstance(staff_list, list):
-        staff_list = []
-    if user_id not in staff_list:
-        staff_list.append(user_id)
-    cache.set("active_staff_users", staff_list, timeout=86400)
+async def count_connect(user):
+    """Count an opened socket (presence.py) and announce any change. Returns True if the user came online."""
+    came_online, team_came_online = await sync_to_async(presence.connect)(user)
+    if came_online or team_came_online:
+        await database_sync_to_async(announce_presence)(
+            user, online=True if came_online else None, team_online=True if team_came_online else None
+        )
+    return came_online
 
 
-@sync_to_async
-def track_staff_disconnect(user_id):
-    """Decrement staff connection count and update global online status."""
-    key = f"staff_conn_count_{user_id}"
-    count = max(0, cache.get(key, 1) - 1)
-    if count == 0:
-        cache.delete(key)
-        staff_list = cache.get("active_staff_users", [])
-        if isinstance(staff_list, list) and user_id in staff_list:
-            staff_list.remove(user_id)
-            cache.set("active_staff_users", staff_list, timeout=86400)
-    else:
-        cache.set(key, count, timeout=86400)
+async def count_disconnect(user):
+    """The mirror of count_connect: (user_went_offline, team_went_offline)."""
+    went_offline, team_went_offline = await sync_to_async(presence.disconnect)(user)
+    if went_offline or team_went_offline:
+        await database_sync_to_async(announce_presence)(
+            user, online=False if went_offline else None, team_online=False if team_went_offline else None
+        )
+    return went_offline, team_went_offline
 
 
 @sync_to_async
 def is_any_staff_online():
-    """Return True if at least one staff user is connected."""
-    staff_list = cache.get("active_staff_users", [])
-    return isinstance(staff_list, list) and len(staff_list) > 0
+    return presence.staff_online()
 
 
 @sync_to_async
@@ -161,8 +157,9 @@ class ChatConsumer(SocketConsumer):
 
         if self.silent:
             return
+        await count_connect(self.user)
+        self.counted = True
         if self.user.is_staff:
-            await track_staff_connect(self.user.id)
             await self.channel_layer.group_send(
                 self.thread_group_name,
                 {
@@ -171,14 +168,6 @@ class ChatConsumer(SocketConsumer):
                 },
             )
         else:
-            cache.set(f"user_online_{self.user.id}", True, timeout=86400)
-            await self.channel_layer.group_send(
-                "guest_admin_watch",
-                {
-                    "type": "guest_event",
-                    "event": {"type": "client_presence", "client_id": self.user.id, "status": "online"},
-                },
-            )
             # Tell the connecting client whether any staff member is online.
             staff_online = await is_any_staff_online()
             await self.send(text_data=json.dumps({
@@ -190,14 +179,12 @@ class ChatConsumer(SocketConsumer):
     async def disconnect(self, close_code):
         if not hasattr(self, 'thread_client_id'):
             return  # rejected before joining: nothing to clean up
-        if self.silent:
+        if not getattr(self, 'counted', False):  # silent staff, or closed before counting
             await self.channel_layer.group_discard(self.thread_group_name, self.channel_name)
             return
 
-        if self.user.is_staff:
-            await track_staff_disconnect(self.user.id)
-        else:
-            cache.delete(f"user_online_{self.user.id}")
+        went_offline, team_went_offline = await count_disconnect(self.user)
+        if not self.user.is_staff and self.is_support:
             await self.channel_layer.group_send(
                 "guest_admin_watch",
                 {
@@ -205,18 +192,13 @@ class ChatConsumer(SocketConsumer):
                     "event": {"type": "client_typing", "client_id": self.user.id, "is_typing": False},
                 },
             )
-            await self.channel_layer.group_send(
-                "guest_admin_watch",
-                {
-                    "type": "guest_event",
-                    "event": {"type": "client_presence", "client_id": self.user.id, "status": "offline"},
-                },
-            )
 
-        for event in (
-            {"type": "typing", "is_typing": False},
-            {"type": "presence", "status": "offline"},
-        ):
+        # Say "offline" only when it is true: the user's last socket (for staff, the
+        # team's last) closed. Another tab, or staff switching threads, keeps it online.
+        events = [{"type": "typing", "is_typing": False}]
+        if team_went_offline if self.user.is_staff else went_offline:
+            events.append({"type": "presence", "status": "offline"})
+        for event in events:
             await self.channel_layer.group_send(
                 self.thread_group_name,
                 {"type": "chat_event", "event": {**event, **self._sender()}},
@@ -244,19 +226,8 @@ class ChatConsumer(SocketConsumer):
             return  # staff watching a client↔seller conversation can't type or write in it
 
         if event_type == 'typing':
-            is_typing = data.get('is_typing') is True
-            await self.channel_layer.group_send(
-                self.thread_group_name,
-                {"type": "chat_event", "event": {"type": "typing", "is_typing": is_typing, **self._sender()}},
-            )
-            if not self.user.is_staff and self.is_support:
-                await self.channel_layer.group_send(
-                    "guest_admin_watch",
-                    {
-                        "type": "guest_event",
-                        "event": {"type": "client_typing", "client_id": self.user.id, "is_typing": is_typing},
-                    },
-                )
+            # To this thread's sockets, the members' ws/me/ and (support) the staff inbox.
+            await self.send_typing(data.get('is_typing') is True)
             return
 
         if event_type == 'presence':
@@ -320,6 +291,165 @@ class ChatConsumer(SocketConsumer):
     def mark_read(self):
         thread = ChatThread.objects.get(pk=self.thread_id)
         return mark_thread_read(thread, self.user)
+
+    @database_sync_to_async
+    def send_typing(self, is_typing):
+        send_typing(self.thread, self.user, is_typing)
+
+
+def parse_thread_id(value):
+    """A thread id from a frame: a positive int (not a bool, not a string), else None."""
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return None
+    return value
+
+
+def parse_ref(value):
+    """The client's own tag for a message it sends, echoed back so it can match its draft."""
+    return value if isinstance(value, str) and 0 < len(value) <= 64 else None
+
+
+class UserSocketConsumer(SocketConsumer):
+    """
+    One socket per signed-in user and tab: ws/me/?token=<jwt>. It carries every
+    conversation the user takes part in, so a page needs no socket per thread and the
+    badge, the chat widget and the Messages tab can share it.
+
+    In:  {"type": "message", "thread_id", "text", "reply_to"?, "role"?, "ref"?}
+         {"type": "typing", "thread_id", "is_typing"}  (repeat every TYPING_INTERVAL_SECONDS)
+         {"type": "read", "thread_id"}
+         {"type": "ping"}
+    Out: {"type": "hello", ...} once, then "message", "sent", "typing", "read",
+         "presence", "pong" and "error" frames (docs/12-realtime-chat.md).
+
+    Everything about the sender comes from the authenticated user, and every frame is
+    checked against the threads the user may open (services.can_view_thread).
+    """
+
+    async def connect(self):
+        self.user = self.scope.get('user')
+        if not self.user or isinstance(self.user, AnonymousUser):
+            await self.close(code=4001)
+            return
+
+        self.threads = {}  # thread id → ChatThread this user may open, looked up once per socket
+        self.groups_joined = [user_group(self.user.pk)]
+        if not self.user.is_staff:
+            self.groups_joined.append(SUPPORT_PRESENCE_GROUP)
+        for group in self.groups_joined:
+            await self.channel_layer.group_add(group, self.channel_name)
+        await self.accept()
+
+        await count_connect(self.user)
+        self.counted = True
+        await self.send_json(await self.hello())
+
+    async def disconnect(self, close_code):
+        if not hasattr(self, 'groups_joined'):
+            return  # rejected before joining
+        if getattr(self, 'counted', False):
+            await count_disconnect(self.user)
+        for group in self.groups_joined:
+            await self.channel_layer.group_discard(group, self.channel_name)
+
+    async def send_json(self, payload):
+        await self.send(text_data=json.dumps(payload))
+
+    async def send_error(self, detail, thread_id=None, ref=None):
+        frame = {"type": "error", "detail": detail}
+        if thread_id is not None:
+            frame["thread_id"] = thread_id
+        if ref is not None:
+            frame["ref"] = ref
+        await self.send_json(frame)
+
+    async def receive(self, text_data=None, bytes_data=None):
+        data = parse_frame(text_data)
+        if data is None:
+            return
+        event_type = data.get('type')
+
+        if event_type == 'ping':
+            await sync_to_async(presence.refresh)(self.user)
+            await self.send_json({"type": "pong"})
+            return
+        if event_type not in ('message', 'typing', 'read'):
+            return  # unknown event: ignore
+
+        thread_id = parse_thread_id(data.get('thread_id'))
+        thread = await self.thread_for(thread_id) if thread_id else None
+
+        if event_type == 'typing':
+            if thread is None:
+                return
+            if await rate_limited(f"ws_typing:{self.user.id}", WS_TYPING_PER_MINUTE, 60):
+                return  # a flood of typing events is dropped, not answered
+            await database_sync_to_async(send_typing)(thread, self.user, data.get('is_typing') is True)
+            return
+
+        ref = parse_ref(data.get('ref'))
+        if thread is not None:
+            # Reads and messages write: look the thread up again, so one deleted by
+            # staff since it was cached is refused instead of being saved back.
+            thread = self.threads[thread_id] = await self.load_thread(thread_id)
+        if thread is None:
+            await self.send_error("Conversation not found.", thread_id, ref)
+            return
+
+        if event_type == 'read':
+            await database_sync_to_async(mark_thread_read)(thread, self.user)
+            return
+
+        # A message: through services.post_message, exactly like REST.
+        text = data.get('text')
+        if not isinstance(text, str) or not text.strip():
+            await self.send_error("Cannot send an empty message.", thread_id, ref)
+            return
+        reply_to = data.get('reply_to')
+        if reply_to is not None and (not isinstance(reply_to, int) or isinstance(reply_to, bool)):
+            await self.send_error("reply_to must be a message id.", thread_id, ref)
+            return
+        role = data.get('role')
+        role = role if role in ("client", "seller") else None
+        if await rate_limited(f"ws_msg:{self.user.id}", WS_MESSAGES_PER_MINUTE, 60):
+            await self.send_error(
+                "You're sending messages too quickly. Wait a moment and try again.", thread_id, ref
+            )
+            return
+        try:
+            message = await database_sync_to_async(post_message)(thread, self.user, text, None, reply_to, role)
+        except APIException as exc:  # invalid, or not allowed to write here (staff in a direct thread)
+            await self.send_error(validation_detail(exc), thread_id, ref)
+            return
+        # The message itself reaches every member's ws/me/ (this one included) through
+        # the broadcast; this tells the sending tab which draft it was.
+        await self.send_json({"type": "sent", "thread_id": thread_id, "ref": ref, "message_id": message["id"]})
+
+    async def chat_event(self, event):
+        """Everything sent to user_<id> or support_presence: forwarded as it is."""
+        await self.send_json(event['event'])
+
+    async def thread_for(self, thread_id):
+        if thread_id not in self.threads:
+            self.threads[thread_id] = await self.load_thread(thread_id)
+        return self.threads[thread_id]
+
+    @database_sync_to_async
+    def load_thread(self, thread_id):
+        thread = ChatThread.objects.filter(pk=thread_id).first()
+        return thread if thread and can_view_thread(self.user, thread) else None
+
+    @database_sync_to_async
+    def hello(self):
+        """The first frame: who the team and the user's conversation partners are online."""
+        partners = set() if self.user.is_staff else direct_partner_ids(self.user)
+        return {
+            "type": "hello",
+            "user_id": self.user.pk,
+            "staff_online": presence.staff_online(),
+            "online_user_ids": sorted(presence.online_ids(partners)),
+            "typing": {"interval": TYPING_INTERVAL_SECONDS, "ttl": TYPING_TTL_SECONDS},
+        }
 
 
 class GuestChatConsumer(SocketConsumer):
@@ -542,12 +672,14 @@ class GuestWatchConsumer(SocketConsumer):
         self.group_name = "guest_admin_watch"
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
-        await track_staff_connect(self.user.id)
+        await count_connect(self.user)
+        self.counted = True
 
     async def disconnect(self, close_code):
         if not hasattr(self, 'group_name'):
             return
-        await track_staff_disconnect(self.user.id)
+        if getattr(self, 'counted', False):
+            await count_disconnect(self.user)
         await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def receive(self, text_data=None, bytes_data=None):
