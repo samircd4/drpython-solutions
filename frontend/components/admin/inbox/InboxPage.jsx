@@ -3,14 +3,20 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Globe, Store, Users } from 'lucide-react';
+import { ArrowLeftRight, Globe, Store, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import ConversationList from '@/components/admin/inbox/ConversationList';
 import ConversationPane from '@/components/admin/inbox/ConversationPane';
+import { DirectList, DirectPane } from '@/components/admin/inbox/DirectConversations';
 import { rowName } from '@/components/admin/inbox/ConversationRow';
-import { useDeleteConversation, useInboxLists, useInboxWatchSocket } from '@/hooks/useAdminInbox';
+import {
+    useDeleteConversation,
+    useDirectConversations,
+    useInboxLists,
+    useInboxWatchSocket,
+} from '@/hooks/useAdminInbox';
 import { useNow } from '@/hooks/useNow';
 import { INBOX_TABS, sumUnread } from '@/lib/admin-inbox';
 import { api } from '@/lib/api';
@@ -20,11 +26,13 @@ import { cn } from '@/lib/utils';
 const TAB_META = {
     clients: { label: 'Clients', icon: Users },
     sellers: { label: 'Sellers', icon: Store },
+    // Client↔seller conversations: read-only for staff.
+    direct: { label: 'Direct', icon: ArrowLeftRight },
     visitors: { label: 'Visitors', icon: Globe },
 };
 
 /**
- * The selection lives in the URL: ?tab=clients|sellers|visitors&id=<row id>.
+ * The selection lives in the URL: ?tab=clients|sellers|direct|visitors&id=<row id>.
  * Opening a conversation pushes a history entry (Back returns to the list); switching tabs
  * replaces it. State must be null so Next syncs useSearchParams (see /admin/cms).
  */
@@ -55,14 +63,18 @@ function useInboxUrl() {
     return { tab, id };
 }
 
-/** /admin/communications: client, seller and visitor conversations in one inbox. */
+/**
+ * /admin/communications: support conversations with clients, sellers and visitors in one inbox,
+ * plus the client↔seller conversations staff can read (the Direct tab).
+ */
 export default function InboxPage() {
     const { tab, id: selectedId } = useInboxUrl();
     const now = useNow();
     const me = useQuery({ queryKey: queryKeys.me, queryFn: () => api.getMe(), retry: false });
     const lists = useInboxLists();
-    const queries = { clients: lists.clients, sellers: lists.sellers, visitors: lists.visitors };
-    const [search, setSearch] = useState({ clients: '', sellers: '', visitors: '' });
+    const direct = useDirectConversations();
+    const queries = { clients: lists.clients, sellers: lists.sellers, direct, visitors: lists.visitors };
+    const [search, setSearch] = useState({ clients: '', sellers: '', direct: '', visitors: '' });
     const [toDelete, setToDelete] = useState(null); // { kind, row }
     const del = useDeleteConversation();
 
@@ -71,7 +83,7 @@ export default function InboxPage() {
         : null;
 
     // The watch socket keeps this in a ref, so a fresh object each render is fine.
-    const active = !selectedRow
+    const active = !selectedRow || tab === 'direct'
         ? null
         : tab === 'visitors'
           ? { kind: 'guest', id: selectedRow.id }
@@ -120,7 +132,23 @@ export default function InboxPage() {
                     </TabsList>
                 </div>
 
-                {INBOX_TABS.map((kind) => (
+                <TabsContent value="direct" className="flex min-h-0 flex-1">
+                    <DirectList
+                        query={direct}
+                        search={search.direct}
+                        onSearch={(value) => setSearch((s) => ({ ...s, direct: value }))}
+                        selectedId={selectedId}
+                        onSelect={select}
+                        now={now}
+                        className={cn(
+                            'w-full shrink-0 border-border lg:w-80 lg:border-r',
+                            selectedRow ? 'hidden lg:flex' : 'flex',
+                        )}
+                    />
+                    <DirectPane row={tab === 'direct' ? selectedRow : null} loading={Boolean(selectedId) && direct.isPending} onBack={back} now={now} />
+                </TabsContent>
+
+                {INBOX_TABS.filter((kind) => kind !== 'direct').map((kind) => (
                     <TabsContent key={kind} value={kind} className="flex min-h-0 flex-1">
                         <ConversationList
                             kind={kind}

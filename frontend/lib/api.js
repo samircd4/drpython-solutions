@@ -1155,6 +1155,24 @@ export const api = {
      * money (cents) and timezone. `lookup` is a thread id, CLT-/SLR- id or username.
      * GET /admin/communications/{lookup}/peer-stats/
      */
+    /**
+     * [Staff] Client↔seller conversations, read-only (disputes).
+     * GET /admin/direct-conversations/ → [{ id, client, seller, message_count, last_message, … }]
+     */
+    async getAdminDirectConversations() {
+        return request('/admin/direct-conversations/');
+    },
+
+    /**
+     * [Staff] One page of a client↔seller conversation, newest first page. Marks nothing read.
+     * GET /admin/direct-conversations/{id}/messages/?limit=&before= → { results, has_more }
+     */
+    async getAdminDirectMessagesPage(threadId, { limit = 50, before = null } = {}) {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (before != null) params.set('before', String(before));
+        return request(`/admin/direct-conversations/${encodeURIComponent(threadId)}/messages/?${params}`);
+    },
+
     async getChatPeerStats(lookup) {
         return request(`/admin/communications/${encodeURIComponent(lookup)}/peer-stats/`);
     },

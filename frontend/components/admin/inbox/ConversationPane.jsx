@@ -24,7 +24,7 @@ import {
 } from '@/hooks/useAdminInbox';
 import { useInfoPanel, usePendingSends, useStickToBottom, useTypingSignal } from '@/hooks/useChatPane';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { displayName, flattenPages } from '@/lib/admin-inbox';
+import { displayName, flattenPages, roleTag } from '@/lib/admin-inbox';
 import { api } from '@/lib/api';
 import { toChatMessage, toReplyTarget } from '@/lib/chat-messages';
 import { queryKeys } from '@/lib/query-keys';
@@ -167,7 +167,15 @@ function ThreadConversation({ kind, row, onBack, onDelete, now, watch }) {
 
     const name = rowName(row, kind);
     const them = { name, avatar: row.avatar };
-    const messages = [...flattenPages(query.data).map((m) => toChatMessage(m, !m.from_client)), ...pending];
+    // One support thread serves both of a member's modes: tag each of their messages with
+    // the role it was sent in, so staff know whether they're talking to a client or a seller.
+    const messages = [
+        ...flattenPages(query.data).map((m) => ({
+            ...toChatMessage(m, !m.from_client),
+            tag: m.from_client ? roleTag(m.sender_role) : '',
+        })),
+        ...pending,
+    ];
     const avatarFor = (msg) => msg.sender ?? (msg.fromMe ? mePerson : them);
 
     const onSend = async ({ text: body, file }) => {

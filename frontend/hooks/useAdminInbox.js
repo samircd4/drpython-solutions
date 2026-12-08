@@ -370,3 +370,28 @@ export function useThreadSocket(threadId) {
 
     return { sendTyping, status };
 }
+
+/** Client↔seller conversations that have messages (staff read them, never write in them). */
+export function useDirectConversations() {
+    return useQuery({
+        queryKey: queryKeys.admin.chat.direct,
+        queryFn: () => api.getAdminDirectConversations(),
+        select: toList,
+    });
+}
+
+/**
+ * History of one client↔seller conversation, 50 at a time, newest page first; read it with
+ * `flattenPages(query.data)`. Reading marks nothing: staff aren't a party to it. No socket
+ * carries these messages to staff, so the history refetches when the window regains focus.
+ */
+export function useDirectMessages(threadId) {
+    return useInfiniteQuery({
+        queryKey: queryKeys.admin.chat.directThread(threadId),
+        queryFn: ({ pageParam }) =>
+            api.getAdminDirectMessagesPage(threadId, { limit: THREAD_PAGE_SIZE, before: pageParam }),
+        initialPageParam: null,
+        getNextPageParam: olderPageParam,
+        enabled: threadId != null,
+    });
+}

@@ -81,6 +81,9 @@ export const queryKeys = {
             thread: (threadId) => ['admin', 'chat', 'thread', String(threadId)],
             guest: (sessionId) => ['admin', 'chat', 'guest', String(sessionId)],
             peerStats: (lookup) => ['admin', 'chat', 'peer-stats', String(lookup)],
+            // Client↔seller conversations (staff read-only).
+            direct: ['admin', 'chat', 'direct'],
+            directThread: (threadId) => ['admin', 'chat', 'direct', String(threadId)],
         },
         billing: {
             all: ['admin', 'billing'],
