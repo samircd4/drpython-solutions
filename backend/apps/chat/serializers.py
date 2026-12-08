@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
-from .selectors import ATTACHMENT_ONLY_TEXT, chat_summary
+from .models import MEMBER_ROLES, ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
+from .selectors import ATTACHMENT_ONLY_TEXT, chat_summary, member_last_message
 
 User = get_user_model()
 
@@ -19,10 +19,15 @@ REPLY_PREVIEW_LENGTH = 140
 MESSAGE_RELATED = ('sender', 'reply_to', 'reply_to__sender')
 
 
+SYSTEM_SENDER = {'id': None, 'name': 'Dr Python', 'avatar': None}
+
+
 def sender_data(user):
-    """Who sent a message, for the avatar beside it."""
+    """Who sent a message, for the avatar beside it. System notices have no sender."""
+    if user is None:
+        return dict(SYSTEM_SENDER)
     name = user.get_full_name().strip() or user.username
-    return {'name': name, 'avatar': user.avatar.url if user.avatar else None}
+    return {'id': user.pk, 'name': name, 'avatar': user.avatar.url if user.avatar else None}
 
 
 def attachment_filename(attachment):
@@ -41,7 +46,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         model = ChatMessage
         fields = [
             'id', 'text', 'attachment', 'attachment_name', 'attachment_size',
-            'is_read', 'timestamp', 'from_client', 'sender', 'reply_to',
+            'is_read', 'timestamp', 'from_client', 'sender', 'sender_role', 'reply_to',
         ]
 
     def get_sender(self, obj):
@@ -56,7 +61,8 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             'id': original.id,
             'text': (original.text or '')[:REPLY_PREVIEW_LENGTH],
             'attachment_name': attachment_filename(original.attachment),
-            'from_client': not original.sender.is_staff,
+            'from_client': original.sender_role in MEMBER_ROLES,
+            'sender_role': original.sender_role,
             'sender_name': sender_data(original.sender)['name'],
         }
 
@@ -72,8 +78,9 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             return None  # file missing from storage
 
     def get_from_client(self, obj):
-        # A message is from the client if the sender is NOT staff
-        return not obj.sender.is_staff
+        # From the member side (client or seller) rather than the team (staff or a system
+        # notice). Kept for the support UIs; direct conversations compare sender.id.
+        return obj.sender_role in MEMBER_ROLES
 
 
 class ChatThreadSerializer(serializers.ModelSerializer):
@@ -90,7 +97,7 @@ class ChatThreadSerializer(serializers.ModelSerializer):
         summary = chat_summary(obj)
         if summary is not None:
             return summary[1]
-        return obj.messages.filter(is_read=False, sender__is_staff=False).count()
+        return obj.messages.filter(is_read=False, sender_role__in=MEMBER_ROLES).count()
 
     def get_last_message(self, obj):
         summary = chat_summary(obj)
@@ -101,15 +108,65 @@ class ChatThreadSerializer(serializers.ModelSerializer):
 
 def thread_last_message(thread):
     """The last-message summary of one thread, queried directly."""
-    last = thread.messages.select_related('sender').order_by('-created_at', '-id').first()
+    last = thread.messages.order_by('-created_at', '-id').first()
     if not last:
         return None
     return {
         'text': last.text or ATTACHMENT_ONLY_TEXT,
         'timestamp': last.created_at.isoformat(),
-        'from_client': not last.sender.is_staff,
+        'from_client': last.sender_role in MEMBER_ROLES,
+        'sender_role': last.sender_role,
         'is_read': last.is_read,
     }
+
+
+def _avatar(user):
+    return user.avatar.url if user is not None and user.avatar else None
+
+
+class MemberThreadSerializer(serializers.ModelSerializer):
+    """
+    A direct conversation in a client's or seller's list. `other` is the person on the
+    other side: the seller for a client, the client for a seller. Expects
+    selectors.member_thread_annotations(viewer) and context["user"] = the viewer.
+    """
+    other = serializers.SerializerMethodField()
+    unread_count = serializers.IntegerField(source='unread_n', read_only=True)
+    last_message = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ChatThread
+        fields = ['id', 'kind', 'other', 'unread_count', 'last_message', 'updated_at']
+
+    def get_other(self, obj):
+        from .services import display_name, seller_display_name
+
+        viewer = self.context['user']
+        if viewer.pk == obj.client_id:
+            seller = obj.seller
+            profile = getattr(seller, 'seller_profile', None)
+            # The view annotates seller_public, so the slug (a link to the profile) shows only while it is live.
+            is_public = bool(profile and getattr(obj, 'seller_public', False))
+            return {
+                'user_id': seller.pk,
+                'role': 'seller',
+                'name': seller_display_name(seller),
+                'avatar': _avatar(seller),
+                'seller_id': profile.pk if profile else None,
+                'seller_slug': profile.slug if is_public else None,
+            }
+        client = obj.client
+        return {
+            'user_id': client.pk,
+            'role': 'client',
+            'name': display_name(client),
+            'avatar': _avatar(client),
+            'seller_id': None,
+            'seller_slug': None,
+        }
+
+    def get_last_message(self, obj):
+        return member_last_message(obj, self.context['user'])
 
 
 class GuestChatMessageSerializer(serializers.ModelSerializer):

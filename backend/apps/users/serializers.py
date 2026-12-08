@@ -4,7 +4,8 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import CustomUser, ClientProfile, SellerProfile
 from django.core.cache import cache
-from apps.chat.models import ChatThread
+from apps.chat.models import MEMBER_ROLES
+from apps.chat.services import support_thread_for
 from apps.chat.selectors import chat_summary
 from apps.chat.serializers import thread_last_message
 
@@ -34,10 +35,7 @@ class ChatSummaryFieldsMixin:
     def _thread(self, obj):
         if not obj.user_id:
             return None
-        try:
-            return obj.user.chat_thread
-        except ChatThread.DoesNotExist:
-            return None
+        return support_thread_for(obj.user)
 
     def get_chat_thread_id(self, obj):
         summary = chat_summary(obj)
@@ -51,7 +49,7 @@ class ChatSummaryFieldsMixin:
         if summary is not None:
             return summary[1]
         thread = self._thread(obj)
-        return thread.messages.filter(is_read=False, sender__is_staff=False).count() if thread else 0
+        return thread.messages.filter(is_read=False, sender_role__in=MEMBER_ROLES).count() if thread else 0
 
     def get_last_message(self, obj):
         summary = chat_summary(obj)
@@ -149,12 +147,8 @@ class UserMeSerializer(serializers.ModelSerializer):
         return None
     
     def get_chat_thread_id(self, obj):
-        """Returns the ID of the chat thread associated with this user, creating one if not found."""
-        try:
-            return obj.chat_thread.id
-        except ChatThread.DoesNotExist:
-            thread, _ = ChatThread.objects.get_or_create(client=obj)
-            return thread.id
+        """The user's support thread id, created if missing (the current dashboard and site widget need it)."""
+        return support_thread_for(obj, create=True).id
 
     def get_client_profile(self, obj):
         if hasattr(obj, 'client_profile') and obj.client_profile:
@@ -270,8 +264,8 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         user.active_role = 'seller' if role == 'seller' else 'buyer'
         user.save(update_fields=['user_role', 'active_role'])
 
-        # Create a ChatThread for the new user
-        ChatThread.objects.get_or_create(client=user)
+        # Every member has a support thread with the team.
+        support_thread_for(user, create=True)
         return user
 
 

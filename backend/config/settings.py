@@ -281,7 +281,8 @@ REST_FRAMEWORK = {
     # Rates for views that opt in with ScopedRateThrottle (no global throttle).
     # Anonymous requests are counted per client IP, signed-in ones per user.
     "DEFAULT_THROTTLE_RATES": {
-        "chat_upload": "30/hour",
+        "chat_message": "30/minute",     # chat messages sent over REST, per user
+        "chat_upload": "30/hour",        # chat messages with a file, per user
         "auth_login": "10/minute",       # /auth/token/, /auth/google/
         "auth_register": "10/hour",      # /auth/register/
         "username_check": "60/minute",   # /auth/check-username/

@@ -4,22 +4,58 @@ from django.conf import settings
 
 class ChatThread(models.Model):
     """
-    Represents a unique conversation channel between a client and the platform staff.
+    One conversation. Two kinds:
+
+    - support: a member (client and/or seller) and the Dr Python team. One per user,
+      shared by both dashboard modes; each message records the mode it was sent in.
+      `client` is the member, `seller` is empty.
+    - direct: one client and one seller. One per pair. Only the client can start it
+      (apps.chat.services.start_direct_message); the seller can only reply. Staff
+      can read it but not write in it.
     """
-    client = models.OneToOneField(
+
+    class Kind(models.TextChoices):
+        SUPPORT = "support", "Support"
+        DIRECT = "direct", "Client and seller"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.SUPPORT)
+    client = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="chat_thread",
-        help_text="The client owner of this message channel thread."
+        related_name="chat_threads",
+        help_text="Support: the member. Direct: the client.",
+    )
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="seller_chat_threads",
+        help_text="Direct conversations only: the seller.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['-updated_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=["client"], condition=models.Q(kind="support"), name="chat_one_support_thread_per_user"
+            ),
+            models.UniqueConstraint(
+                fields=["client", "seller"], condition=models.Q(kind="direct"), name="chat_one_direct_thread_per_pair"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind="support", seller__isnull=True)
+                | (models.Q(kind="direct", seller__isnull=False) & ~models.Q(seller=models.F("client"))),
+                name="chat_thread_kind_matches_seller",
+            ),
+        ]
 
     def __str__(self):
-        return f"Chat Thread with {self.client.username}"
+        if self.kind == self.Kind.DIRECT:
+            return f"Chat between {self.client.username} and {self.seller.username}"
+        return f"Support chat with {self.client.username}"
 
 
 class ChatMessage(models.Model):
@@ -31,10 +67,26 @@ class ChatMessage(models.Model):
         on_delete=models.CASCADE,
         related_name="messages"
     )
+    class Role(models.TextChoices):
+        CLIENT = "client", "Client"
+        SELLER = "seller", "Seller"
+        STAFF = "staff", "Staff"
+        SYSTEM = "system", "System"
+
     sender = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="sent_messages"
+        null=True,
+        blank=True,
+        related_name="sent_messages",
+        help_text="Empty for system notices.",
+    )
+    sender_role = models.CharField(
+        max_length=10,
+        choices=Role.choices,
+        blank=True,
+        default="",
+        help_text="The capacity the message was sent in. Filled from the sender and thread when left blank.",
     )
     text = models.TextField(blank=True, null=True)
     attachment = models.FileField(upload_to="chat_attachments/", blank=True, null=True)
@@ -54,10 +106,44 @@ class ChatMessage(models.Model):
         indexes = [
             # Speeds up fetching historical logs ordered by timeline
             models.Index(fields=['thread', 'created_at']),
+            # Unread counts: a thread's unread messages from one side
+            models.Index(fields=['thread', 'is_read', 'sender_role'], name='chat_msg_unread_idx'),
         ]
 
+    def save(self, *args, **kwargs):
+        if not self.sender_role:
+            self.sender_role = default_sender_role(self.thread, self.sender)
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return f"Msg from {self.sender.username} at {self.created_at}"
+        who = self.sender.username if self.sender_id else "system"
+        return f"Msg from {who} at {self.created_at}"
+
+
+# Which side of a conversation each role is on. In a support thread the member side is the
+# client or seller and the team side is staff and system notices; in a direct thread the
+# client and the seller are the two sides.
+MEMBER_ROLES = (ChatMessage.Role.CLIENT, ChatMessage.Role.SELLER)
+TEAM_ROLES = (ChatMessage.Role.STAFF, ChatMessage.Role.SYSTEM)
+
+
+def default_sender_role(thread, sender):
+    """
+    The role for a message whose caller didn't say: system without a sender, staff for
+    staff, the sender's side in a direct thread. In a support thread a seller-only
+    account is a seller and anyone else a client; callers that know the dashboard mode
+    pass the role explicitly (apps.chat.services.post_message).
+    """
+    Role = ChatMessage.Role
+    if sender is None:
+        return Role.SYSTEM
+    if sender.is_staff:
+        return Role.STAFF
+    if thread.kind == ChatThread.Kind.DIRECT:
+        return Role.SELLER if sender.pk == thread.seller_id else Role.CLIENT
+    if hasattr(sender, "seller_profile") and not hasattr(sender, "client_profile"):
+        return Role.SELLER
+    return Role.CLIENT
 
 
 # ── Guest / Public Chat ──────────────────────────────────────────────────────

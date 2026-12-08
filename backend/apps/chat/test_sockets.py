@@ -443,3 +443,61 @@ class SendAfterCloseTests(TransactionTestCase):
         with mock.patch.object(AsyncWebsocketConsumer, "send", side_effect=self.CLOSED) as sent:
             await ChatConsumer().chat_event({"event": {"type": "presence", "status": "online"}})
         sent.assert_called_once()
+
+
+@override_settings(CHANNEL_LAYERS=IN_MEMORY)
+class DirectThreadSocketTests(TransactionTestCase):
+    """A client↔seller thread over the socket: both sides talk, outsiders are refused, staff only watch."""
+
+    def setUp(self):
+        cache.clear()
+        make = lambda name, **extra: CustomUser.objects.create_user(
+            username=name, email=f"{name}@example.com", password="pw-x-12345", **extra
+        )
+        self.client_user = make("buyer")
+        self.seller = make("maker")
+        self.outsider = make("outsider")
+        self.staff = make("staffer", is_staff=True)
+        self.thread = ChatThread.objects.create(kind=ChatThread.Kind.DIRECT, client=self.client_user, seller=self.seller)
+
+    def chat(self, user):
+        return WebsocketCommunicator(APP, f"/ws/chat/{self.thread.pk}/?token={token_for(user)}")
+
+    async def test_client_and_seller_talk_and_outsiders_are_refused(self):
+        buyer, maker = self.chat(self.client_user), self.chat(self.seller)
+        self.assertTrue((await buyer.connect())[0])
+        self.assertTrue((await maker.connect())[0])
+        await drain(buyer)
+        await drain(maker)
+
+        await maker.send_json_to({"message": "Thanks for reaching out"})
+        frame = await receive_until(buyer, lambda f: "message" in f)
+        self.assertEqual(frame["message"]["sender_role"], "seller")
+        self.assertEqual(frame["message"]["sender"]["id"], self.seller.pk)
+
+        outsider = self.chat(self.outsider)
+        connected, code = await outsider.connect()
+        self.assertFalse(connected)
+        self.assertEqual(code, 4003)
+        await buyer.disconnect()
+        await maker.disconnect()
+
+    async def test_staff_watch_silently_and_cannot_write(self):
+        buyer, staff = self.chat(self.client_user), self.chat(self.staff)
+        self.assertTrue((await buyer.connect())[0])
+        await drain(buyer)
+        self.assertTrue((await staff.connect())[0])
+        # No "staff online" presence reaches the client↔seller conversation.
+        self.assertTrue(await buyer.receive_nothing(timeout=0.3))
+
+        await staff.send_json_to({"type": "typing", "is_typing": True})
+        await staff.send_json_to({"message": "Hello"})
+        self.assertTrue(await buyer.receive_nothing(timeout=0.3))
+        self.assertFalse(await ChatMessage.objects.filter(thread=self.thread).aexists())
+
+        # Staff still see the conversation live.
+        await buyer.send_json_to({"message": "Is anyone there?"})
+        frame = await receive_until(staff, lambda f: "message" in f)
+        self.assertEqual(frame["message"]["sender_role"], "client")
+        await buyer.disconnect()
+        await staff.disconnect()

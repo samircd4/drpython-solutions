@@ -1,5 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from .member_views import ClientChatThreadViewSet, SellerChatThreadViewSet
 from .views import AdminChatViewSet, ClientChatViewSet, GuestChatViewSet
 
 # ── Admin chat routes (staff-only) ───────────────────────────────────────────
@@ -9,6 +10,32 @@ admin_router.register(r'communications', AdminChatViewSet, basename='admin-chat'
 # ── Guest chat routes (staff-only management of public sessions) ──────────────
 guest_router = DefaultRouter()
 guest_router.register(r'guest-communications', GuestChatViewSet, basename='admin-guest-chat')
+
+def member_chat_routes(viewset, prefix, can_start=False):
+    """The client or seller conversation endpoints under /client/chat/ or /seller/chat/."""
+    routes = [
+        path('support/', viewset.as_view({'get': 'support'}), name=f'{prefix}-chat-support'),
+        path('support/messages/', viewset.as_view({'post': 'support_messages'}), name=f'{prefix}-chat-support-send'),
+        path('threads/', viewset.as_view({'get': 'threads'}), name=f'{prefix}-chat-threads'),
+        path(
+            'threads/<int:pk>/messages/',
+            viewset.as_view({'get': 'thread_messages', 'post': 'thread_messages'}),
+            name=f'{prefix}-chat-thread-messages',
+        ),
+        path('threads/<int:pk>/read/', viewset.as_view({'post': 'thread_read'}), name=f'{prefix}-chat-thread-read'),
+    ]
+    if can_start:
+        # Only clients open a conversation with a seller; sellers have no equivalent.
+        routes += [
+            path('sellers/<str:ref>/', viewset.as_view({'get': 'seller'}), name=f'{prefix}-chat-seller'),
+            path(
+                'sellers/<str:ref>/messages/',
+                viewset.as_view({'post': 'seller_messages'}),
+                name=f'{prefix}-chat-seller-send',
+            ),
+        ]
+    return routes
+
 
 urlpatterns = [
     # /admin/communications/              → list all threads
@@ -34,4 +61,8 @@ urlpatterns = [
             path('team-stats/', ClientChatViewSet.as_view({'get': 'team_stats'}), name='client-chat-team-stats'),
         ])
     ),
+
+    # ── Client and seller conversations (support + client↔seller) ────────────
+    path('client/chat/', include(member_chat_routes(ClientChatThreadViewSet, 'client', can_start=True))),
+    path('seller/chat/', include(member_chat_routes(SellerChatThreadViewSet, 'seller'))),
 ]

@@ -17,6 +17,7 @@ class Notification(models.Model):
         PROJECT_STATUS = "project_status", "Project status changed"
         MILESTONE_UPDATED = "milestone_updated", "Milestone completed"
         REVIEW_RECEIVED = "review_received", "Review received"
+        CHAT_MESSAGE = "chat_message", "New message"
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     role = models.CharField(max_length=10, choices=Role.choices)

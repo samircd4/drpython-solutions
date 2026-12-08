@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
+from .models import MEMBER_ROLES, ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
 
 class ChatMessageInline(admin.TabularInline):
     """
@@ -10,21 +10,21 @@ class ChatMessageInline(admin.TabularInline):
     extra = 0
     raw_id_fields = ('sender',)
     readonly_fields = ('created_at',)
-    fields = ('sender', 'text', 'attachment', 'is_read', 'created_at')
+    fields = ('sender', 'sender_role', 'text', 'attachment', 'is_read', 'created_at')
     ordering = ('created_at',)
 
 
 @admin.register(ChatThread)
 class ChatThreadAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_client_username', 'get_client_email', 'created_at', 'updated_at', 'get_unread_count')
-    list_filter = ('created_at', 'updated_at')
+    list_display = ('id', 'kind', 'get_client_username', 'get_client_email', 'seller', 'created_at', 'updated_at', 'get_unread_count')
+    list_filter = ('kind', 'created_at', 'updated_at')
     search_fields = ('client__username', 'client__email', 'client__first_name', 'client__last_name')
-    raw_id_fields = ('client',)
+    raw_id_fields = ('client', 'seller')
     inlines = [ChatMessageInline]
     
     def get_queryset(self, request):
         """Pre-fetches relational elements to optimize page load speeds."""
-        return super().get_queryset(request).select_related('client')
+        return super().get_queryset(request).select_related('client', 'seller')
 
     @admin.display(description='Client Username', ordering='client__username')
     def get_client_username(self, obj):
@@ -34,15 +34,15 @@ class ChatThreadAdmin(admin.ModelAdmin):
     def get_client_email(self, obj):
         return obj.client.email or "—"
 
-    @admin.display(description='Unread Messages')
+    @admin.display(description='Unread by the team')
     def get_unread_count(self, obj):
-        return obj.messages.filter(is_read=False, sender__is_staff=False).count()
+        return obj.messages.filter(is_read=False, sender_role__in=MEMBER_ROLES).count()
 
 
 @admin.register(ChatMessage)
 class ChatMessageAdmin(admin.ModelAdmin):
-    list_display = ('id', 'get_thread_client', 'get_sender_name', 'text_preview', 'is_read', 'created_at')
-    list_filter = ('is_read', 'created_at', 'sender__is_staff')
+    list_display = ('id', 'get_thread_client', 'get_sender_name', 'sender_role', 'text_preview', 'is_read', 'created_at')
+    list_filter = ('is_read', 'created_at', 'sender_role')
     search_fields = ('text', 'thread__client__username', 'sender__username')
     raw_id_fields = ('thread', 'sender')
     ordering = ('-created_at',)
@@ -57,8 +57,8 @@ class ChatMessageAdmin(admin.ModelAdmin):
 
     @admin.display(description='Sender', ordering='sender__username')
     def get_sender_name(self, obj):
-        role = " (Staff)" if obj.sender.is_staff else " (Client)"
-        return f"{obj.sender.username}{role}"
+        name = obj.sender.username if obj.sender_id else "Dr Python"
+        return f"{name} ({obj.get_sender_role_display() or 'unknown'})"
 
     @admin.display(description='Message Context')
     def text_preview(self, obj):
