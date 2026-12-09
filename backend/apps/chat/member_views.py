@@ -126,7 +126,7 @@ class MemberChatViewSet(ViewSet):
         from .views import serialize_history
 
         page = parse_page_params(request.query_params)
-        return Response(serialize_history(thread.messages.select_related(*MESSAGE_RELATED), page))
+        return Response(serialize_history(thread.messages.select_related(*MESSAGE_RELATED), page, request.user))
 
     def thread_read(self, request, pk=None):
         """POST …/chat/threads/{id}/read/ — the conversation is on screen: mark the other side's messages read."""

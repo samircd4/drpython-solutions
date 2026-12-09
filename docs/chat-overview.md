@@ -77,7 +77,8 @@ Any other `/ws/` path is closed with code `4004`. Other close codes: `4001` (not
 - **Support thread:** one per member, shared by client and seller mode. Each message records which mode it was sent from.
 - Live delivery across tabs and devices, **typing indicator** (a heartbeat that expires, so it can't get stuck), **read receipts**, **online presence** for the conversation partner and the support team.
 - **Replies** to a specific message (quoted preview).
-- **File attachments:** png, jpg, jpeg, webp, gif, pdf, txt, csv, docx, xlsx, zip, up to 10 MB, content checked on the server.
+- **File attachments:** png, jpg, jpeg, webp, gif, pdf, txt, csv, docx, xlsx, zip, up to 10 MB, and videos (mp4, mov, webm) up to 50 MB, content checked on the server. Videos play in the chat, images open full size in a lightbox, and every file has a Download button.
+- **Private files:** only the two people in a conversation (or the member, in a support chat) and staff can open its files, through links that are made for one person and expire after an hour.
 - **Unread counts** in the sidebar, per conversation and for support, updated live.
 - **Reconnecting…** notice and automatic reconnect with a fresh token.
 
@@ -103,5 +104,5 @@ Any other `/ws/` path is closed with code `4004`. Other close codes: `4001` (not
 - No email or push notification when the other side is offline.
 - Guest chat has rate limits but no spam filter or CAPTCHA.
 - The JWT in `?token=` appears in access logs (R5).
-- Attachments under `/media/chat_attachments/` are served without access control (R9).
+- A file link expires after an hour; a chat left open longer needs reopening before its pictures and videos load again.
 - The admin inbox still uses `ws/chat/{id}/` + `ws/guest-watch/`; moving it to `ws/me/` is a possible follow-up.

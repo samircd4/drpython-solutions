@@ -1,7 +1,13 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .member_views import ClientChatThreadViewSet, SellerChatThreadViewSet
-from .views import AdminChatViewSet, AdminDirectChatViewSet, ClientChatViewSet, GuestChatViewSet
+from .views import (
+    AdminChatViewSet,
+    AdminDirectChatViewSet,
+    ChatAttachmentFileView,
+    ClientChatViewSet,
+    GuestChatViewSet,
+)
 
 # ── Admin chat routes (staff-only) ───────────────────────────────────────────
 admin_router = DefaultRouter()
@@ -74,4 +80,7 @@ urlpatterns = [
     # ── Client and seller conversations (support + client↔seller) ────────────
     path('client/chat/', include(member_chat_routes(ClientChatThreadViewSet, 'client', can_start=True))),
     path('seller/chat/', include(member_chat_routes(SellerChatThreadViewSet, 'seller'))),
+
+    # ── Chat attachments, through signed links only (apps.chat.media) ─────────
+    path('chat/files/<int:message_id>/', ChatAttachmentFileView.as_view(), name='chat-attachment-file'),
 ]

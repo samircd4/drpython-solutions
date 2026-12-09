@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from django.db.models import prefetch_related_objects
-from django.http import Http404
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import get_user_model
 from rest_framework import viewsets, status
@@ -17,6 +17,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.permissions import IsStaffUser
 from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage, SupportJoinRequest
 from .services import (
+    can_view_thread,
     create_client_message,
     create_guest_message,
     guest_message_data,
@@ -27,6 +28,7 @@ from .services import (
     support_request_data,
     support_thread_for,
 )
+from .media import attachment_response, check_signature
 from .throttles import send_throttles
 from .selectors import (
     chat_summary_annotations,
@@ -128,7 +130,7 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
         # tell the member live (mark_thread_read broadcasts the receipt).
         mark_thread_read(thread, request.user)
 
-        return Response(serialize_history(messages, page))
+        return Response(serialize_history(messages, page, request.user))
 
     @action(detail=True, methods=['delete'], url_path='clear_messages')
     def clear_messages(self, request, pk=None):
@@ -232,7 +234,7 @@ class AdminDirectChatViewSet(viewsets.ViewSet):
         thread = self._thread(pk)
         page = parse_page_params(request.query_params)
         logger.info("Staff user %s read direct conversation %s", request.user.pk, thread.pk)
-        return Response(serialize_history(thread.messages.select_related(*MESSAGE_RELATED), page))
+        return Response(serialize_history(thread.messages.select_related(*MESSAGE_RELATED), page, request.user))
 
     @action(detail=True, methods=['post'])
     def join(self, request, pk=None):
@@ -288,7 +290,7 @@ class ClientChatViewSet(viewsets.ViewSet):
         page = parse_page_params(request.query_params)
         thread = self._get_own_thread(request.user)
         msgs = thread.messages.select_related(*MESSAGE_RELATED)
-        return Response(serialize_history(msgs, page))
+        return Response(serialize_history(msgs, page, request.user))
 
     @action(detail=False, methods=['get'], url_path='team-stats')
     def team_stats(self, request):
@@ -324,13 +326,17 @@ def get_guest_session_or_404(pk):
     return get_object_or_404(GuestChatSession, pk=session_id)
 
 
-def serialize_history(messages, page):
-    """The whole history (a list), or one page of it as {results, has_more}."""
+def serialize_history(messages, page, viewer):
+    """
+    The whole history (a list), or one page of it as {results, has_more}. File links
+    are signed for `viewer`, the user making the request.
+    """
+    context = {'viewer_id': viewer.pk}
     if page is None:
-        return ChatMessageSerializer(messages.order_by('created_at', 'id'), many=True).data
+        return ChatMessageSerializer(messages.order_by('created_at', 'id'), many=True, context=context).data
     limit, before = page
     rows, has_more = message_page(messages, limit, before)
-    return {'results': ChatMessageSerializer(rows, many=True).data, 'has_more': has_more}
+    return {'results': ChatMessageSerializer(rows, many=True, context=context).data, 'has_more': has_more}
 
 
 class GuestChatViewSet(viewsets.ViewSet):
@@ -422,3 +428,34 @@ class GuestChatViewSet(viewsets.ViewSet):
         session = get_guest_session_or_404(pk)
         session.delete()
         return Response({'deleted': True}, status=status.HTTP_200_OK)
+
+class ChatAttachmentFileView(APIView):
+    """
+    GET /chat/files/<message_id>/?u=&exp=&sig=[&download=1]
+
+    A chat attachment, through the signed link every message payload carries
+    (apps.chat.media). The signature is the credential, so no cookie or token is
+    read: <img> and <video> can load it. It must be genuine and unexpired, made for a
+    user who is still active and can still open the conversation; otherwise 403.
+    `download=1` asks for a download instead of showing the file inline.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, message_id):
+        params = request.query_params
+        user_id = params.get('u')
+        if not check_signature(message_id, user_id, params.get('exp'), params.get('sig')):
+            return HttpResponseForbidden("This file link is invalid or has expired.")
+        message = (
+            ChatMessage.objects.select_related('thread').filter(pk=message_id).exclude(attachment='').first()
+        )
+        viewer = User.objects.filter(pk=int(user_id), is_active=True).first()
+        if message is None or not message.attachment:
+            raise Http404
+        if viewer is None or not can_view_thread(viewer, message.thread):
+            return HttpResponseForbidden("You can't open this file.")
+        try:
+            return attachment_response(message, request, download=params.get('download') == '1')
+        except FileNotFoundError:
+            raise Http404

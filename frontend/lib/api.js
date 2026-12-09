@@ -224,6 +224,10 @@ async function request(url, options = {}) {
 export function getFullMediaUrl(url) {
     if (!url) return '';
     const s = String(url).trim();
+    // Chat attachments: a signed API path (/chat/files/<id>/?u=&exp=&sig=), never /media/.
+    if (s.startsWith("/chat/files/")) {
+        return `${getApiBaseUrl().replace(/\/$/, "")}${s}`;
+    }
     if (s.includes("/media/")) {
         const idx = s.indexOf("/media/");
         const rel = s.substring(idx);

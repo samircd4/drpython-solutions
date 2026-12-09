@@ -27,6 +27,8 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `STRIPE_WEBHOOK_SECRET` | For payments | `""` | `whsec_...` (Stripe CLI) | `whsec_...` (Dashboard) | Webhook signature check |
 | `STRIPE_PAYMENT_METHOD_TYPES` | No | `card` | `card` | `card,link` | Comma-separated Checkout methods |
 | `GOOGLE_CLIENT_ID` | For Google login | `""` | `…apps.googleusercontent.com` | same | Verifies Google ID tokens |
+| `CHAT_MEDIA_ACCEL` | No | `False` | `False` | `False`, or `True` once Nginx has the `internal` `/protected-media/` location and can read the media folder | `True`: a signed chat-file link is answered with `X-Accel-Redirect` and Nginx serves the file. `False`: Django streams it (with Range support) |
+| `CHAT_MEDIA_ACCEL_PREFIX` | No | `/protected-media/` | — | `/protected-media/` | The `internal` Nginx location that `X-Accel-Redirect` points at |
 | `DRF_NUM_PROXIES` | No | `1` | `1` (or `0` with nothing in front) | `1` (nginx). `2` if a CDN such as Cloudflare also sits in front | How many proxies append to `X-Forwarded-For`. Throttles count the client IP the last proxy saw, so spoofed headers can't dodge them |
 
 \* Keep it `False` behind Nginx. The Next.js server calls the API over plain HTTP inside Docker (`API_INTERNAL_URL`) with no `X-Forwarded-Proto`, so Django would redirect those calls and the `/admin` guard would lock everyone out.

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
     ATTACHMENT_ACCEPT,
     MAX_ATTACHMENT_BYTES,
+    MAX_VIDEO_BYTES,
     fileExtension,
     formatBytes,
     isImageName,
+    isVideoName,
     nameFromUrl,
     validateAttachment,
 } from './chat-attachments';
@@ -23,6 +25,23 @@ describe('chat-attachments', () => {
         expect(validateAttachment(fakeFile('noext', 10))).toMatch(/isn't allowed/);
         expect(validateAttachment(fakeFile('big.pdf', MAX_ATTACHMENT_BYTES + 1))).toMatch(/10 MB/);
         expect(validateAttachment(fakeFile('empty.txt', 0))).toMatch(/empty/);
+    });
+
+    it('allows videos up to 50 MB while other files stay at 10 MB', () => {
+        expect(validateAttachment(fakeFile('demo.mp4', 30 * 1024 * 1024))).toBeNull();
+        expect(validateAttachment(fakeFile('phone.MOV', MAX_VIDEO_BYTES))).toBeNull();
+        expect(validateAttachment(fakeFile('screen.webm', 1000))).toBeNull();
+        expect(validateAttachment(fakeFile('demo.mp4', MAX_VIDEO_BYTES + 1))).toMatch(/50 MB/);
+        expect(validateAttachment(fakeFile('big.zip', 30 * 1024 * 1024))).toMatch(/10 MB/);
+        expect(validateAttachment(fakeFile('clip.avi', 1000))).toMatch(/isn't allowed/);
+        expect(ATTACHMENT_ACCEPT).toContain('.mp4');
+        expect(ATTACHMENT_ACCEPT).toContain('.webm');
+    });
+
+    it('detects videos', () => {
+        expect(isVideoName('clip.MP4')).toBe(true);
+        expect(isVideoName('clip.mov')).toBe(true);
+        expect(isVideoName('cat.png')).toBe(false);
     });
 
     it('detects images and extensions', () => {

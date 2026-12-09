@@ -97,9 +97,24 @@ urlpatterns = [
 ]
 
 # Serve uploaded media files (deliverables, attachments, avatars) in both dev and production
+import posixpath
+
+from django.http import Http404
 from django.views.static import serve
 from django.urls import re_path
 
+def serve_public_media(request, path):
+    """
+    Uploaded media, except chat attachments: those are private and only served
+    through signed links (/chat/files/<message_id>/, apps.chat.media).
+    """
+    # Normalised as serve() does, so "./" or "x/../" can't sneak past the check.
+    normalized = posixpath.normpath(path.replace('\\', '/')).lstrip('/').lower()
+    if normalized == 'chat_attachments' or normalized.startswith('chat_attachments/'):
+        raise Http404
+    return serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
 urlpatterns += [
-    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
+    re_path(r'^media/(?P<path>.*)$', serve_public_media),
 ]

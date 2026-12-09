@@ -9,6 +9,7 @@ from asgiref.sync import sync_to_async
 from rest_framework.exceptions import APIException, ValidationError
 
 from . import presence
+from .media import sign_event, sign_message_payload
 from .models import ChatThread, GuestChatSession, GuestChatMessage
 from .services import (
     GUEST_IDENTIFY_PER_MINUTE,
@@ -268,8 +269,8 @@ class ChatConsumer(SocketConsumer):
         await self.send(text_data=json.dumps({"type": "error", "detail": detail}))
 
     async def chat_message(self, event):
-        """Handler invoked by the channel layer for every group_send."""
-        await self.send(text_data=json.dumps({"message": event['message']}))
+        """Handler invoked by the channel layer for every group_send. File links are signed for this user."""
+        await self.send(text_data=json.dumps({"message": sign_message_payload(event['message'], self.user.pk)}))
 
     async def chat_event(self, event):
         """Forward typed events like presence, typing or read receipts."""
@@ -437,8 +438,8 @@ class UserSocketConsumer(SocketConsumer):
         await self.send_json({"type": "sent", "thread_id": thread_id, "ref": ref, "message_id": message["id"]})
 
     async def chat_event(self, event):
-        """Everything sent to user_<id> or support_presence: forwarded as it is."""
-        await self.send_json(event['event'])
+        """Everything sent to user_<id> or support_presence: forwarded, with any file link signed for this user."""
+        await self.send_json(sign_event(event['event'], self.user.pk))
 
     async def thread_for(self, thread_id):
         if thread_id not in self.threads:
@@ -734,5 +735,8 @@ class GuestWatchConsumer(SocketConsumer):
         GuestChatMessage.objects.filter(session_id=session_id, from_guest=True, is_read=False).update(is_read=True)
 
     async def guest_event(self, event):
-        """Forward guest events (presence, typing, new message) to the connected admin."""
-        await self.send(text_data=json.dumps(event["event"]))
+        """
+        Forward guest events (presence, typing, new message) to the connected admin.
+        Member messages (client_message, direct_message) get file links signed for them.
+        """
+        await self.send(text_data=json.dumps(sign_event(event["event"], self.user.pk)))
