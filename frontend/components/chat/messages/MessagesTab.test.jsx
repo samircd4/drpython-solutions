@@ -26,10 +26,13 @@ vi.mock('@/lib/api', () => ({
         getChatSeller: vi.fn(),
         sendChatSellerMessage: vi.fn(),
         getChatTeamStats: vi.fn(),
+        requestChatSupport: vi.fn(),
+        cancelChatSupport: vi.fn(),
     },
     getFullMediaUrl: (u) => u,
 }));
 vi.mock('@/lib/chat-messages', async (orig) => ({ ...(await orig()), playNotificationSound: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const now = new Date().toISOString();
 const row = {
@@ -145,5 +148,66 @@ describe('MessagesTab', () => {
         await waitFor(() =>
             expect(api.sendMemberSupportMessage).toHaveBeenCalledWith('client', { text: 'Hi team', file: null, replyTo: null }),
         );
+    });
+    it('asks Dr Python Support to join with an optional reason', async () => {
+        params = new URLSearchParams('thread=5');
+        api.requestChatSupport.mockResolvedValue({ support: { status: 'pending', requested_by_id: 7 } });
+        renderAdmin(<MessagesTab />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Ask support to join' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Ask Dr Python Support to join?' });
+        await userEvent.type(within(dialog).getByLabelText(/What do you need help with/), 'Wrong files delivered');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Ask support to join' }));
+        await waitFor(() => expect(api.requestChatSupport).toHaveBeenCalledWith('client', 5, 'Wrong files delivered'));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('rejects a reason over 500 characters without calling the API', async () => {
+        params = new URLSearchParams('thread=5');
+        renderAdmin(<MessagesTab />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Ask support to join' }));
+        const dialog = await screen.findByRole('dialog');
+        const box = within(dialog).getByLabelText(/What do you need help with/);
+        box.removeAttribute('maxlength');
+        await userEvent.click(box);
+        await userEvent.paste('x'.repeat(501));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Ask support to join' }));
+        expect(await within(dialog).findByText('Keep it under 500 characters.')).toBeInTheDocument();
+        expect(api.requestChatSupport).not.toHaveBeenCalled();
+    });
+
+    it('shows a pending request: the asker can cancel it, the other side cannot', async () => {
+        params = new URLSearchParams('thread=5');
+        api.getMemberChatThreads.mockResolvedValue([{ ...row, support: { status: 'pending', requested_by_id: 7 } }]);
+        api.cancelChatSupport.mockResolvedValue({ support: null });
+        renderAdmin(<MessagesTab />);
+        expect(await screen.findByText(/You asked Dr Python Support to join/)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
+        await waitFor(() => expect(api.cancelChatSupport).toHaveBeenCalledWith('client', 5));
+    });
+
+    it("shows the other side's request without a cancel button", async () => {
+        params = new URLSearchParams('thread=5');
+        api.getMemberChatThreads.mockResolvedValue([{ ...row, support: { status: 'pending', requested_by_id: 3 } }]);
+        renderAdmin(<MessagesTab />);
+        expect(await screen.findByText(/The seller asked Dr Python Support to join/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Ask support to join' })).not.toBeInTheDocument();
+    });
+
+    it('shows support in the conversation, tags its messages and shows system notices as lines', async () => {
+        params = new URLSearchParams('thread=5');
+        api.getMemberChatThreads.mockResolvedValue([{ ...row, support: { status: 'joined', requested_by_id: 7 } }]);
+        api.getMemberChatMessagesPage.mockResolvedValue({
+            results: [
+                { ...message(1, null, 'Dr Python Support joined the conversation.'), sender_role: 'system', sender: { id: null, name: 'Dr Python', avatar: null } },
+                { ...message(2, 50, 'Hello both'), sender_role: 'staff', from_client: false, sender: { id: 50, name: 'Sam', avatar: null } },
+            ],
+            has_more: false,
+        });
+        renderAdmin(<MessagesTab />);
+        expect(await screen.findByText('Dr Python Support is in this conversation.')).toBeInTheDocument();
+        const notice = await screen.findByText('Dr Python Support joined the conversation.');
+        expect(notice.closest('li')).not.toHaveAttribute('id');
+        expect(screen.getByText('Hello both').closest('li')).toHaveTextContent('Dr Python Support');
     });
 });

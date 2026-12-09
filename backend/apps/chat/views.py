@@ -15,13 +15,16 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.permissions import IsStaffUser
-from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
+from .models import ChatThread, ChatMessage, GuestChatSession, GuestChatMessage, SupportJoinRequest
 from .services import (
     create_client_message,
     create_guest_message,
     guest_message_data,
     mark_thread_read,
     post_message,
+    staff_join,
+    staff_resolve,
+    support_request_data,
     support_thread_for,
 )
 from .throttles import send_throttles
@@ -189,29 +192,69 @@ class AdminChatViewSet(viewsets.ReadOnlyModelViewSet):
 
 class AdminDirectChatViewSet(viewsets.ViewSet):
     """
-    Staff, read-only: client↔seller conversations, for disputes.
+    Staff: client↔seller conversations, for disputes.
 
-    GET /admin/direct-conversations/                → the conversations that have messages
-    GET /admin/direct-conversations/{id}/messages/  → history (?limit=&before= pages it)
+    GET  /admin/direct-conversations/[?needs_support=1]  → the conversations that have
+         messages (each with its open `support` request, or null)
+    GET  /admin/direct-conversations/{id}/messages/      → history (?limit=&before= pages it)
+    POST /admin/direct-conversations/{id}/join/          → join a conversation whose client or
+         seller asked for support
+    POST /admin/direct-conversations/{id}/send_message/  → write in it, only while joined
+    POST /admin/direct-conversations/{id}/resolve/       → close the request: read-only again
 
-    Reading never marks anything read and nothing here writes: staff can't send, clear or
-    delete in a conversation between a client and a seller (services.sending_role refuses
-    too). Each history read is logged with the staff member's id.
+    Reading never marks anything read, and staff never clear or delete here. Without a
+    joined support request staff can only read (services.sending_role refuses). Each
+    history read is logged with the staff member's id.
     """
     permission_classes = [IsAuthenticated, IsStaffUser]
     authentication_classes = [JWTAuthentication, SessionAuthentication]
 
+    def get_throttles(self):
+        if self.action == 'send_message':
+            return send_throttles(self.request)
+        return super().get_throttles()
+
+    def _thread(self, pk):
+        if not str(pk).isdigit():
+            raise NotFound({"detail": "Conversation not found."})
+        return get_object_or_404(ChatThread, pk=int(pk), kind=ChatThread.Kind.DIRECT)
+
     def list(self, request):
-        return Response(AdminDirectThreadSerializer(direct_threads_for_staff(), many=True).data)
+        rows = direct_threads_for_staff()
+        if request.query_params.get('needs_support') in ('1', 'true'):
+            rows = rows.filter(
+                support_requests__status__in=SupportJoinRequest.OPEN_STATUSES
+            ).distinct()
+        return Response(AdminDirectThreadSerializer(rows, many=True).data)
 
     @action(detail=True, methods=['get'])
     def messages(self, request, pk=None):
-        if not str(pk).isdigit():
-            raise NotFound({"detail": "Conversation not found."})
-        thread = get_object_or_404(ChatThread, pk=int(pk), kind=ChatThread.Kind.DIRECT)
+        thread = self._thread(pk)
         page = parse_page_params(request.query_params)
         logger.info("Staff user %s read direct conversation %s", request.user.pk, thread.pk)
         return Response(serialize_history(thread.messages.select_related(*MESSAGE_RELATED), page))
+
+    @action(detail=True, methods=['post'])
+    def join(self, request, pk=None):
+        support = staff_join(self._thread(pk), request.user)
+        return Response({"support": support_request_data(support)})
+
+    @action(detail=True, methods=['post'])
+    def resolve(self, request, pk=None):
+        staff_resolve(self._thread(pk), request.user)
+        return Response({"support": None})
+
+    @action(detail=True, methods=['post'])
+    def send_message(self, request, pk=None):
+        """Multipart: `text` and/or `attachment`, optional `reply_to`. Refused (403) unless joined."""
+        data = post_message(
+            self._thread(pk),
+            request.user,
+            request.data.get('text', ''),
+            request.FILES.get('attachment'),
+            request.data.get('reply_to'),
+        )
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class ClientChatViewSet(viewsets.ViewSet):

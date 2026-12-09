@@ -1,27 +1,46 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowLeftRight, Lock, MessagesSquare, Search, SearchX } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, ArrowLeftRight, CheckCircle2, LifeBuoy, Loader2, Lock, MessagesSquare, Search, SearchX } from 'lucide-react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import ChatInfoPanel, { ChatInfoSlot, InfoToggleButton } from '@/components/chat/ChatInfoPanel';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import ChatComposer from '@/components/chat/ChatComposer';
 import ChatMessageList from '@/components/chat/ChatMessageList';
 import { MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
-import { useDirectMessages, usePeerStats } from '@/hooks/useAdminInbox';
-import { useInfoPanel, useStickToBottom } from '@/hooks/useChatPane';
+import { useDirectMessages, useDirectSupportActions, usePeerStats } from '@/hooks/useAdminInbox';
+import { useInfoPanel, usePendingSends, useStickToBottom } from '@/hooks/useChatPane';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { directName, flattenPages, formatRowTime, initials, matchesSearch, roleTag, sortByRecent } from '@/lib/admin-inbox';
-import { getFullMediaUrl } from '@/lib/api';
-import { toChatMessage } from '@/lib/chat-messages';
+import {
+    directName,
+    displayName,
+    flattenPages,
+    formatRowTime,
+    initials,
+    matchesSearch,
+    roleTag,
+    sortByRecent,
+} from '@/lib/admin-inbox';
+import { api, getFullMediaUrl } from '@/lib/api';
+import { sendErrorMessage, toChatMessage, toReplyTarget } from '@/lib/chat-messages';
+import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 /**
  * The inbox's "Direct" tab: conversations between a client and a seller. Staff read them
- * (disputes) but never write in them, so there is no composer, no unread count and no
- * delete. The client's messages sit on the left and the seller's on the right.
+ * (disputes). When the client or the seller asks Dr Python Support to join, the row shows
+ * "Needs support"; staff join, write as Dr Python Support, and mark it resolved, which makes
+ * the conversation read-only for them again. There is no unread count and no delete.
+ * The client's messages sit on the left; the seller's and Dr Python Support's on the right.
  */
 
 const XL = '(min-width: 1280px)';
@@ -81,6 +100,7 @@ function DirectRow({ row, active, now, onSelect }) {
                         <span className="truncate text-sm font-medium text-foreground">{directName(row)}</span>
                         {time && <span className="shrink-0 text-xs text-muted-foreground">{time}</span>}
                     </span>
+                    <SupportBadge support={row.support} className="mt-1" />
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {who && <span className="font-medium text-foreground">{who}: </span>}
                         {last?.text || 'Sent an attachment'}
@@ -89,6 +109,27 @@ function DirectRow({ row, active, now, onSelect }) {
             </button>
         </li>
     );
+}
+
+/** "Needs support" (waiting for staff to join) or "Support joined", or nothing. */
+function SupportBadge({ support, className }) {
+    if (support?.status === 'pending') {
+        return (
+            <Badge variant="destructive" className={cn('h-5 gap-1 px-1.5 text-[11px]', className)}>
+                <LifeBuoy aria-hidden />
+                Needs support
+            </Badge>
+        );
+    }
+    if (support?.status === 'joined') {
+        return (
+            <Badge variant="secondary" className={cn('h-5 gap-1 px-1.5 text-[11px]', className)}>
+                <LifeBuoy aria-hidden />
+                Support joined
+            </Badge>
+        );
+    }
+    return null;
 }
 
 /** The left column of the Direct tab. */
@@ -115,7 +156,7 @@ export function DirectList({ query, search, onSearch, selectedId, onSelect, now,
                 </div>
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Lock className="size-3.5 shrink-0" aria-hidden />
-                    Read-only. For disputes; staff can&apos;t write here.
+                    Read-only, unless the client or seller asks support to join.
                 </p>
             </div>
 
@@ -180,23 +221,91 @@ function PartyCard({ person, role }) {
     );
 }
 
-/** The open client↔seller conversation, read-only. */
+/** The signed-in staff member, for the avatar on our own unsent messages. */
+function useMePerson() {
+    const me = useQuery({ queryKey: queryKeys.me, queryFn: () => api.getMe(), retry: false });
+    return me.data ? { name: displayName(me.data), avatar: me.data.avatar } : { name: 'You' };
+}
+
+const WHO = { client: 'The client', seller: 'The seller' };
+
+/** A pending request: who asked and why, with Join and Dismiss. */
+function SupportRequestBanner({ support, onJoin, joining, onDismiss }) {
+    return (
+        <Alert className="m-3 w-auto border-destructive/40 md:mx-4">
+            <LifeBuoy />
+            <AlertTitle>{WHO[support.requested_by_role] ?? 'Someone'} asked Dr Python Support to join</AlertTitle>
+            <AlertDescription className="flex flex-col items-start gap-3">
+                {support.reason ? (
+                    <p className="whitespace-pre-wrap text-foreground">&ldquo;{support.reason}&rdquo;</p>
+                ) : (
+                    <p>No reason given.</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                    <Button size="sm" className="cursor-pointer" onClick={onJoin} disabled={joining}>
+                        {joining && <Loader2 className="animate-spin" />}
+                        Join conversation
+                    </Button>
+                    <Button size="sm" variant="outline" className="cursor-pointer" onClick={onDismiss} disabled={joining}>
+                        Dismiss
+                    </Button>
+                </div>
+            </AlertDescription>
+        </Alert>
+    );
+}
+
+/** The open client↔seller conversation. */
 function DirectConversation({ row, onBack, now }) {
     const query = useDirectMessages(row.id);
     const isWide = useMediaQuery(XL);
     const panel = useInfoPanel(isWide, 'admin-chat-info-open');
     const name = directName(row);
+    const support = row.support ?? null;
+    const joined = support?.status === 'joined';
+    const { join, resolve, send } = useDirectSupportActions(row.id);
+    const { pending, run, retry } = usePendingSends(send.mutateAsync);
+    const mePerson = useMePerson();
+    const [text, setText] = useState('');
+    const [replyTo, setReplyTo] = useState(null);
+    const [confirmResolve, setConfirmResolve] = useState(false);
 
-    // The seller's messages sit on the right, the client's on the left. Both sides show
-    // whether the other party has read them (useful in a dispute), not only the right side.
-    const messages = flattenPages(query.data).map((m) => ({
-        ...toChatMessage(m, m.sender_role === 'seller'),
-        tag: roleTag(m.sender_role),
-        showStatus: true,
-    }));
+    // The seller's and Dr Python Support's messages sit on the right, the client's on the left.
+    // Both sides show whether the other party has read them (useful in a dispute).
+    const messages = [
+        ...flattenPages(query.data).map((m) => ({
+            ...toChatMessage(m, m.sender_role === 'seller' || m.sender_role === 'staff'),
+            tag: roleTag(m.sender_role),
+            showStatus: true,
+        })),
+        ...pending.map((m) => ({ ...m, tag: roleTag('staff') })),
+    ];
     const { ref, onScroll } = useStickToBottom(`${messages.at(-1)?.id}:${messages.length}`, row.id);
     const people = { client: row.client, seller: row.seller };
-    const avatarFor = (msg) => msg.sender ?? people[msg.fromMe ? 'seller' : 'client'];
+    const avatarFor = (msg) => msg.sender ?? (msg.status ? mePerson : people[msg.fromMe ? 'seller' : 'client']);
+
+    const onJoin = () =>
+        join.mutate(undefined, {
+            onSuccess: () => toast.success('You joined the conversation. Both people can see your messages.'),
+            onError: (err) => toast.error(sendErrorMessage(err)),
+        });
+    const onResolve = () =>
+        resolve.mutate(undefined, {
+            onSuccess: () => {
+                setConfirmResolve(false);
+                toast.success(joined ? 'Marked as resolved. The conversation is read-only again.' : 'Request dismissed.');
+            },
+            onError: (err) => {
+                setConfirmResolve(false);
+                toast.error(sendErrorMessage(err));
+            },
+        });
+    const onSend = async ({ text: body, file }) => {
+        setText('');
+        run({ text: body, file, replyTo });
+        setReplyTo(null);
+        return true;
+    };
 
     return (
         <section aria-label={`Conversation between ${row.client?.name} and ${row.seller?.name}`} className="flex min-h-0 min-w-0 flex-1">
@@ -213,14 +322,38 @@ function DirectConversation({ row, onBack, now }) {
                     </Button>
                     <PairAvatar row={row} />
                     <div className="min-w-0 flex-1">
-                        <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
+                        <h2 className="flex items-center gap-2 truncate text-sm font-semibold text-foreground">
+                            <span className="truncate">{name}</span>
+                            <SupportBadge support={support} />
+                        </h2>
                         <p className="truncate text-xs text-muted-foreground">
                             {row.message_count === 1 ? '1 message' : `${row.message_count} messages`} · Client left,
                             seller right
                         </p>
                     </div>
+                    {joined && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="cursor-pointer"
+                            aria-label="Mark resolved"
+                            onClick={() => setConfirmResolve(true)}
+                        >
+                            <CheckCircle2 aria-hidden />
+                            <span className="hidden sm:inline">Mark resolved</span>
+                        </Button>
+                    )}
                     <InfoToggleButton open={panel.open} isWide={isWide} onToggle={() => panel.setOpen(!panel.open)} />
                 </header>
+
+                {support?.status === 'pending' && (
+                    <SupportRequestBanner
+                        support={support}
+                        onJoin={onJoin}
+                        joining={join.isPending}
+                        onDismiss={() => setConfirmResolve(true)}
+                    />
+                )}
 
                 <div
                     ref={ref}
@@ -238,22 +371,47 @@ function DirectConversation({ row, onBack, now }) {
                         ) : (
                             <>
                                 <OlderMessages older={olderFromQuery(query)} scrollRef={ref} count={messages.length} />
-                                <ChatMessageList messages={messages} avatarFor={avatarFor} now={now} />
+                                <ChatMessageList
+                                    messages={messages}
+                                    avatarFor={avatarFor}
+                                    onRetry={joined ? retry : undefined}
+                                    onReply={
+                                        joined
+                                            ? (msg) => setReplyTo(toReplyTarget(msg, msg.sender?.name || name))
+                                            : undefined
+                                    }
+                                    systemAsNotice
+                                    now={now}
+                                />
                             </>
                         )}
                     </div>
                 </div>
 
-                <div
-                    role="note"
-                    className="flex shrink-0 items-start gap-2 border-t border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
-                >
-                    <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    <p>
-                        Read-only. Staff can read conversations between a client and a seller to settle disputes, but
-                        can&apos;t write in them. Opening it doesn&apos;t mark anything read.
-                    </p>
-                </div>
+                {joined ? (
+                    <ChatComposer
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        onSend={onSend}
+                        attach="on"
+                        inputId="admin-direct-chat-input"
+                        placeholder="Message both as Dr Python Support…"
+                        replyTo={replyTo}
+                        onCancelReply={() => setReplyTo(null)}
+                    />
+                ) : (
+                    <div
+                        role="note"
+                        className="flex shrink-0 items-start gap-2 border-t border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
+                    >
+                        <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        <p>
+                            Read-only. Staff can read conversations between a client and a seller to settle disputes,
+                            and write in one only after its client or seller asks support to join. Opening it
+                            doesn&apos;t mark anything read.
+                        </p>
+                    </div>
+                )}
             </div>
 
             <ChatInfoSlot isWide={isWide} open={panel.open} onOpenChange={panel.setOpen} title={`About ${name}`}>
@@ -262,6 +420,21 @@ function DirectConversation({ row, onBack, now }) {
                     <PartyCard person={row.seller} role="seller" />
                 </div>
             </ChatInfoSlot>
+
+            <ConfirmDialog
+                open={confirmResolve}
+                onOpenChange={setConfirmResolve}
+                title={joined ? 'Mark this as resolved?' : 'Dismiss this request?'}
+                description={
+                    joined
+                        ? 'You leave the conversation: it becomes read-only for staff again. Your messages stay, and both people see that support left.'
+                        : 'Support won’t join. Both people see that the request was closed, and either can ask again.'
+                }
+                confirmLabel={joined ? 'Mark resolved' : 'Dismiss request'}
+                destructive={false}
+                pending={resolve.isPending}
+                onConfirm={onResolve}
+            />
         </section>
     );
 }

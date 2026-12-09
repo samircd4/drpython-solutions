@@ -10,11 +10,19 @@ import { formatTime, toDate } from '@/lib/chat-time';
 
 export const INBOX_TABS = ['clients', 'sellers', 'direct', 'visitors'];
 
-const ROLE_TAGS = { client: 'Client', seller: 'Seller' };
+const ROLE_TAGS = { client: 'Client', seller: 'Seller', staff: 'Dr Python Support' };
 
-/** "Client" or "Seller": the capacity a member's message was sent in. Empty for staff and system. */
+/**
+ * "Client", "Seller" or "Dr Python Support": the capacity a message was sent in. Empty for
+ * system notices.
+ */
 export function roleTag(role) {
     return ROLE_TAGS[role] ?? '';
+}
+
+/** How many client↔seller conversations are waiting for support to join. */
+export function countSupportPending(rows) {
+    return (rows ?? []).filter((r) => r.support?.status === 'pending').length;
 }
 
 /** Title for a client↔seller conversation: "Ada Lovelace ↔ Sid Studio". */

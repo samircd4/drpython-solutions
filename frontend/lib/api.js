@@ -1173,6 +1173,31 @@ export const api = {
         return request(`/admin/direct-conversations/${encodeURIComponent(threadId)}/messages/?${params}`);
     },
 
+    /** [Staff] Join a client↔seller conversation whose client or seller asked for support → { support }. */
+    async joinAdminDirectConversation(threadId) {
+        return request(`/admin/direct-conversations/${encodeURIComponent(threadId)}/join/`, { method: "POST" });
+    },
+
+    /** [Staff] Close the support request: staff are read-only in the conversation again → { support: null }. */
+    async resolveAdminDirectConversation(threadId) {
+        return request(`/admin/direct-conversations/${encodeURIComponent(threadId)}/resolve/`, { method: "POST" });
+    },
+
+    /**
+     * [Staff] Write in a client↔seller conversation, only after joining it (403 otherwise).
+     * POST /admin/direct-conversations/{id}/send_message/ (multipart) → the saved message.
+     */
+    async sendAdminDirectMessage(threadId, { text, file, replyTo = null }) {
+        const body = new FormData();
+        if (text) body.append("text", text);
+        if (file) body.append("attachment", file);
+        if (replyTo != null) body.append("reply_to", String(replyTo));
+        return request(`/admin/direct-conversations/${encodeURIComponent(threadId)}/send_message/`, {
+            method: "POST",
+            body,
+        });
+    },
+
     async getChatPeerStats(lookup) {
         return request(`/admin/communications/${encodeURIComponent(lookup)}/peer-stats/`);
     },
@@ -1242,6 +1267,24 @@ export const api = {
     /** The conversation is on screen: mark the other side's messages read → { marked_read }. */
     async markMemberChatRead(mode, threadId) {
         return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/read/`, { method: "POST" });
+    },
+
+    /**
+     * Ask Dr Python Support to join a client↔seller conversation → { support: { status: 'pending', … } }.
+     * POST …/chat/threads/{id}/support-request/ { reason? } (up to 500 characters).
+     */
+    async requestChatSupport(mode, threadId, reason = '') {
+        return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/support-request/`, {
+            method: "POST",
+            body: JSON.stringify({ reason }),
+        });
+    },
+
+    /** Withdraw your own pending support request. DELETE …/chat/threads/{id}/support-request/ → { support: null }. */
+    async cancelChatSupport(mode, threadId) {
+        return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/support-request/`, {
+            method: "DELETE",
+        });
     },
 
     /** [Client] A seller to message, by SLR- id or slug → { seller: {…}, thread_id }. 404 if out of reach. */

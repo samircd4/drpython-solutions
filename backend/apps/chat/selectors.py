@@ -67,13 +67,15 @@ def member_thread_annotations(user):
     For a member's list of threads: whether a thread has any message, how many of the
     other side's messages `user` hasn't read, and the last message. Unread is worked out
     per kind: in a support thread the team's messages, in a direct thread the other
-    party's (anything not sent by `user`).
+    party's and Dr Python Support's (system notices never count).
     """
     thread = OuterRef("pk")
     messages = ChatMessage.objects.filter(thread_id=thread).order_by("-created_at", "-id")
     unread_q = Q(thread_id=thread, is_read=False) & (
         Q(thread__kind=ChatThread.Kind.SUPPORT, sender_role__in=("staff", "system"))
-        | Q(thread__kind=ChatThread.Kind.DIRECT) & ~Q(sender_id=user.pk)
+        # Direct: the other party's and Dr Python Support's messages; system notices
+        # (support requested / joined / resolved) never count, as in services.unread_for.
+        | Q(thread__kind=ChatThread.Kind.DIRECT, sender_role__in=("client", "seller", "staff")) & ~Q(sender_id=user.pk)
     )
     unread = (
         ChatMessage.objects.filter(unread_q)
@@ -109,9 +111,11 @@ def member_last_message(obj, user):
 def direct_threads_for_staff():
     """
     Every client↔seller conversation that has a message, newest activity first, for the
-    staff's read-only view. Annotated with the message count and the last message; the
-    client, the seller and their profiles come in the same query.
+    staff's view. Annotated with the message count and the last message; the client, the
+    seller and their profiles come in the same query, the open support request in one more.
     """
+    from .serializers import open_support_prefetch
+
     thread = OuterRef("pk")
     messages = ChatMessage.objects.filter(thread_id=thread).order_by("-created_at", "-id")
     count = (
@@ -125,6 +129,7 @@ def direct_threads_for_staff():
         ChatThread.objects.filter(kind=ChatThread.Kind.DIRECT)
         .filter(Exists(ChatMessage.objects.filter(thread_id=thread)))
         .select_related("client", "client__client_profile", "seller", "seller__seller_profile")
+        .prefetch_related(open_support_prefetch())
         .annotate(
             message_n=Coalesce(Subquery(count, output_field=IntegerField()), 0),
             last_text=Subquery(messages.values("text")[:1]),

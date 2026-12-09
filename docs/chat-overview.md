@@ -73,7 +73,7 @@ Any other `/ws/` path is closed with code `4004`. Other close codes: `4001` (not
 
 ### Clients and sellers (`/dashboard/comms`)
 - **Two tabs:** **Sellers** (in client mode) or **Clients** (in seller mode), and **Dr Python Support**.
-- **Client↔seller conversations:** a client starts one with the **Message** button on a seller profile, service page or project page. Sellers can reply but can't start a conversation. Users are told that Dr Python may review these conversations to resolve disputes.
+- **Client↔seller conversations:** a client starts one with the **Message** button on a seller profile, service page or project page. Sellers can reply but can't start a conversation. Users are told that Dr Python may review these conversations to resolve disputes. Either of them can **ask Dr Python Support to join** (with an optional reason); staff then join, write to both, and mark it resolved.
 - **Support thread:** one per member, shared by client and seller mode. Each message records which mode it was sent from.
 - Live delivery across tabs and devices, **typing indicator** (a heartbeat that expires, so it can't get stuck), **read receipts**, **online presence** for the conversation partner and the support team.
 - **Replies** to a specific message (quoted preview).
@@ -90,7 +90,7 @@ Any other `/ws/` path is closed with code `4004`. Other close codes: `4001` (not
 ### Staff (`/admin/communications`)
 - One inbox with **Members**, **Visitors** and **Direct** tabs.
 - Reply to members and visitors live, with **Client** / **Seller** tags on support messages.
-- **Direct** tab: read-only access to client↔seller conversations for disputes. No composer, nothing marked read, each access logged.
+- **Direct** tab: client↔seller conversations for disputes. Read-only (nothing marked read, each access logged) until the client or seller asks support to join: then the row shows **Needs support**, staff can **Join**, write as Dr Python Support, and **Mark resolved**.
 - Online dots, unread counts in the sidebar, older messages loaded 50 at a time.
 
 ### Safety and limits

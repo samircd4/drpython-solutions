@@ -124,6 +124,32 @@ def _avatar(user):
     return user.avatar.url if user is not None and user.avatar else None
 
 
+def open_support_prefetch():
+    """Prefetch for thread lists: each thread's open support request as `open_support` (a list)."""
+    from django.db.models import Prefetch
+    from .models import SupportJoinRequest
+
+    return Prefetch(
+        'support_requests',
+        queryset=SupportJoinRequest.objects.filter(status__in=SupportJoinRequest.OPEN_STATUSES).select_related(
+            'requested_by', 'joined_by', 'thread'
+        ),
+        to_attr='open_support',
+    )
+
+
+def thread_support(obj):
+    """The open support request of a direct thread as data (see services.support_request_data), or None."""
+    from .services import open_support_request, support_request_data
+
+    if obj.kind != ChatThread.Kind.DIRECT:
+        return None
+    rows = getattr(obj, 'open_support', None)
+    if rows is None:  # not prefetched (a single thread): query it
+        return support_request_data(open_support_request(obj))
+    return support_request_data(rows[0] if rows else None)
+
+
 class MemberThreadSerializer(serializers.ModelSerializer):
     """
     A direct conversation in a client's or seller's list. `other` is the person on the
@@ -133,10 +159,18 @@ class MemberThreadSerializer(serializers.ModelSerializer):
     other = serializers.SerializerMethodField()
     unread_count = serializers.IntegerField(source='unread_n', read_only=True)
     last_message = serializers.SerializerMethodField()
+    support = serializers.SerializerMethodField()
 
     class Meta:
         model = ChatThread
-        fields = ['id', 'kind', 'other', 'unread_count', 'last_message', 'updated_at']
+        fields = ['id', 'kind', 'other', 'unread_count', 'last_message', 'support', 'updated_at']
+
+    def get_support(self, obj):
+        # The reason is for Dr Python Support and whoever asked, not the other party.
+        support = thread_support(obj)
+        if support and support['requested_by_id'] != self.context['user'].pk:
+            support['reason'] = ''
+        return support
 
     def get_other(self, obj):
         from .services import display_name, seller_display_name
@@ -194,10 +228,14 @@ class AdminDirectThreadSerializer(serializers.ModelSerializer):
     seller = serializers.SerializerMethodField()
     message_count = serializers.IntegerField(source='message_n', read_only=True)
     last_message = serializers.SerializerMethodField()
+    support = serializers.SerializerMethodField()
 
     class Meta:
         model = ChatThread
-        fields = ['id', 'client', 'seller', 'message_count', 'last_message', 'created_at', 'updated_at']
+        fields = ['id', 'client', 'seller', 'message_count', 'last_message', 'support', 'created_at', 'updated_at']
+
+    def get_support(self, obj):
+        return thread_support(obj)
 
     def get_client(self, obj):
         return _staff_party(obj.client, 'client')

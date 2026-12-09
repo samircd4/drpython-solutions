@@ -7,7 +7,13 @@ import { SEEN_KEYS, useAdminUnread } from './useAdminUnread';
 let pathname = '/admin';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('@/lib/api', () => ({
-    api: { getAdminLeads: vi.fn(), getAdminReviews: vi.fn(), getAdminClients: vi.fn(), getGuestSessions: vi.fn() },
+    api: {
+        getAdminLeads: vi.fn(),
+        getAdminReviews: vi.fn(),
+        getAdminClients: vi.fn(),
+        getGuestSessions: vi.fn(),
+        getAdminDirectConversations: vi.fn(),
+    },
     getGuestWatchWebSocketUrl: () => 'ws://test/ws/guest-watch/',
 }));
 
@@ -35,14 +41,19 @@ describe('useAdminUnread', () => {
         api.getAdminReviews.mockResolvedValue({ results: [{ id: 1 }] });
         api.getAdminClients.mockResolvedValue([{ unread_count: 2 }, { unread_count: 0 }]);
         api.getGuestSessions.mockResolvedValue([{ unread_count: 1 }]);
+        // One client↔seller conversation waiting for support, one already joined.
+        api.getAdminDirectConversations.mockResolvedValue([
+            { id: 40, support: { status: 'pending' } },
+            { id: 41, support: { status: 'joined' } },
+        ]);
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it('counts leads and reviews not yet seen, plus unread messages', async () => {
+    it('counts leads and reviews not yet seen, plus unread messages and pending support requests', async () => {
         localStorage.setItem(SEEN_KEYS.leads, '1');
         const { result } = renderHook(() => useAdminUnread(), { wrapper });
-        await waitFor(() => expect(result.current.total).toBe(2 + 1 + 3));
-        expect(result.current).toMatchObject({ leads: 2, reviews: 1, messages: 3 });
+        await waitFor(() => expect(result.current.total).toBe(2 + 1 + 4));
+        expect(result.current).toMatchObject({ leads: 2, reviews: 1, messages: 4 });
     });
 
     it('marks leads as seen while on the leads page', async () => {

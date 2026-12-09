@@ -259,6 +259,22 @@ export function useInboxWatchSocket({ enabled, active }) {
                 break;
             }
 
+            // ── Client↔seller conversations with an open support request ───────
+            case 'direct_message':
+                queryClient.setQueryData(queryKeys.admin.chat.directThread(data.thread_id), (old) =>
+                    appendToPages(old, data.message),
+                );
+                queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.direct, exact: true });
+                if (!(a?.kind === 'direct' && String(a.id) === String(data.thread_id)) || document.hidden) {
+                    if (data.message?.sender_role !== 'staff') playNotificationSound();
+                }
+                break;
+            case 'direct_support':
+                queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.direct, exact: true });
+                queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.directThread(data.thread_id) });
+                if (data.support?.status === 'pending') playNotificationSound();
+                break;
+
             // ── Visitors ────────────────────────────────────────────────────────
             case 'identify':
                 applyGuest(data);
@@ -371,7 +387,29 @@ export function useThreadSocket(threadId) {
     return { sendTyping, status };
 }
 
-/** Client↔seller conversations that have messages (staff read them, never write in them). */
+/**
+ * Staff actions on a client↔seller conversation whose client or seller asked for support:
+ * join it, write in it (only while joined) and mark it resolved. Each refreshes the list,
+ * which carries the `support` block; a sent message is added to the cached history.
+ */
+export function useDirectSupportActions(threadId) {
+    const queryClient = useQueryClient();
+    const refresh = () => {
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.direct, exact: true });
+        queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.directThread(threadId) });
+    };
+    const join = useMutation({ mutationFn: () => api.joinAdminDirectConversation(threadId), onSettled: refresh });
+    const resolve = useMutation({ mutationFn: () => api.resolveAdminDirectConversation(threadId), onSettled: refresh });
+    const send = useMutation({
+        mutationFn: ({ text, file, replyTo }) =>
+            api.sendAdminDirectMessage(threadId, { text, file, replyTo: replyTo?.id ?? null }),
+        onSuccess: (message) =>
+            queryClient.setQueryData(queryKeys.admin.chat.directThread(threadId), (old) => appendToPages(old, message)),
+    });
+    return { join, resolve, send };
+}
+
+/** Client↔seller conversations that have messages. Staff read them, and write only after joining one. */
 export function useDirectConversations() {
     return useQuery({
         queryKey: queryKeys.admin.chat.direct,
@@ -382,8 +420,9 @@ export function useDirectConversations() {
 
 /**
  * History of one client↔seller conversation, 50 at a time, newest page first; read it with
- * `flattenPages(query.data)`. Reading marks nothing: staff aren't a party to it. No socket
- * carries these messages to staff, so the history refetches when the window regains focus.
+ * `flattenPages(query.data)`. Reading marks nothing: staff aren't a party to it. While a
+ * support request is open the inbox socket brings new messages live (`direct_message`);
+ * otherwise the history refetches when the window regains focus.
  */
 export function useDirectMessages(threadId) {
     return useInfiniteQuery({

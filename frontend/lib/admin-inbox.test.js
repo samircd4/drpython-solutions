@@ -5,6 +5,7 @@ import {
     mapPages,
     olderPageParam,
     roleTag,
+    countSupportPending,
     applyClientEvent,
     applyGuestEvent,
     directName,
@@ -194,12 +195,24 @@ describe('helpers', () => {
         expect(matchesSearch(row, 'grace', 'direct')).toBe(false);
     });
 
-    it('labels member roles only', () => {
+    it('labels member roles and Dr Python Support, never system notices', () => {
         expect(roleTag('client')).toBe('Client');
         expect(roleTag('seller')).toBe('Seller');
-        expect(roleTag('staff')).toBe('');
+        expect(roleTag('staff')).toBe('Dr Python Support');
         expect(roleTag('system')).toBe('');
         expect(roleTag(undefined)).toBe('');
+    });
+
+    it('counts conversations waiting for support to join', () => {
+        expect(
+            countSupportPending([
+                { support: { status: 'pending' } },
+                { support: { status: 'joined' } },
+                { support: null },
+                {},
+            ]),
+        ).toBe(1);
+        expect(countSupportPending(undefined)).toBe(0);
     });
 
     it('sorts by the latest message, with silent conversations last in server order', () => {

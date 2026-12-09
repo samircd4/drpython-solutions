@@ -6,7 +6,8 @@ from .views import AdminChatViewSet, AdminDirectChatViewSet, ClientChatViewSet, 
 # ── Admin chat routes (staff-only) ───────────────────────────────────────────
 admin_router = DefaultRouter()
 admin_router.register(r'communications', AdminChatViewSet, basename='admin-chat')
-# Client↔seller conversations: staff read them, never write in them.
+# Client↔seller conversations: staff read them, and write only after joining one
+# whose client or seller asked for support.
 admin_router.register(r'direct-conversations', AdminDirectChatViewSet, basename='admin-direct-chat')
 
 # ── Guest chat routes (staff-only management of public sessions) ──────────────
@@ -25,6 +26,12 @@ def member_chat_routes(viewset, prefix, can_start=False):
             name=f'{prefix}-chat-thread-messages',
         ),
         path('threads/<int:pk>/read/', viewset.as_view({'post': 'thread_read'}), name=f'{prefix}-chat-thread-read'),
+        # Ask Dr Python Support to join a client↔seller conversation (or withdraw the request).
+        path(
+            'threads/<int:pk>/support-request/',
+            viewset.as_view({'post': 'thread_support', 'delete': 'thread_support'}),
+            name=f'{prefix}-chat-thread-support',
+        ),
     ]
     if can_start:
         # Only clients open a conversation with a seller; sellers have no equivalent.
