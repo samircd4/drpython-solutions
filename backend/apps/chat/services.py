@@ -20,6 +20,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from . import presence
+from .media import sign_message_payload
 from .models import (
     MEMBER_ROLES,
     TEAM_ROLES,
@@ -33,12 +34,20 @@ from .serializers import ChatMessageSerializer
 
 logger = logging.getLogger(__name__)
 
-MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB, every file but a video
+MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB
 
 IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
+VIDEO_EXTENSIONS = {"mp4", "mov", "webm"}
 ZIP_BASED_EXTENSIONS = {"docx", "xlsx", "zip"}
 TEXT_EXTENSIONS = {"txt", "csv"}
-ALLOWED_EXTENSIONS = IMAGE_EXTENSIONS | ZIP_BASED_EXTENSIONS | TEXT_EXTENSIONS | {"pdf"}
+ALLOWED_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS | ZIP_BASED_EXTENSIONS | TEXT_EXTENSIONS | {"pdf"}
+
+# The first box of an MP4/MOV file is `ftyp`; old QuickTime files may start with one
+# of the others. Its type sits at bytes 4-8, after the box size.
+ISO_MEDIA_BOXES = {b"ftyp"}
+QUICKTIME_BOXES = {b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"}
+EBML_MAGIC = bytes.fromhex("1a45dfa3")  # WebM (Matroska)
 
 MAX_TEXT_LENGTH = 5000
 
@@ -64,16 +73,28 @@ def validate_chat_attachment(file):
     if file is None:
         return
 
-    if file.size > MAX_ATTACHMENT_BYTES:
-        raise ValidationError({"attachment": "File is larger than 10 MB."})
-
     ext = _extension(file.name)
     if ext not in ALLOWED_EXTENSIONS:
         raise ValidationError({
-            "attachment": "This file type isn't allowed. Send an image, PDF, TXT, CSV, DOCX, XLSX or ZIP file."
+            "attachment": "This file type isn't allowed. Send an image, video (MP4, MOV, WebM), PDF, TXT, CSV, "
+            "DOCX, XLSX or ZIP file."
         })
 
-    if ext in IMAGE_EXTENSIONS:
+    if ext in VIDEO_EXTENSIONS:
+        if file.size > MAX_VIDEO_BYTES:
+            raise ValidationError({"attachment": "Video is larger than 50 MB."})
+    elif file.size > MAX_ATTACHMENT_BYTES:
+        raise ValidationError({"attachment": "File is larger than 10 MB."})
+
+    if ext in VIDEO_EXTENSIONS:
+        head = _read_head(file, 8)
+        if ext == "webm":
+            valid = head.startswith(EBML_MAGIC)
+        else:
+            valid = len(head) == 8 and head[4:8] in (QUICKTIME_BOXES if ext == "mov" else ISO_MEDIA_BOXES)
+        if not valid:
+            raise ValidationError({"attachment": f"This file isn't a valid .{ext} video."})
+    elif ext in IMAGE_EXTENSIONS:
         from PIL import Image, UnidentifiedImageError
         try:
             file.seek(0)
@@ -284,7 +305,8 @@ def create_chat_message(thread, sender, text, attachment=None, reply_to=None, ro
     id in the same thread). `role` is the capacity it is sent in; left out, it comes
     from the sender and thread (models.default_sender_role).
     The caller is responsible for making sure `sender` may write to `thread`
-    (post_message does this). Returns the serialized message.
+    (post_message does this). Returns the serialized message, its file link signed
+    for the sender.
     """
     text = _clean_text(text)
     validate_chat_attachment(attachment)
@@ -297,9 +319,11 @@ def create_chat_message(thread, sender, text, attachment=None, reply_to=None, ro
     )
     thread.save()  # touch updated_at so the thread floats to the top
 
+    # Shared by every recipient, so it carries no file link: each socket consumer
+    # signs one for its own user. The sender's copy (the REST reply) is signed here.
     serialized = ChatMessageSerializer(message).data
     _broadcast(thread, serialized)
-    return serialized
+    return sign_message_payload(serialized, sender.pk) if sender else serialized
 
 
 # ── Threads and who may use them ─────────────────────────────────────────────

@@ -64,7 +64,13 @@ server {
 
 server {
     server_name api.drpythonsolutions.com;
-    client_max_body_size 50M;                 # file uploads
+    client_max_body_size 60M;                 # file uploads: chat videos up to 50 MB + form overhead
+
+    # Chat attachments are private: only signed /chat/files/ links reach them (R9).
+    location /media/chat_attachments/ { return 404; }
+    # Only with CHAT_MEDIA_ACCEL=True: Django checks the link, then Nginx serves the file
+    # (with Range support). The Nginx user must be able to read the media folder.
+    # location /protected-media/ { internal; alias /path/to/backend/media/; }
 
     location /ws/ {
         proxy_pass http://127.0.0.1:8000;
@@ -122,7 +128,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | ✅ Shared cache for rate limits | Throttle counters, chat rate limits and presence used Django's default per-process cache, so with `--workers 2` each worker counted separately | Done 2026-12-03: `CACHES` uses `RedisCache` at `REDIS_CACHE_URL` (Redis db 2) when `DEBUG=False` |
 | ✅ Don't publish Redis or ports 8000/3000 | Attack surface. Docker's port rules bypass `ufw`, so a bare `"6379:6379"` is open to the internet even with the firewall on | Done 2026-12-02: `docker-compose.yml` binds all three to `127.0.0.1` |
 | Restart policies | Already `restart: always` | — |
-| Static and media through Nginx | Takes load off Django | `location /media/ { alias …/backend/media/; }` (only for public media; see risk R9) |
+| Static and media through Nginx | Takes load off Django | `location /media/ { alias …/backend/media/; }` for public media, keeping `location /media/chat_attachments/ { return 404; }`. Chat files can go through Nginx too: set `CHAT_MEDIA_ACCEL=True` and add the `internal` `/protected-media/` location, once the Nginx user can read the media folder (it can't under `/root`) |
 
 ## 6. Rollback
 

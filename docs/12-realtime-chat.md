@@ -10,7 +10,7 @@ Django Channels powers two kinds of conversation:
 | Model | `ChatThread` (`kind` support or direct, [ADR-0014](adr/0014-client-seller-conversations.md)) + `ChatMessage` (with `sender_role`) | `GuestChatSession` (UUID) + `GuestChatMessage` |
 | Socket | `/ws/chat/{thread_id}/?token=` | `/ws/guest/?session_id=` (visitor), `/ws/guest-watch/?token=` (staff) |
 | Group | `chat_{thread_id}` | Per-session group + a staff watch group |
-| Attachments | Yes (`chat_attachments/`, through REST) | No |
+| Attachments | Yes (`chat_attachments/`, sent through REST, opened only through signed `/chat/files/` links) | No |
 | Client UI | `components/chat/messages/MessagesTab.jsx` over `hooks/useMemberChat.js` and the shared `ws/me/` socket (`components/chat/UserSocketProvider.jsx`), with the shared `components/chat/*` | `components/Chatbot.jsx` + `components/chat/` |
 | Admin UI | `components/admin/inbox/*` over `hooks/useAdminInbox.js`, `/admin/communications` | same inbox, "Visitors" tab |
 
@@ -75,9 +75,13 @@ Every authenticated chat socket (`ws/me/`, `ws/chat/`, `ws/guest-watch/`) counts
 
 Attachments go through REST (`POST /client/communications/send_message/` or the admin `send_message`) as multipart. Both call `apps/chat/services.py` (`create_client_message` / `create_chat_message`), which validates the file, saves the message and **broadcasts it** to `chat_{thread_id}` (`chat_message`) and `guest_admin_watch` (`client_message`), so the other side sees it live. The REST response and the WebSocket echo share the message `id`; clients dedupe by id.
 
-- **Allowed:** `png jpg jpeg webp gif pdf txt csv docx xlsx zip`, max **10 MB**, one file per message. The server checks the real content (Pillow `verify()` for images, `%PDF-` for PDFs, the zip signature for DOCX/XLSX/ZIP, no NUL bytes in TXT/CSV), not the browser's content type. Text is capped at 5,000 characters.
+- **Allowed:** `png jpg jpeg webp gif pdf txt csv docx xlsx zip`, max **10 MB**, and videos `mp4 mov webm`, max **50 MB** (phase 8c); one file per message. The server checks the real content (Pillow `verify()` for images, an `ftyp` box at byte 4 for MP4/MOV (MOV also accepts the older `moov`, `mdat`, `wide`, `free` and `skip` boxes), the EBML header `1A45DFA3` for WebM, `%PDF-` for PDFs, the zip signature for DOCX/XLSX/ZIP, no NUL bytes in TXT/CSV), not the browser's content type. Text is capped at 5,000 characters.
 - **Client and seller throttles:** `chat_message` 30/minute for every REST send and `chat_upload` 30/hour for sends with a file, per user (`apps/chat/throttles.py`, rates in `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]`). Until 2026-12-08 every send counted against the upload limit, so a client could send only 30 messages an hour.
-- **Payload:** messages now include `attachment` (media URL), `attachment_name` and `attachment_size` (bytes, `null` if the file is missing).
+- **Payload:** messages include `attachment`, `attachment_name` and `attachment_size` (bytes, `null` if the file is missing). `attachment` is a **signed link** (see below), never a `/media/` path.
+- **Protected files (phase 8c, `apps/chat/media.py`).** Each link is `/chat/files/<message_id>/?u=<user_id>&exp=<unix>&sig=<hmac>`, made for one viewer and valid for 1 hour (`django.core.signing`, salt `apps.chat.attachment-link`). `GET` on it needs no cookie or token, so `<img>` and `<video>` can load it, but it answers 403 unless the signature is genuine and unexpired, and the user it names is active and can still open the conversation (`services.can_view_thread`: the thread's members, and staff). `&download=1` asks for a download. Images, videos and PDFs are served inline, other types as downloads, with `Content-Security-Policy: default-src 'none'…` and `nosniff`. The old `/media/chat_attachments/…` path answers 404 (`config/urls.serve_public_media`).
+- **Who gets which link.** REST history is signed for the caller (`serialize_history(…, viewer)`); a send's REST reply is signed for the sender. A socket broadcast is shared by every recipient, so it carries `attachment: null`, and each consumer signs it for its own user just before sending (`media.sign_event` in `ChatConsumer.chat_message`, `UserSocketConsumer.chat_event`, `GuestWatchConsumer.guest_event`).
+- **Serving.** By default Django streams the file and answers `Range` requests with `206` (video seeking), `416` when unsatisfiable. With `CHAT_MEDIA_ACCEL=True` it returns an empty response with `X-Accel-Redirect: /protected-media/chat_attachments/…` and Nginx serves the file (needs an `internal` location, see [15-deployment.md](15-deployment.md)).
+- **In the UI** (`components/chat/MessageAttachment.jsx`): videos play inline (`<video controls preload="metadata" playsInline>`, max 320 px wide) with a Download button; an image opens in a shadcn `Dialog` lightbox with a Download button; other files are a download chip. A link that fails to load (expired after an hour on an open page) falls back to the chip with "Reopen the chat to refresh the link". While a message with a file is sending, its chip shows a spinner and "Uploading <size>…".
 - **Guests can't attach files** (owner decision 2026-12-02). `GuestChatMessage` has no attachment field; the widget's paperclip links guests to sign-in.
 
 ## 3. Guest lifecycle
@@ -113,4 +117,4 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 - No push or email notification when staff are offline.
 - Guest chat is rate-limited but has no spam filtering (content or CAPTCHA).
 - The JWT in `?token=` shows up in the uvicorn and proxy access logs (R5).
-- Attachments are served from `/media/chat_attachments/` without access control (see R9).
+- A file link expires after an hour, so a conversation left open longer needs reopening before its images or videos load again.

@@ -440,7 +440,7 @@ Who gets what: the client hears about invoices sent and paid, proposals sent, st
 | Method | Path                                          | Auth | Description                                             |
 | ------ | --------------------------------------------- | ---- | ------------------------------------------------------- |
 | GET    | `/client/communications/messages/`            | 👤   | My support thread history (created if missing). Optional `?limit=1..100&before=<message id>` → `{results, has_more}` (see below). **Marks nothing read** (it did until 2026-12-08). Kept for the current dashboard; new code uses `/client/chat/` |
-| POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB; optional `reply_to`: a message id in your own thread, else 400). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
+| POST   | `/client/communications/send_message/`        | 👤   | Send (multipart `text` and/or `attachment`: images, PDF, TXT, CSV, DOCX, XLSX, ZIP, ≤ 10 MB, or a video (MP4, MOV, WebM) ≤ 50 MB; optional `reply_to`: a message id in your own thread, else 400). Throttled 30/hour (`chat_upload`). Broadcast over `ws/chat/` |
 | GET    | `/client/communications/team-stats/`          | 👤   | Your own totals with us for the chat info card: `{team_timezone, client, seller}` (see below) |
 | GET    | `/admin/communications/`                      | 🛡️   | Support threads of clients and sellers (client↔seller conversations are not listed) (unread count, last message). Summaries are subquery annotations: the query count doesn't grow with rows |
 | GET    | `/admin/communications/{id}/`                 | 🛡️   | Thread                                                  |
@@ -479,6 +479,11 @@ Every message in a direct conversation notifies the other side (`chat_message` n
 - `sender_role`: `client`, `seller`, `staff` or `system`. `from_client` is true for `client` and `seller` (the member side of a support thread); in a direct conversation compare `sender.id` with your own id instead.
 - `sender`: `{id, name, avatar}` (full name or username; avatar is a media path or `null`). System notices: `{id: null, name: "Dr Python", avatar: null}`.
 - `reply_to`: `null`, or `{id, text (first 140 characters), attachment_name, from_client, sender_role, sender_name}` of the quoted message. It turns `null` if the original is deleted.
+- `attachment`: `null`, or a link to the file signed for the reader: `/chat/files/{message_id}/?u=&exp=&sig=` (prefix it with the API host). It is valid for 1 hour.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/chat/files/{message_id}/?u=&exp=&sig=[&download=1]` | the signature | The file. No cookie or token needed: the signed link is the credential. `403` if the link is forged, expired, or its user is inactive or can no longer open the conversation; `404` if the file is gone. Images, videos and PDFs are inline, other types (or `download=1`) download. `Range` → `206` / `416`. With `CHAT_MEDIA_ACCEL=True` the body is empty and `X-Accel-Redirect` points at `/protected-media/…` |
 
 **Chat stats blocks** (money is integer cents of **paid** invoices; "active" = project status `active` or `on_hold`; `timezone` is `null` when unset or not a real IANA zone):
 - `client`: `{id (CLT-), projects_created, projects_completed, active_orders, total_spent_cents, timezone, country}`, or `null` without a client profile.
@@ -523,7 +528,7 @@ See [12-realtime-chat.md](12-realtime-chat.md).
 | `/docs/`, `/docs/login/` | Swagger UI and the helper login for it                            |
 | `/redoc/`                | ReDoc                                                             |
 | `/django-admin/`         | Django admin                                                      |
-| `/media/{path}`          | Uploaded files                                                    |
+| `/media/{path}`          | Uploaded files, except `chat_attachments/` (404: signed `/chat/files/` links only) |
 
 ## Errors
 

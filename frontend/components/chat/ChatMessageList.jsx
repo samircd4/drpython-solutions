@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import MessageAttachment from '@/components/chat/MessageAttachment';
 import { initials } from '@/lib/admin-inbox';
 import { getFullMediaUrl } from '@/lib/api';
+import { formatBytes } from '@/lib/chat-attachments';
 import { replySnippet } from '@/lib/chat-messages';
 import {
     formatDayLabel,
@@ -161,8 +162,19 @@ function MessageRow({ msg, onRetry, onReply, onJump, loadedIds, highlighted, ava
                                 msg.text && 'mb-2',
                             )}
                         >
-                            <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{msg.attachment_name}</span>
+                            {msg.status === 'sending' ? (
+                                <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" />
+                            ) : (
+                                <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            )}
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-medium">{msg.attachment_name}</span>
+                                {msg.status === 'sending' && (
+                                    <span className="block text-xs text-muted-foreground" data-testid="upload-progress">
+                                        Uploading{msg.attachment_size != null ? ` ${formatBytes(msg.attachment_size)}` : ''}…
+                                    </span>
+                                )}
+                            </span>
                         </div>
                     )}
                     {msg.text && <p className="whitespace-pre-wrap">{msg.text}</p>}

@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FileText, Image as ImageIcon, Paperclip, Reply, Send, X } from 'lucide-react';
+import { FileText, Film, Image as ImageIcon, Paperclip, Reply, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
     ATTACHMENT_ACCEPT,
+    ATTACHMENT_HINT,
     formatBytes,
     isImageName,
+    isVideoName,
     validateAttachment,
 } from '@/lib/chat-attachments';
 
@@ -134,6 +136,8 @@ export default function ChatComposer({
                 <div className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2">
                     {isImageName(file.name) ? (
                         <ImageIcon className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                    ) : isVideoName(file.name) ? (
+                        <Film className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />
                     ) : (
                         <FileText className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />
                     )}
@@ -178,7 +182,7 @@ export default function ChatComposer({
                             onClick={() => fileInputRef.current?.click()}
                             disabled={disabled || sending}
                             aria-label="Attach a file"
-                            title="Attach a file (images, PDF, DOCX, XLSX, CSV, TXT, ZIP · max 10 MB)"
+                            title={`Attach a file (${ATTACHMENT_HINT})`}
                         >
                             <Paperclip className="size-5" />
                         </Button>

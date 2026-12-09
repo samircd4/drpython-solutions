@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from .models import MEMBER_ROLES, ChatThread, ChatMessage, GuestChatSession, GuestChatMessage
+from .media import signed_attachment_url
 from .selectors import ATTACHMENT_ONLY_TEXT, chat_summary, member_last_message
 
 User = get_user_model()
@@ -35,7 +36,14 @@ def attachment_filename(attachment):
 
 
 class ChatMessageSerializer(serializers.ModelSerializer):
+    """
+    A chat message. `attachment` is a file link signed for the viewer in
+    context["viewer_id"]; without one (a socket broadcast, shared by every recipient)
+    it is None, and the consumer signs it per user (apps.chat.media). The raw
+    /media/ path is never exposed.
+    """
     from_client = serializers.SerializerMethodField()
+    attachment = serializers.SerializerMethodField()
     timestamp = serializers.DateTimeField(source='created_at', read_only=True)
     attachment_name = serializers.SerializerMethodField()
     attachment_size = serializers.SerializerMethodField()
@@ -65,6 +73,12 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             'sender_role': original.sender_role,
             'sender_name': sender_data(original.sender)['name'],
         }
+
+    def get_attachment(self, obj):
+        viewer_id = self.context.get('viewer_id')
+        if not obj.attachment or viewer_id is None:
+            return None
+        return signed_attachment_url(obj.pk, viewer_id)
 
     def get_attachment_name(self, obj):
         return attachment_filename(obj.attachment)

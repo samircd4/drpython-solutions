@@ -260,6 +260,12 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 
+# Chat attachments are private (apps.chat.media). In production Nginx serves them:
+# Django answers a signed /chat/files/ link with X-Accel-Redirect to this internal
+# location (with Range support for video seeking). Off locally: Django streams them.
+CHAT_MEDIA_ACCEL = os.getenv("CHAT_MEDIA_ACCEL", "False").lower() in ("true", "1", "yes")
+CHAT_MEDIA_ACCEL_PREFIX = os.getenv("CHAT_MEDIA_ACCEL_PREFIX", "/protected-media/")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ==============================================================================
