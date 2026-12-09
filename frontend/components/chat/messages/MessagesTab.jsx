@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeftRight, MessagesSquare, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowLeftRight, MessagesSquare, UserRound } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import { MessagesSkeleton } from '@/components/chat/ChatPaneParts';
 import { useUserSocket } from '@/components/chat/UserSocketProvider';
 import ConversationList from '@/components/chat/messages/ConversationList';
 import ConversationPane from '@/components/chat/messages/ConversationPane';
+import SupportRequestNotice from '@/components/chat/messages/SupportRequestNotice';
 import useDashboard from '@/hooks/useDashboard';
 import { useInfoPanel } from '@/hooks/useChatPane';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -239,16 +240,6 @@ function People({ mode, me, threads, threadId, sellerRef, currentUser, onSelect,
     );
 }
 
-/** Shown in every client↔seller conversation (owner decision 2026-12-08). */
-function ReviewNotice() {
-    return (
-        <p className="flex shrink-0 items-center gap-1.5 border-b border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground md:px-4">
-            <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
-            Dr Python may review conversations to resolve disputes.
-        </p>
-    );
-}
-
 function DirectConversation({ mode, row, me, online, onBack }) {
     const other = row.other ?? {};
     const profileHref = mode === 'client' && other.seller_slug ? `/sellers/${other.seller_slug}` : null;
@@ -258,7 +249,16 @@ function DirectConversation({ mode, row, me, online, onBack }) {
             threadId={row.id}
             person={{ name: other.name || 'Unknown', avatar: other.avatar ?? null, online }}
             me={me}
-            notice={<ReviewNotice />}
+            direct
+            notice={
+                <SupportRequestNotice
+                    mode={mode}
+                    threadId={row.id}
+                    support={row.support ?? null}
+                    meId={me?.id}
+                    otherRole={other.role || (mode === 'client' ? 'seller' : 'client')}
+                />
+            }
             onBack={onBack}
             headerActions={
                 profileHref ? (
@@ -302,7 +302,8 @@ function NewConversation({ sellerRef, me, onOpen, onBack, isOnline }) {
             target={{ sellerRef }}
             person={{ name: s.name, avatar: s.avatar ?? null, online: isOnline(s.user_id) }}
             me={me}
-            notice={<ReviewNotice />}
+            direct
+            notice={<SupportRequestNotice mode="client" threadId={null} support={null} />}
             onBack={onBack}
             onThreadCreated={onOpen}
             emptyTitle={`Write to ${s.name}`}

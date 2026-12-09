@@ -32,6 +32,9 @@ vi.mock('@/lib/api', () => ({
         getChatPeerStats: vi.fn(),
         getAdminDirectConversations: vi.fn(),
         getAdminDirectMessagesPage: vi.fn(),
+        joinAdminDirectConversation: vi.fn(),
+        resolveAdminDirectConversation: vi.fn(),
+        sendAdminDirectMessage: vi.fn(),
         sendChatMessage: vi.fn(),
         sendAdminChatMessageWithAttachment: vi.fn(),
         sendGuestReply: vi.fn(),
@@ -470,6 +473,69 @@ describe('admin communications inbox', () => {
         expect(within(pane).getByRole('note')).toHaveTextContent(/read-only/i);
         // Nothing marks it read and no thread socket opens for it.
         expect(FakeSocket.instances.some((s) => s.url.includes('/ws/chat/40/'))).toBe(false);
+    });
+
+    const pendingRow = (status = 'pending') => ({
+        id: 40,
+        client: { user_id: 7, name: 'Ada Lovelace', username: 'ada', email: 'ada@example.test', avatar: null, profile_id: 'CLT-001' },
+        seller: { user_id: 9, name: 'Linus Studio', username: 'linus', email: 'linus@example.test', avatar: null, profile_id: 'SLR-001' },
+        message_count: 2,
+        last_message: { text: 'Sure, tell me more.', timestamp: today.toISOString(), sender_role: 'seller' },
+        support: { id: 1, status, requested_by_id: 7, requested_by_role: 'client', reason: 'Wrong files delivered' },
+    });
+
+    it('flags a support request on the Direct tab and lets staff join it', async () => {
+        api.getAdminDirectConversations.mockResolvedValue([pendingRow()]);
+        api.joinAdminDirectConversation.mockResolvedValue({ support: { status: 'joined' } });
+        go('?tab=direct&id=40');
+        renderAdmin(<AdminCommunicationsPage />);
+        // The tab counts it and the row is badged.
+        await waitFor(() => expect(screen.getByRole('tab', { name: /direct/i })).toHaveTextContent('1 unread'));
+        expect(within(screen.getByRole('button', { name: /Ada Lovelace ↔ Linus Studio/ })).getByText('Needs support')).toBeInTheDocument();
+        const pane = await screen.findByRole('region', { name: 'Conversation between Ada Lovelace and Linus Studio' });
+        expect(within(pane).getByText('The client asked Dr Python Support to join')).toBeInTheDocument();
+        expect(within(pane).getByText(/Wrong files delivered/)).toBeInTheDocument();
+        expect(within(pane).queryByRole('textbox')).not.toBeInTheDocument();
+        await userEvent.click(within(pane).getByRole('button', { name: 'Join conversation' }));
+        await waitFor(() => expect(api.joinAdminDirectConversation).toHaveBeenCalledWith(40));
+    });
+
+    it('writes as Dr Python Support once joined, and marks it resolved', async () => {
+        api.getAdminDirectConversations.mockResolvedValue([pendingRow('joined')]);
+        api.sendAdminDirectMessage.mockResolvedValue({
+            id: 23, text: 'Hello both', sender_role: 'staff', from_client: false, is_read: false,
+            timestamp: today.toISOString(), sender: { id: 1, name: 'Sam Staff', avatar: null },
+        });
+        api.resolveAdminDirectConversation.mockResolvedValue({ support: null });
+        go('?tab=direct&id=40');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation between Ada Lovelace and Linus Studio' });
+        const box = await within(pane).findByPlaceholderText('Message both as Dr Python Support…');
+        await userEvent.type(box, 'Hello both{Enter}');
+        await waitFor(() =>
+            expect(api.sendAdminDirectMessage).toHaveBeenCalledWith(40, { text: 'Hello both', file: null, replyTo: null }),
+        );
+        expect((await within(pane).findByText('Hello both')).closest('li')).toHaveTextContent('Dr Python Support');
+
+        await userEvent.click(within(pane).getByRole('button', { name: /mark resolved/i }));
+        const confirm = await screen.findByRole('alertdialog', { name: 'Mark this as resolved?' });
+        await userEvent.click(within(confirm).getByRole('button', { name: 'Mark resolved' }));
+        await waitFor(() => expect(api.resolveAdminDirectConversation).toHaveBeenCalledWith(40));
+    });
+
+    it('follows a conversation with an open request live on the watch socket', async () => {
+        api.getAdminDirectConversations.mockResolvedValue([pendingRow('joined')]);
+        go('?tab=direct&id=40');
+        renderAdmin(<AdminCommunicationsPage />);
+        const pane = await screen.findByRole('region', { name: 'Conversation between Ada Lovelace and Linus Studio' });
+        await within(pane).findByText('Sure, tell me more.');
+        await waitFor(() => expect(watchSocket()).toBeTruthy());
+        watchSocket().emit({
+            type: 'direct_message',
+            thread_id: 40,
+            message: { id: 30, text: 'Thanks for joining', sender_role: 'client', from_client: true, is_read: false, timestamp: today.toISOString(), sender: { id: 7, name: 'Ada Lovelace', avatar: null } },
+        });
+        expect(await within(pane).findByText('Thanks for joining')).toBeInTheDocument();
     });
 
     it('searches direct conversations by either side', async () => {

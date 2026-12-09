@@ -11,7 +11,8 @@ class ChatThread(models.Model):
       `client` is the member, `seller` is empty.
     - direct: one client and one seller. One per pair. Only the client can start it
       (apps.chat.services.start_direct_message); the seller can only reply. Staff
-      can read it but not write in it.
+      can read it, and write in it only after joining when either side asked for
+      support (SupportJoinRequest).
     """
 
     class Kind(models.TextChoices):
@@ -118,6 +119,56 @@ class ChatMessage(models.Model):
     def __str__(self):
         who = self.sender.username if self.sender_id else "system"
         return f"Msg from {who} at {self.created_at}"
+
+
+class SupportJoinRequest(models.Model):
+    """
+    The client or the seller of a direct conversation asked Dr Python Support to join it.
+
+    pending → joined (staff clicked Join and may now write in the conversation) → resolved
+    (staff are read-only again). A pending request can be cancelled by whoever made it.
+    Only one request per conversation is open (pending or joined) at a time; closed ones
+    stay as the history. Logic: apps.chat.services (request_support and friends).
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        CANCELLED = "cancelled", "Cancelled"
+        JOINED = "joined", "Joined"
+        RESOLVED = "resolved", "Resolved"
+
+    OPEN_STATUSES = (Status.PENDING, Status.JOINED)
+    MAX_REASON_LENGTH = 500
+
+    thread = models.ForeignKey(ChatThread, on_delete=models.CASCADE, related_name="support_requests")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_support_requests"
+    )
+    reason = models.TextField(blank=True, default="", max_length=MAX_REASON_LENGTH)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    joined_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="chat_support_joins",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    joined_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["thread"],
+                condition=models.Q(status__in=["pending", "joined"]),
+                name="chat_one_open_support_request_per_thread",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Support request on thread {self.thread_id} ({self.status})"
 
 
 # Which side of a conversation each role is on. In a support thread the member side is the

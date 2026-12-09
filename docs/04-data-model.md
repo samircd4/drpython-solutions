@@ -40,6 +40,8 @@ erDiagram
     ChatThread ||--o{ ChatMessage : messages
     CustomUser |o--o{ ChatMessage : "sender (empty for system notices)"
     ChatMessage |o--o{ ChatMessage : reply_to
+    ChatThread ||--o{ SupportJoinRequest : "support_requests (direct only)"
+    CustomUser ||--o{ SupportJoinRequest : "requested_by / joined_by"
     GuestChatSession ||--o{ GuestChatMessage : messages
 
     CustomUser ||--o{ PortfolioItem : author
@@ -99,6 +101,7 @@ erDiagram
 | `ChatThread` | `kind` (`support`: a member and the team; `direct`: a client and a seller), `client` → user (support: the member, who may be a client and/or a seller; direct: the client), `seller` → user (direct only). Constraints (`chat.0005`): one support thread per user, one direct thread per client and seller, `seller` set exactly for direct threads and never equal to `client`. See [ADR-0014](adr/0014-client-seller-conversations.md) |
 | `ChatMessage` | thread, sender (nullable: system notices have none), `sender_role` (`client`, `seller`, `staff`, `system`: the capacity it was sent in; filled from the sender and thread when left blank, backfilled by `chat.0006`), text, attachment, `reply_to` (nullable FK to an earlier message in the **same** thread, `SET_NULL`, related name `replies`), is_read |
 | `GuestChatSession` | `id` UUID, name, email, page_url, `timezone` (IANA, from the browser; validated; empty if unknown), `country` (from the widget's IP lookup when the chat is opened; empty if unknown), is_online. Migration `chat.0004` |
+| `SupportJoinRequest` | A client or seller of a **direct** thread asked Dr Python Support to join (`chat.0007`). `thread`, `requested_by` → user, `reason` (≤ 500 chars, may be blank), `status` (`pending` → `joined` → `resolved`; `pending` → `cancelled` by the asker or `resolved` when staff dismiss it), `joined_by` → staff user (`SET_NULL`), `created_at`, `joined_at`, `closed_at`. Constraint: at most one open (`pending` or `joined`) request per thread; closed ones stay as history. Staff may write in the thread only while one is `joined` |
 | `GuestChatMessage` | session, text, `from_guest` (False means an admin reply), is_read |
 
 ### notifications

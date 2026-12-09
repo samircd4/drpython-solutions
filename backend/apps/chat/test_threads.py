@@ -473,5 +473,5 @@ class AdminDirectConversationTests(ChatThreadBase):
             ClientProfile.objects.create(user=client)
             self.start(client)
         self.as_user(self.staff)
-        with self.assertNumQueries(1):  # one query, however many rows
+        with self.assertNumQueries(2):  # the rows, then their open support requests, however many rows
             self.api.get(self.LIST)

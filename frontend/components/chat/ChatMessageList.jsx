@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, Check, CheckCheck, FileText, Loader2, Reply, RotateCw } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, FileText, Info, Loader2, Reply, RotateCw } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -220,6 +220,22 @@ function MessageRow({ msg, onRetry, onReply, onJump, loadedIds, highlighted, ava
     );
 }
 
+/** A system notice as a centred line between messages (client↔seller conversations). */
+function NoticeRow({ msg }) {
+    const d = toDate(msg.timestamp);
+    return (
+        <li className="my-3 flex justify-center" data-message-id={msg.id}>
+            <p className="flex max-w-[90%] items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1 text-center text-xs text-muted-foreground">
+                <Info className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{msg.text}</span>
+                <time dateTime={d ? d.toISOString() : undefined} title={formatFullDateTime(d)} className="shrink-0 whitespace-nowrap font-mono">
+                    · {formatTime(d)}
+                </time>
+            </p>
+        </li>
+    );
+}
+
 function TypingBubble({ reduceMotion, person, label }) {
     return (
         <li className="mt-3 flex items-end gap-2" aria-label={label}>
@@ -262,6 +278,7 @@ function scrollToMessage(el, smooth) {
  * - `typingPerson` / `typingLabel` describe who is typing.
  * - `msg.tag` (optional) is a short label beside the time, e.g. the role a message was sent in.
  * - `msg.showStatus` (optional) overrides whether the sent/read ticks show; by default only on your own.
+ * - `systemAsNotice` shows system messages (`msg.system`) as a centred notice line instead of a bubble.
  */
 export default function ChatMessageList({
     messages,
@@ -271,6 +288,7 @@ export default function ChatMessageList({
     avatarFor,
     typingPerson,
     typingLabel = 'Support is typing',
+    systemAsNotice = false,
     now,
 }) {
     const reduceMotion = useReducedMotion();
@@ -295,7 +313,10 @@ export default function ChatMessageList({
             {days.map((day) => (
                 <Fragment key={day.key}>
                     <DaySeparator date={day.date} now={now} />
-                    {day.messages.map((msg) => (
+                    {day.messages.map((msg) =>
+                        systemAsNotice && msg.system ? (
+                            <NoticeRow key={msg.id} msg={msg} />
+                        ) : (
                         <MessageRow
                             key={msg.id}
                             msg={msg}
@@ -307,7 +328,8 @@ export default function ChatMessageList({
                             avatarFor={avatarFor}
                             reduceMotion={reduceMotion}
                         />
-                    ))}
+                        ),
+                    )}
                 </Fragment>
             ))}
             {isTyping && (

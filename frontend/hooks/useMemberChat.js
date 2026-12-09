@@ -98,6 +98,27 @@ export function useSendChat(mode) {
 }
 
 /**
+ * Ask Dr Python Support to join a client↔seller conversation (`{ threadId, reason }`), or
+ * withdraw your own pending request (`useCancelChatSupport`). The system notice each posts
+ * arrives over the socket; the conversation list (which carries `support`) is refetched.
+ */
+export function useRequestChatSupport(mode) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ threadId, reason }) => api.requestChatSupport(mode, threadId, reason),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.member.chat.threads(mode) }),
+    });
+}
+
+export function useCancelChatSupport(mode) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ threadId }) => api.cancelChatSupport(mode, threadId),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.member.chat.threads(mode) }),
+    });
+}
+
+/**
  * Mark a conversation read while it is on screen: when it opens, and whenever a message from
  * the other side arrives while the tab is visible. Over the socket when it's open, else REST.
  */

@@ -18,7 +18,7 @@ import {
     useInboxWatchSocket,
 } from '@/hooks/useAdminInbox';
 import { useNow } from '@/hooks/useNow';
-import { INBOX_TABS, sumUnread } from '@/lib/admin-inbox';
+import { INBOX_TABS, countSupportPending, sumUnread } from '@/lib/admin-inbox';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
@@ -83,11 +83,13 @@ export default function InboxPage() {
         : null;
 
     // The watch socket keeps this in a ref, so a fresh object each render is fine.
-    const active = !selectedRow || tab === 'direct'
+    const active = !selectedRow
         ? null
-        : tab === 'visitors'
-          ? { kind: 'guest', id: selectedRow.id }
-          : { kind: 'thread', userId: selectedRow.user_id };
+        : tab === 'direct'
+          ? { kind: 'direct', id: selectedRow.id }
+          : tab === 'visitors'
+            ? { kind: 'guest', id: selectedRow.id }
+            : { kind: 'thread', userId: selectedRow.user_id };
 
     const watch = useInboxWatchSocket({ enabled: Boolean(me.data?.is_staff), active });
 
@@ -95,8 +97,10 @@ export default function InboxPage() {
     const back = () => setInboxUrl({ tab });
 
     // Totals on the tabs. The open conversation is read as it arrives, so it never counts.
+    // The Direct tab counts conversations waiting for support to join.
     const unread = (kind) => {
         const rows = queries[kind].data ?? [];
+        if (kind === 'direct') return countSupportPending(rows);
         const open = kind === tab && selectedRow ? selectedRow.unread_count || 0 : 0;
         return sumUnread(rows) - open;
     };

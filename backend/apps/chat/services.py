@@ -3,6 +3,7 @@ Chat business logic: attachment validation, message creation and real-time
 broadcast for messages that arrive over REST (file uploads) instead of the
 WebSocket.
 """
+import logging
 import os
 import re
 from urllib.parse import urlsplit
@@ -19,8 +20,18 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from . import presence
-from .models import MEMBER_ROLES, TEAM_ROLES, ChatThread, ChatMessage, GuestChatMessage, GuestChatSession
+from .models import (
+    MEMBER_ROLES,
+    TEAM_ROLES,
+    ChatMessage,
+    ChatThread,
+    GuestChatMessage,
+    GuestChatSession,
+    SupportJoinRequest,
+)
 from .serializers import ChatMessageSerializer
+
+logger = logging.getLogger(__name__)
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -138,9 +149,10 @@ def send_typing(thread, user, is_typing):
     `user` is typing in `thread` (or stopped). Over ws/me/ the frame carries
     `expires_in`: a typing client repeats the event every TYPING_INTERVAL_SECONDS, so
     a receiver that hears nothing for TYPING_TTL_SECONDS clears the indicator even if
-    the "stopped" event never comes. Staff don't type in conversations they only watch.
+    the "stopped" event never comes. Staff type only where they may write: support
+    threads, and a direct conversation that Dr Python Support has joined.
     """
-    if user.is_staff and thread.kind != Kind.SUPPORT:
+    if user.is_staff and thread.kind != Kind.SUPPORT and not support_has_joined(thread):
         return
     sender = {"is_staff": user.is_staff, "sender_id": user.pk}
     events = [(f"chat_{thread.pk}", {"type": "chat_event", "event": {"type": "typing", "is_typing": is_typing, **sender}})]
@@ -195,8 +207,8 @@ def announce_presence(user, online=None, team_online=None):
 def _broadcast(thread, serialized):
     """
     Send a saved message to the thread's WebSocket groups. Support messages also go to
-    the staff inbox; direct (client and seller) conversations don't, because the inbox
-    only shows support threads.
+    the staff inbox. A direct (client and seller) conversation goes there only while a
+    support request on it is open, as `direct_message`: staff follow it live then.
     """
     events = [(f"chat_{thread.pk}", {"type": "chat_message", "message": serialized})]
     # The sender's own user group too: their other tabs show the message.
@@ -208,6 +220,11 @@ def _broadcast(thread, serialized):
                 "type": "guest_event",
                 "event": {"type": "client_message", "client_id": thread.client_id, "message": serialized},
             },
+        ))
+    elif open_support_request(thread) is not None:
+        events.append((
+            "guest_admin_watch",
+            {"type": "guest_event", "event": {"type": "direct_message", "thread_id": thread.pk, "message": serialized}},
         ))
     _send_to_groups(*events)
 
@@ -299,15 +316,16 @@ def member_threads(user, role):
 def sending_role(user, thread, requested_role=None):
     """
     The role `user` writes in `thread`, or PermissionDenied / NotFound:
-    - staff write only in support threads;
+    - staff write in support threads, and in a direct thread only while Dr Python
+      Support has joined it (a support request with status "joined");
     - in a direct thread the client writes as client and the seller as seller, so a
       seller can only answer a conversation that a client started;
     - in their support thread a member writes in their dashboard mode (`requested_role`),
       and "seller" needs a seller profile.
     """
     if user.is_staff:
-        if thread.kind != Kind.SUPPORT:
-            raise PermissionDenied("Staff can read this conversation but not reply in it.")
+        if thread.kind != Kind.SUPPORT and not support_has_joined(thread):
+            raise PermissionDenied("Staff can read this conversation but not reply in it. Join it first when support is requested.")
         return Role.STAFF
     if not can_view_thread(user, thread):
         raise NotFound("Conversation not found.")
@@ -338,11 +356,15 @@ def post_message(thread, user, text, attachment=None, reply_to=None, role=None):
 def _notify_other_side(thread, sender, message):
     from apps.notifications import services as notifications
 
-    if sender.pk == thread.client_id:
-        recipient, notice_role, name = thread.seller, notifications.Role.SELLER, display_name(sender)
+    if sender.is_staff:
+        recipients = [(thread.client, notifications.Role.BUYER), (thread.seller, notifications.Role.SELLER)]
+        name = SUPPORT_NAME
+    elif sender.pk == thread.client_id:
+        recipients, name = [(thread.seller, notifications.Role.SELLER)], display_name(sender)
     else:
-        recipient, notice_role, name = thread.client, notifications.Role.BUYER, seller_display_name(sender)
-    notifications.chat_message(thread, recipient, notice_role, name, message.get("text"))
+        recipients, name = [(thread.client, notifications.Role.BUYER)], seller_display_name(sender)
+    for recipient, notice_role in recipients:
+        notifications.chat_message(thread, recipient, notice_role, name, message.get("text"))
 
 
 # ── Client and seller conversations ──────────────────────────────────────────
@@ -428,14 +450,172 @@ def start_direct_message(client_user, seller_ref, text, attachment=None, reply_t
     return thread, message
 
 
+# ── Asking Dr Python Support to join a client↔seller conversation ────────────
+# Either party asks (optionally saying why); staff see it in the inbox's Direct tab,
+# join, write as "Dr Python Support", and mark it resolved, which makes them read-only
+# again. Every step leaves a system notice in the conversation, so both parties see it.
+
+SUPPORT_NAME = "Dr Python Support"
+SupportStatus = SupportJoinRequest.Status
+
+
+def open_support_request(thread):
+    """The pending or joined support request on a direct `thread`, or None."""
+    if thread.kind != Kind.DIRECT:
+        return None
+    return (
+        SupportJoinRequest.objects.select_related("requested_by", "joined_by")
+        .filter(thread=thread, status__in=SupportJoinRequest.OPEN_STATUSES)
+        .first()
+    )
+
+
+def support_has_joined(thread):
+    """Whether staff may write in a direct `thread` right now."""
+    return (
+        thread.kind == Kind.DIRECT
+        and SupportJoinRequest.objects.filter(thread=thread, status=SupportStatus.JOINED).exists()
+    )
+
+
+def support_request_data(request):
+    """The `support` block of a direct thread for members and staff, or None."""
+    if request is None:
+        return None
+    side = Role.CLIENT if request.requested_by_id == request.thread.client_id else Role.SELLER
+    return {
+        "id": request.pk,
+        "status": request.status,
+        "requested_by_id": request.requested_by_id,
+        "requested_by_role": side,
+        "reason": request.reason,
+        "created_at": request.created_at.isoformat(),
+        "joined_at": request.joined_at.isoformat() if request.joined_at else None,
+        "joined_by_name": (request.joined_by.get_full_name().strip() or request.joined_by.username)
+        if request.joined_by_id
+        else None,
+    }
+
+
+def _party_name(thread, user):
+    return seller_display_name(user) if user.pk == thread.seller_id else display_name(user)
+
+
+def _support_changed(thread, request, notice):
+    """Post the system notice (it reaches both parties and, while open, the inbox) and tell the inbox."""
+    create_chat_message(thread, None, notice, role=Role.SYSTEM)
+    _send_to_groups((
+        "guest_admin_watch",
+        {
+            "type": "guest_event",
+            "event": {"type": "direct_support", "thread_id": thread.pk, "support": support_request_data(request)},
+        },
+    ))
+
+
+def _direct_thread_locked(thread):
+    """Re-read a direct thread under a row lock, so two clicks can't race each other."""
+    if thread.kind != Kind.DIRECT:
+        raise ValidationError({"detail": "Support can only be asked to join a conversation between a client and a seller."})
+    return ChatThread.objects.select_for_update().get(pk=thread.pk)
+
+
+def request_support(thread, user, reason=""):
+    """
+    The client or the seller of a direct `thread` asks Dr Python Support to join.
+    `reason` is optional (up to 500 characters). Refused while a request is already open.
+    """
+    if user.is_staff or user.pk not in (thread.client_id, thread.seller_id):
+        raise NotFound("Conversation not found.")
+    reason = (reason if isinstance(reason, str) else "").strip()
+    if len(reason) > SupportJoinRequest.MAX_REASON_LENGTH:
+        raise ValidationError({"reason": f"Keep the reason under {SupportJoinRequest.MAX_REASON_LENGTH} characters."})
+    with transaction.atomic():
+        thread = _direct_thread_locked(thread)
+        if open_support_request(thread) is not None:
+            raise ValidationError({"detail": "Support has already been asked to join this conversation."})
+        try:
+            with transaction.atomic():
+                request = SupportJoinRequest.objects.create(thread=thread, requested_by=user, reason=reason)
+        except IntegrityError:
+            raise ValidationError({"detail": "Support has already been asked to join this conversation."})
+        _support_changed(thread, request, f"{_party_name(thread, user)} asked {SUPPORT_NAME} to join this conversation.")
+    return request
+
+
+def cancel_support_request(thread, user):
+    """Whoever asked withdraws a request that staff haven't joined yet."""
+    with transaction.atomic():
+        thread = _direct_thread_locked(thread)
+        request = open_support_request(thread)
+        if request is None or request.status != SupportStatus.PENDING:
+            raise ValidationError({"detail": "There is no pending support request to cancel."})
+        if request.requested_by_id != user.pk:
+            raise PermissionDenied("Only the person who asked for support can cancel the request.")
+        request.status = SupportStatus.CANCELLED
+        request.closed_at = timezone.now()
+        request.save(update_fields=["status", "closed_at"])
+        _support_changed(thread, request, f"{_party_name(thread, user)} cancelled the request for {SUPPORT_NAME}.")
+    return request
+
+
+def staff_join(thread, staff):
+    """Staff join a conversation whose support request is pending; they may write in it from now on."""
+    if not staff.is_staff:
+        raise PermissionDenied("Only staff can join a conversation.")
+    with transaction.atomic():
+        thread = _direct_thread_locked(thread)
+        request = open_support_request(thread)
+        if request is None or request.status != SupportStatus.PENDING:
+            raise ValidationError({"detail": "Nobody has asked support to join this conversation."})
+        request.status = SupportStatus.JOINED
+        request.joined_by = staff
+        request.joined_at = timezone.now()
+        request.save(update_fields=["status", "joined_by", "joined_at"])
+        _support_changed(thread, request, f"{SUPPORT_NAME} joined the conversation.")
+    logger.info("Staff user %s joined direct conversation %s", staff.pk, thread.pk)
+    return request
+
+
+def staff_resolve(thread, staff):
+    """
+    Staff close the open request: a joined one when the issue is settled (they are
+    read-only again), or a pending one they won't take up (dismissed).
+    """
+    if not staff.is_staff:
+        raise PermissionDenied("Only staff can resolve a support request.")
+    with transaction.atomic():
+        thread = _direct_thread_locked(thread)
+        request = open_support_request(thread)
+        if request is None:
+            raise ValidationError({"detail": "This conversation has no open support request."})
+        was_joined = request.status == SupportStatus.JOINED
+        request.status = SupportStatus.RESOLVED
+        request.closed_at = timezone.now()
+        if request.joined_by_id is None:
+            request.joined_by = staff
+        request.save(update_fields=["status", "closed_at", "joined_by"])
+        # The request is closed now, so this notice reaches the inbox through the
+        # direct_support event rather than as a live direct_message.
+        notice = (
+            f"{SUPPORT_NAME} marked this as resolved and left the conversation."
+            if was_joined
+            else f"{SUPPORT_NAME} closed the request without joining. Either of you can ask again."
+        )
+        _support_changed(thread, request, notice)
+    logger.info("Staff user %s resolved support on direct conversation %s", staff.pk, thread.pk)
+    return request
+
+
 # ── Read state ───────────────────────────────────────────────────────────────
 
 def unread_for(user, thread):
     """Q for the messages in `thread` that `user` hasn't read: the other side's messages."""
     if thread.kind == Kind.SUPPORT:
         roles = MEMBER_ROLES if user.is_staff else TEAM_ROLES
-    else:
-        roles = (Role.SELLER,) if user.pk == thread.client_id else (Role.CLIENT,)
+        return Q(thread=thread, is_read=False, sender_role__in=roles)
+    # Direct: the other party's messages and Dr Python Support's (after it joined).
+    roles = (Role.SELLER, Role.STAFF) if user.pk == thread.client_id else (Role.CLIENT, Role.STAFF)
     return Q(thread=thread, is_read=False, sender_role__in=roles)
 
 

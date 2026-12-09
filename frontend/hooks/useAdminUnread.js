@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getGuestWatchWebSocketUrl } from '@/lib/api';
+import { countSupportPending } from '@/lib/admin-inbox';
 import { queryKeys } from '@/lib/query-keys';
 import { toList } from '@/lib/to-list';
 import { closeSocket } from '@/lib/close-socket';
@@ -36,8 +37,9 @@ const sumUnread = (rows) => rows.reduce((sum, r) => sum + (r.unread_count || 0),
 
 /**
  * Unread counts for the admin sidebar and notifications menu:
- * new leads and reviews since this browser last opened those pages, and unread
- * client + visitor messages. Visiting a page clears its count.
+ * new leads and reviews since this browser last opened those pages, unread client +
+ * visitor messages, and client↔seller conversations waiting for support to join.
+ * Visiting a page clears its count.
  */
 export function useAdminUnread({ enabled = true } = {}) {
     const pathname = usePathname();
@@ -78,6 +80,14 @@ export function useAdminUnread({ enabled = true } = {}) {
         select: toList,
         enabled,
     });
+    // Client↔seller conversations whose client or seller asked support to join.
+    const direct = useQuery({
+        queryKey: queryKeys.admin.chat.direct,
+        queryFn: () => api.getAdminDirectConversations(),
+        select: toList,
+        refetchInterval: POLL_MS,
+        enabled,
+    });
 
     const leadCount = leads.data?.length;
     const reviewCount = reviews.data?.length;
@@ -105,6 +115,9 @@ export function useAdminUnread({ enabled = true } = {}) {
                     queryClient.invalidateQueries({ queryKey: queryKeys.admin.clients });
                     queryClient.invalidateQueries({ queryKey: queryKeys.admin.guestSessions });
                 }
+                if (type === 'direct_support') {
+                    queryClient.invalidateQueries({ queryKey: queryKeys.admin.chat.direct, exact: true });
+                }
             } catch {
                 // Ignore malformed frames.
             }
@@ -115,7 +128,9 @@ export function useAdminUnread({ enabled = true } = {}) {
     // localStorage is only read once data exists, which never happens during SSR.
     const newLeads = leadCount != null && !onLeads ? Math.max(0, leadCount - readSeen(SEEN_KEYS.leads)) : 0;
     const newReviews = reviewCount != null && !onReviews ? Math.max(0, reviewCount - readSeen(SEEN_KEYS.reviews)) : 0;
-    const unreadMessages = onComms ? 0 : sumUnread(clients.data ?? []) + sumUnread(guests.data ?? []);
+    const unreadMessages = onComms
+        ? 0
+        : sumUnread(clients.data ?? []) + sumUnread(guests.data ?? []) + countSupportPending(direct.data);
 
     return {
         leads: newLeads,

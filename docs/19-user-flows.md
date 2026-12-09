@@ -83,7 +83,7 @@ stateDiagram-v2
 3. **A client writes to a seller.** **Message** on a seller profile, service page or project opens `/dashboard/comms?seller=…`. If they already talk, that conversation opens; otherwise the first message starts it (`POST /client/chat/sellers/{ref}/messages/`) and the seller gets a notice. The seller answers from **Clients** in seller mode; sellers can't start conversations. A visitor who isn't signed in gets the Contact form instead (a lead).
 4. History loads 50 messages at a time (`GET /{mode}/chat/threads/{id}/messages/?limit=50`). New messages, typing (repeated every 3 s, dropped after 6 s without a repeat), read receipts and online status arrive over `ws/me/` on every open tab. Opening a conversation marks it read; loading history doesn't. Attachments go over REST and are broadcast like any message.
 5. Either side can **reply** to a message: the reply is sent with `reply_to` and shows a quote of the original on both sides.
-6. Staff can read client↔seller conversations but not write in them; both sides see that conversations may be reviewed to resolve disputes.
+6. Staff can read client↔seller conversations; both sides see that conversations may be reviewed to resolve disputes. Either side can **ask Dr Python Support to join** (optional reason); staff see "Needs support", join, write to both as Dr Python Support, and mark it resolved, after which they are read-only again. Every step leaves a notice in the conversation.
 
 ## 6. Guest chat
 

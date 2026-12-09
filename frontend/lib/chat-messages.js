@@ -19,6 +19,8 @@ export function toChatMessage(m, fromMe) {
         attachment_size: m.attachment_size ?? null,
         // Thread messages only: who sent it ({ name, avatar }) and the quoted message, if any.
         sender: m.sender ?? null,
+        // A notice from Dr Python rather than a person (e.g. "Support joined the conversation").
+        system: m.sender_role === 'system',
         replyTo: m.reply_to
             ? {
                   id: m.reply_to.id,

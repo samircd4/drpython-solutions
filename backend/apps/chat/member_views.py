@@ -21,7 +21,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.users.models import SellerProfile
 from .models import ChatMessage, ChatThread
 from .selectors import member_last_message, member_thread_annotations, parse_page_params
-from .serializers import MESSAGE_RELATED, MemberThreadSerializer, sender_data
+from .serializers import MESSAGE_RELATED, MemberThreadSerializer, open_support_prefetch, sender_data
 from . import services
 from .throttles import send_throttles
 
@@ -51,7 +51,9 @@ class MemberChatViewSet(ViewSet):
     authentication_classes = [JWTAuthentication, SessionAuthentication]
 
     def get_throttles(self):
-        if self.request.method == "POST" and self.action in ("support_messages", "thread_messages", "seller_messages"):
+        if self.request.method == "POST" and self.action in (
+            "support_messages", "thread_messages", "seller_messages", "thread_support"
+        ):
             return send_throttles(self.request)
         return []
 
@@ -103,6 +105,7 @@ class MemberChatViewSet(ViewSet):
             self._threads()
             .filter(kind=ChatThread.Kind.DIRECT)
             .select_related("client", "seller", "seller__seller_profile")
+            .prefetch_related(open_support_prefetch())
             .annotate(
                 **member_thread_annotations(request.user),
                 seller_public=Exists(SellerProfile.objects.public().filter(user_id=OuterRef("seller_id"))),
@@ -129,6 +132,20 @@ class MemberChatViewSet(ViewSet):
         """POST …/chat/threads/{id}/read/ — the conversation is on screen: mark the other side's messages read."""
         count = services.mark_thread_read(self._thread(pk), request.user)
         return Response({"marked_read": count})
+
+    def thread_support(self, request, pk=None):
+        """
+        POST   …/chat/threads/{id}/support-request/ {reason?} — ask Dr Python Support to join
+               this client↔seller conversation.
+        DELETE …/chat/threads/{id}/support-request/ — withdraw it (only the asker, before staff join).
+        Returns the conversation's `support` block (null once withdrawn).
+        """
+        thread = self._thread(pk)
+        if request.method == "DELETE":
+            services.cancel_support_request(thread, request.user)
+            return Response({"support": None})
+        support_request = services.request_support(thread, request.user, request.data.get("reason", ""))
+        return Response({"support": services.support_request_data(support_request)}, status=status.HTTP_201_CREATED)
 
     # ── a client writing to a seller ─────────────────────────────────────────
     def _seller_card(self, profile, is_public):
