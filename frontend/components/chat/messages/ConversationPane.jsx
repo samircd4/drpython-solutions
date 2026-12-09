@@ -9,7 +9,13 @@ import ChatComposer from '@/components/chat/ChatComposer';
 import ChatMessageList from '@/components/chat/ChatMessageList';
 import { ConnectionNotice, MessagesSkeleton, OlderMessages, olderFromQuery } from '@/components/chat/ChatPaneParts';
 import { useUserSocket } from '@/components/chat/UserSocketProvider';
-import { useMarkChatRead, useSendChat, useThreadMessages, useTypingHeartbeat } from '@/hooks/useMemberChat';
+import {
+    useDraftStream,
+    useMarkChatRead,
+    useSendChat,
+    useThreadMessages,
+    useTypingHeartbeat,
+} from '@/hooks/useMemberChat';
 import { usePendingSends, useStickToBottom } from '@/hooks/useChatPane';
 import { useNow } from '@/hooks/useNow';
 import { flattenPages, initials } from '@/lib/admin-inbox';
@@ -32,6 +38,7 @@ const SUPPORT_TAG = 'Dr Python Support';
  *   `children` (an info column) are optional.
  * - `direct` marks a client↔seller conversation: system notices (support requested, joined…)
  *   show as centred lines and Dr Python Support's messages carry a tag.
+ * - `streamDraft` (the support thread only) sends the unsent text to the team as it is typed.
  */
 export default function ConversationPane({
     mode,
@@ -49,6 +56,7 @@ export default function ConversationPane({
     onThreadCreated,
     inputId = 'dashboard-chat-input',
     direct = false,
+    streamDraft = false,
     children,
 }) {
     const now = useNow();
@@ -59,6 +67,7 @@ export default function ConversationPane({
     const typing = useTypingHeartbeat(threadId);
     const [text, setText] = useState('');
     const [replyTo, setReplyTo] = useState(null);
+    useDraftStream(threadId, text, streamDraft);
 
     const send = async (payload) => {
         const res = await sendMutation.mutateAsync({ ...payload, target: threadId != null ? { threadId } : target });

@@ -201,6 +201,61 @@ export function useTypingHeartbeat(threadId) {
     return { onInput, stop };
 }
 
+export const DRAFT_THROTTLE_MS = 600;
+export const DRAFT_MAX_CHARS = 2000;
+
+/**
+ * Live draft for the support thread: what the member is writing, sent to the team as they
+ * type (`{"type": "draft"}` on ws/me/), at most once every DRAFT_THROTTLE_MS. An empty text
+ * goes out at once, so sending or clearing the box clears it for staff, and leaving the
+ * thread (or unmounting) clears it too. The server accepts it only in the member's own
+ * support thread. Pass `enabled: false` anywhere else.
+ */
+export function useDraftStream(threadId, text, enabled = true) {
+    const { send } = useUserSocket();
+    const state = useRef({ last: '', at: 0, timer: null });
+    const on = enabled && threadId != null;
+
+    const push = useCallback(
+        (value) => {
+            const s = state.current;
+            clearTimeout(s.timer);
+            s.timer = null;
+            if (value === s.last) return;
+            s.at = Date.now();
+            s.last = value;
+            send({ type: 'draft', thread_id: threadId, text: value });
+        },
+        [send, threadId],
+    );
+
+    useEffect(() => {
+        if (!on) return;
+        const s = state.current;
+        const value = text.trim() ? text.slice(0, DRAFT_MAX_CHARS) : '';
+        if (!value) {
+            push('');
+            return;
+        }
+        const wait = DRAFT_THROTTLE_MS - (Date.now() - s.at);
+        clearTimeout(s.timer);
+        if (wait <= 0) push(value);
+        else s.timer = setTimeout(() => push(value), wait);
+    }, [on, text, push]);
+
+    // Leaving the thread or the page clears the draft the team sees.
+    useEffect(() => {
+        if (!on) return undefined;
+        const s = state.current;
+        return () => {
+            clearTimeout(s.timer);
+            s.timer = null;
+            if (s.last) push('');
+            s.at = 0; // the next thread's first keystroke goes out at once
+        };
+    }, [on, push]);
+}
+
 /** The member's totals with us and the team's timezone, for the support info card. */
 export function useTeamStats() {
     return useQuery({

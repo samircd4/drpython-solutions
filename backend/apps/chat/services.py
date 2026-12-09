@@ -169,6 +169,30 @@ def send_typing(thread, user, is_typing):
     _send_to_groups(*events)
 
 
+DRAFT_MAX_CHARS = 2000  # a live draft is cut to this length before it reaches staff
+
+
+def send_draft(thread, user, text):
+    """
+    Forward a member's unsent text in their own support thread to the staff inbox
+    (`ws/guest-watch/`) as {"type": "client_draft", "thread_id", "client_id", "text"};
+    an empty text clears it. Owner decision (phase 8b): only support threads, never a
+    client↔seller conversation, and never to the thread's own group or the member's
+    other tabs. Drafts are not stored. Returns whether it was sent.
+    """
+    if user.is_staff or thread.kind != Kind.SUPPORT or thread.client_id != user.pk:
+        return False
+    text = text[:DRAFT_MAX_CHARS] if isinstance(text, str) else ""
+    _send_to_groups((
+        "guest_admin_watch",
+        {
+            "type": "guest_event",
+            "event": {"type": "client_draft", "thread_id": thread.pk, "client_id": user.pk, "text": text},
+        },
+    ))
+    return True
+
+
 def direct_partner_ids(user):
     """Everyone `user` has a client↔seller conversation with, on either side."""
     rows = ChatThread.objects.filter(Q(client=user) | Q(seller=user), kind=Kind.DIRECT).values_list(
@@ -735,6 +759,7 @@ def clean_guest_identity(name="", email="", page="", tz="", country=""):
 
 WS_MESSAGES_PER_MINUTE = 20        # signed-in client, seller or staff, per user
 WS_TYPING_PER_MINUTE = 60          # typing events, per user (the heartbeat sends about 20)
+WS_DRAFT_PER_MINUTE = 90           # live support drafts, per user (the client sends at most 1 per 600 ms)
 GUEST_MESSAGES_PER_MINUTE = 10     # anonymous visitor, per IP
 GUEST_SESSIONS_PER_HOUR = 10       # new visitor sessions, per IP
 GUEST_IDENTIFY_PER_MINUTE = 30     # visitor detail updates (page changes), per session

@@ -52,6 +52,7 @@ One socket per signed-in user and tab carries every conversation they take part 
 |---|---|
 | `{"type": "message", "thread_id", "text", "reply_to"?, "role"?, "ref"?}` | Through `services.post_message`, like REST. `role` (`client` / `seller`) is the dashboard mode for a support thread. `ref` (a string ≤ 64) is echoed in `sent` / `error` so the tab can match its draft. 20 a minute per user |
 | `{"type": "typing", "thread_id", "is_typing"}` | Repeat every 3 s while typing; `false` when the user stops. 60 a minute per user; more are dropped |
+| `{"type": "draft", "thread_id", "text"}` | **Live draft (phase 8b).** The member's unsent text in **their own support thread**, sent at most every 600 ms while they type (`useDraftStream`); `""` on send, on clearing the box and on leaving the thread. `services.send_draft` cuts it to 2,000 characters and forwards it **only** to `guest_admin_watch` as `client_draft`: never to the thread's group, the member's other tabs or anyone in a client↔seller conversation (there it is dropped). Not stored. 90 a minute per user; more are dropped |
 | `{"type": "read", "thread_id"}` | Same as `POST …/threads/{id}/read/` |
 | `{"type": "ping"}` | `{"type": "pong"}`; keeps the presence counters from expiring |
 
@@ -91,6 +92,7 @@ Attachments go through REST (`POST /client/communications/send_message/` or the 
 ## 4. Unread counters
 
 - Admin: `hooks/useAdminUnread.js` for the sidebar (threads + guests). The inbox keeps its lists live from `ws/guest-watch/` through `hooks/useAdminInbox.js`.
+- **Live drafts (phase 8b):** `client_draft` frames land in `queryKeys.admin.chat.draft(threadId)` (`useClientDraft`); each clears after 8 s without an update or when the member's message arrives. The open support conversation shows the text as a muted, italic "… is typing…" bubble under the last message, in place of the typing dots. Members are not told in the UI (owner decision, 2026-12-09); the privacy note is in [10-auth-security.md](10-auth-security.md).
 - Client and seller: `useChatUnread(mode)` in `hooks/useMemberChat.js` (support `unread_count` + each conversation's), refetched whenever `ws/me/` delivers a message or a read receipt.
 - Thread list payloads include `unread_count`, `last_message` and `is_online`. `/admin/clients/`, `/admin/sellers/`, `/admin/communications/` and `/admin/guest-communications/` compute them as subquery annotations (`apps/chat/selectors.py`), so a list costs the same number of queries for 5 rows or 500. Listing never creates a thread; `chat_thread_id` stays `null` until the first message. The visitor list carries no messages; the open session loads them from `GET /admin/guest-communications/{id}/`.
 

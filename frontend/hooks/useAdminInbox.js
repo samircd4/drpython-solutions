@@ -25,9 +25,12 @@ import { toList } from '@/lib/to-list';
  * - `ws/guest-watch/` (staff only): every visitor event plus client/seller presence, typing,
  *   messages and read receipts, for all conversations at once.
  * - `ws/chat/{threadId}/` for the open client/seller thread: its messages and read receipts.
+ * Members' live drafts in their support threads (`client_draft`) land in
+ * `queryKeys.admin.chat.draft(threadId)`; read them with useClientDraft.
  */
 
 const TYPING_STALE_MS = 4000;
+export const DRAFT_STALE_MS = 8000;
 const LIST_KEYS = [queryKeys.admin.clients, queryKeys.admin.sellers];
 
 /** Update a cached list (stored raw: an array or a DRF page) through `fn(rows)`. */
@@ -85,6 +88,20 @@ export function usePeerStats(lookup) {
         enabled: lookup != null,
         staleTime: 60_000,
     });
+}
+
+/**
+ * What a member is writing in their support thread right now, or '' (phase 8b). Written only
+ * by the watch socket; it clears after DRAFT_STALE_MS without an update, or when they send.
+ */
+export function useClientDraft(threadId) {
+    const query = useQuery({
+        queryKey: queryKeys.admin.chat.draft(threadId),
+        queryFn: () => '',
+        enabled: false,
+        staleTime: Infinity,
+    });
+    return threadId == null ? '' : query.data || '';
 }
 
 /** One visitor session with its messages. */
@@ -189,6 +206,7 @@ export function useInboxWatchSocket({ enabled, active }) {
     const queryClient = useQueryClient();
     const activeRef = useRef(active);
     const typingTimers = useRef(new Map());
+    const draftTimers = useRef(new Map());
 
     useEffect(() => {
         activeRef.current = active;
@@ -197,9 +215,12 @@ export function useInboxWatchSocket({ enabled, active }) {
     // Typing indicators that are still waiting for their "false" are dropped on unmount.
     useEffect(() => {
         const timers = typingTimers.current;
+        const drafts = draftTimers.current;
         return () => {
             for (const t of timers.values()) clearTimeout(t);
+            for (const t of drafts.values()) clearTimeout(t);
             timers.clear();
+            drafts.clear();
         };
     }, []);
 
@@ -226,6 +247,18 @@ export function useInboxWatchSocket({ enabled, active }) {
             const activeId = a?.kind === 'guest' ? a.id : null;
             updateList(queryClient, queryKeys.admin.guestSessions, (rows) => applyGuestEvent(rows, event, activeId));
         };
+        const setDraft = (threadId, text) => {
+            const drafts = draftTimers.current;
+            clearTimeout(drafts.get(threadId));
+            drafts.delete(threadId);
+            queryClient.setQueryData(queryKeys.admin.chat.draft(threadId), text);
+            if (text) {
+                drafts.set(
+                    threadId,
+                    setTimeout(() => setDraft(threadId, ''), DRAFT_STALE_MS),
+                );
+            }
+        };
         const a = activeRef.current;
 
         switch (data.type) {
@@ -240,6 +273,9 @@ export function useInboxWatchSocket({ enabled, active }) {
                     expireTyping(`c:${data.client_id}`, { ...data, is_typing: false }, applyClient);
                 }
                 break;
+            case 'client_draft':
+                setDraft(data.thread_id, typeof data.text === 'string' ? data.text : '');
+                break;
             case 'client_message': {
                 const m = data.message || {};
                 const isActive = a?.kind === 'thread' && a.userId === data.client_id;
@@ -249,6 +285,7 @@ export function useInboxWatchSocket({ enabled, active }) {
                 // Keep a cached history current; a thread we don't know yet means a refetch.
                 const rows = LIST_KEYS.flatMap((key) => toList(queryClient.getQueryData(key)));
                 const row = rows.find((r) => r.user_id === data.client_id);
+                if (row?.chat_thread_id && m.from_client) setDraft(row.chat_thread_id, '');
                 if (row?.chat_thread_id) {
                     queryClient.setQueryData(queryKeys.admin.chat.thread(row.chat_thread_id), (old) =>
                         appendToPages(old, m),
