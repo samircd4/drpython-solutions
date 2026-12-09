@@ -214,7 +214,7 @@ until docker compose exec -T drpython_backend uv run manage.py migrate --check >
 docker compose exec drpython_backend uv run manage.py collectstatic --noinput
 docker compose exec drpython_backend uv run manage.py check --deploy   # expect only drf_spectacular W002 warnings
 docker compose exec drpython_backend uv run manage.py createsuperuser
-docker compose exec drpython_backend uv run manage.py seed_services    # optional: the service catalogue
+# Don't run seed_services here: it creates demo listings with made-up reviews. Add real services in the admin editor (docs/services/).
 
 # 5. Nginx + TLS: put the §3 config in place (without the `listen 443` lines; Certbot adds them)
 sudo nano /etc/nginx/sites-available/drpython
@@ -224,6 +224,7 @@ sudo certbot --nginx -d drpythonsolutions.com -d www.drpythonsolutions.com -d ap
 ```
 
 Then:
+- **Never run `seed` or `seed_services` on production.** `seed_services` creates demo listings with made-up reviews and ratings; add real services with [services/adding-a-service.md](services/adding-a-service.md).
 - **Never run `seed` on production.** It creates `admin` and other accounts with known passwords. It now refuses to run when `DJANGO_DEBUG=False`.
 - `.env` must have `POSTGRES_PASSWORD` **before** step 3: Postgres only reads it when it first creates the `pgdata` volume. To change it later, use `ALTER USER` in `psql`, or (only while the database is still empty) `docker compose down -v` and start again.
 - Cron jobs from §9, and `backup.sh` from [17-operations.md §4](17-operations.md#4-backups--restore). Do a test restore once.
