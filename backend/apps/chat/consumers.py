@@ -18,6 +18,7 @@ from .services import (
     TYPING_INTERVAL_SECONDS,
     TYPING_TTL_SECONDS,
     WS_MESSAGES_PER_MINUTE,
+    WS_DRAFT_PER_MINUTE,
     WS_TYPING_PER_MINUTE,
     announce_presence,
     can_view_thread,
@@ -29,6 +30,7 @@ from .services import (
     direct_partner_ids,
     mark_thread_read,
     post_message,
+    send_draft,
     send_typing,
     user_group,
 )
@@ -317,6 +319,7 @@ class UserSocketConsumer(SocketConsumer):
 
     In:  {"type": "message", "thread_id", "text", "reply_to"?, "role"?, "ref"?}
          {"type": "typing", "thread_id", "is_typing"}  (repeat every TYPING_INTERVAL_SECONDS)
+         {"type": "draft", "thread_id", "text"}  (own support thread only; goes to staff alone)
          {"type": "read", "thread_id"}
          {"type": "ping"}
     Out: {"type": "hello", ...} once, then "message", "sent", "typing", "read",
@@ -373,7 +376,7 @@ class UserSocketConsumer(SocketConsumer):
             await sync_to_async(presence.refresh)(self.user)
             await self.send_json({"type": "pong"})
             return
-        if event_type not in ('message', 'typing', 'read'):
+        if event_type not in ('message', 'typing', 'draft', 'read'):
             return  # unknown event: ignore
 
         thread_id = parse_thread_id(data.get('thread_id'))
@@ -385,6 +388,14 @@ class UserSocketConsumer(SocketConsumer):
             if await rate_limited(f"ws_typing:{self.user.id}", WS_TYPING_PER_MINUTE, 60):
                 return  # a flood of typing events is dropped, not answered
             await database_sync_to_async(send_typing)(thread, self.user, data.get('is_typing') is True)
+            return
+
+        if event_type == 'draft':
+            if thread is None:
+                return
+            if await rate_limited(f"ws_draft:{self.user.id}", WS_DRAFT_PER_MINUTE, 60):
+                return  # dropped, like typing
+            await database_sync_to_async(send_draft)(thread, self.user, data.get('text'))
             return
 
         ref = parse_ref(data.get('ref'))

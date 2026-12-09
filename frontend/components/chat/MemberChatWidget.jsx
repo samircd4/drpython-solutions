@@ -5,7 +5,14 @@ import ChatComposer from '@/components/chat/ChatComposer';
 import ChatMessageList from '@/components/chat/ChatMessageList';
 import ChatWidgetFrame, { WIDGET_INPUT_ID, WidgetIntro } from '@/components/chat/ChatWidgetFrame';
 import { useUserSocket } from '@/components/chat/UserSocketProvider';
-import { useChatSupport, useMarkChatRead, useSendChat, useThreadMessages, useTypingHeartbeat } from '@/hooks/useMemberChat';
+import {
+    useChatSupport,
+    useDraftStream,
+    useMarkChatRead,
+    useSendChat,
+    useThreadMessages,
+    useTypingHeartbeat,
+} from '@/hooks/useMemberChat';
 import { usePendingSends } from '@/hooks/useChatPane';
 import { flattenPages } from '@/lib/admin-inbox';
 import { playNotificationSound, toChatMessage } from '@/lib/chat-messages';
@@ -29,6 +36,7 @@ export default function MemberChatWidget({ me }) {
     const query = useThreadMessages(mode, threadId);
     const sendMutation = useSendChat(mode);
     const typing = useTypingHeartbeat(threadId);
+    useDraftStream(threadId, input, true);
     useMarkChatRead(mode, threadId, query, { active: isOpen });
 
     const send = useCallback(

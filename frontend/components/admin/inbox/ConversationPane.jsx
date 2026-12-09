@@ -15,6 +15,7 @@ import RowActions from '@/components/admin/RowActions';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import { PersonAvatar, canDelete, rowName } from '@/components/admin/inbox/ConversationRow';
 import {
+    useClientDraft,
     useGuestSession,
     usePeerStats,
     useSendGuestReply,
@@ -56,6 +57,7 @@ function PaneShell({
     messages,
     older,
     typing,
+    draft = '',
     onRetry,
     onReply,
     avatarFor,
@@ -66,7 +68,10 @@ function PaneShell({
     connection,
 }) {
     const name = rowName(row, kind);
-    const { ref, onScroll } = useStickToBottom(`${messages.at(-1)?.id}:${messages.length}:${typing}`, row.id);
+    const { ref, onScroll } = useStickToBottom(
+        `${messages.at(-1)?.id}:${messages.length}:${typing}:${draft.length}`,
+        row.id,
+    );
     const isWide = useMediaQuery(XL);
     const panel = useInfoPanel(isWide, 'admin-chat-info-open');
 
@@ -116,7 +121,7 @@ function PaneShell({
                             <MessagesSkeleton />
                         ) : query.isError ? (
                             <ErrorState title="Could not load messages" error={query.error} onRetry={query.refetch} />
-                        ) : messages.length === 0 && !typing ? (
+                        ) : messages.length === 0 && !typing && !draft ? (
                             <EmptyState
                                 icon={MessagesSquare}
                                 title="No messages yet"
@@ -135,6 +140,7 @@ function PaneShell({
                                     typingLabel={`${name} is typing`}
                                     now={now}
                                 />
+                                <DraftPreview text={draft} name={name} />
                             </>
                         )}
                     </div>
@@ -152,6 +158,23 @@ function PaneShell({
     );
 }
 
+/**
+ * What the member is typing in their support thread, before they send it (phase 8b).
+ * Staff only; the member is not told (owner decision).
+ */
+function DraftPreview({ text, name }) {
+    return (
+        <div aria-live="polite" aria-atomic="true" className="mt-2 flex justify-start">
+            {text && (
+                <div className="max-w-[75%] rounded-2xl rounded-bl-sm border border-dashed border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+                    <p className="text-xs font-medium not-italic">{name} is typing…</p>
+                    <p className="whitespace-pre-wrap break-words italic">{text}</p>
+                </div>
+            )}
+        </div>
+    );
+}
+
 /** A client's or seller's thread. */
 function ThreadConversation({ kind, row, onBack, onDelete, now, watch }) {
     const threadId = row.chat_thread_id ?? null;
@@ -161,6 +184,7 @@ function ThreadConversation({ kind, row, onBack, onDelete, now, watch }) {
     const { pending, run, retry } = usePendingSends(sendMutation.mutateAsync);
     const typingSignal = useTypingSignal(sendTyping);
     const stats = usePeerStats(row.id);
+    const draft = useClientDraft(threadId);
     const mePerson = useMePerson();
     const [text, setText] = useState('');
     const [replyTo, setReplyTo] = useState(null);
@@ -195,7 +219,8 @@ function ThreadConversation({ kind, row, onBack, onDelete, now, watch }) {
             query={query}
             messages={messages}
             older={olderFromQuery(query)}
-            typing={Boolean(row.is_typing)}
+            typing={Boolean(row.is_typing) && !draft}
+            draft={draft}
             onRetry={retry}
             onReply={(msg) => setReplyTo(toReplyTarget(msg, msg.fromMe ? mePerson.name : name))}
             avatarFor={avatarFor}

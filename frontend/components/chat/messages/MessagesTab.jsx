@@ -131,6 +131,7 @@ function SupportConversation({ mode, me, support, staffOnline }) {
         <ConversationPane
             mode={mode}
             threadId={support.data.thread_id}
+            streamDraft
             target={{ support: true }}
             person={team}
             me={me}

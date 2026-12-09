@@ -221,6 +221,68 @@ class UserSocketTests(TransactionTestCase):
                 frames.append(await maker.receive_json_from())
         self.assertEqual(len([f for f in frames if f.get("type") == "typing"]), 2)
 
+    # ── Live drafts (phase 8b) ───────────────────────────────────────────
+    async def watch(self):
+        comm = WebsocketCommunicator(APP, f"/ws/guest-watch/?token={token_for(self.staff)}")
+        self.assertTrue((await comm.connect())[0])
+        self.opened.append(comm)
+        await drain(comm)
+        return comm
+
+    async def test_support_draft_reaches_staff_only(self):
+        buyer, buyer_tab2 = await self.me(self.buyer), await self.me(self.buyer)
+        staff_me = await self.me(self.staff)
+        watch = await self.watch()
+        for comm in (buyer, buyer_tab2, staff_me):
+            await drain(comm)  # presence frames from the later connections
+        await buyer.send_json_to({"type": "draft", "thread_id": self.support.pk, "text": "Hello, I ne"})
+        frame = await receive_until(watch, lambda f: f.get("type") == "client_draft")
+        self.assertEqual(frame, {
+            "type": "client_draft", "thread_id": self.support.pk, "client_id": self.buyer.pk, "text": "Hello, I ne",
+        })
+        # Never echoed to the member's own tabs, and staff's ws/me/ gets nothing either.
+        self.assertTrue(await buyer.receive_nothing(timeout=0.2))
+        self.assertTrue(await buyer_tab2.receive_nothing(timeout=0.2))
+        self.assertTrue(await staff_me.receive_nothing(timeout=0.2))
+
+    async def test_draft_in_a_direct_thread_is_dropped(self):
+        buyer, maker = await self.me(self.buyer), await self.me(self.maker)
+        watch = await self.watch()
+        for comm in (buyer, maker):
+            await drain(comm)  # presence frames from the later connections
+        await buyer.send_json_to({"type": "draft", "thread_id": self.direct.pk, "text": "secret"})
+        await maker.send_json_to({"type": "draft", "thread_id": self.direct.pk, "text": "secret"})
+        self.assertTrue(await watch.receive_nothing(timeout=0.3))
+        self.assertTrue(await maker.receive_nothing(timeout=0.2))
+        self.assertTrue(await buyer.receive_nothing(timeout=0.2))
+
+    async def test_draft_for_someone_elses_support_thread_is_dropped(self):
+        outsider = await self.me(self.outsider)
+        watch = await self.watch()
+        await outsider.send_json_to({"type": "draft", "thread_id": self.support.pk, "text": "x"})
+        self.assertTrue(await watch.receive_nothing(timeout=0.3))
+
+    async def test_draft_is_cut_to_the_limit_and_non_text_clears(self):
+        buyer = await self.me(self.buyer)
+        watch = await self.watch()
+        await buyer.send_json_to({"type": "draft", "thread_id": self.support.pk, "text": "a" * 2500})
+        frame = await receive_until(watch, lambda f: f.get("type") == "client_draft")
+        self.assertEqual(len(frame["text"]), 2000)
+        await buyer.send_json_to({"type": "draft", "thread_id": self.support.pk, "text": {"bad": 1}})
+        frame = await receive_until(watch, lambda f: f.get("type") == "client_draft")
+        self.assertEqual(frame["text"], "")
+
+    async def test_drafts_are_rate_limited(self):
+        buyer = await self.me(self.buyer)
+        watch = await self.watch()
+        with mock.patch("apps.chat.consumers.WS_DRAFT_PER_MINUTE", 2):
+            for i in range(4):
+                await buyer.send_json_to({"type": "draft", "thread_id": self.support.pk, "text": f"d{i}"})
+            frames = []
+            while not await watch.receive_nothing(timeout=0.3):
+                frames.append(await watch.receive_json_from())
+        self.assertEqual(len([f for f in frames if f.get("type") == "client_draft"]), 2)
+
     # ── Read receipts ────────────────────────────────────────────────────
     async def test_read_marks_the_other_sides_messages_and_tells_both(self):
         buyer, maker = await self.me(self.buyer), await self.me(self.maker)
