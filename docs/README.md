@@ -39,6 +39,7 @@ For a new feature or a new project, write the documents in this order. Each one 
 | 17 | [Operations Runbook](17-operations.md) | Logs, health checks, incidents, backups |
 | 18 | [Contributing](18-contributing.md) | Conventions, agent rules, PR checklist |
 | 19 | [User Flows](19-user-flows.md) | End-to-end flows with sequence diagrams |
+| — | [Services](services/) | Adding real services to the live catalogue: guide, listing template, the record of live listings |
 | — | [Glossary](glossary.md) | Domain terms |
 | — | [Changelog](CHANGELOG.md) | Notable changes |
 | — | [Architecture Decision Records](adr/) | Why key technical choices were made |

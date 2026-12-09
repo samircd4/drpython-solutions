@@ -27,6 +27,7 @@ Full docs: `docs/README.md`. Code beats docs. If they disagree, fix the doc in t
 | Any backend change | `security-check` (always) |
 | Model or schema change | `db-migrations` |
 | Release to production | `deploy-release` |
+| Add or rewrite a real service listing | `add-service` |
 | Branches and commits | `git-workflow` |
 | After any behavior, API, env or UI change | `docs-sync` (always) |
 
