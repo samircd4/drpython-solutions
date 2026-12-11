@@ -16,7 +16,8 @@ Send the access token in any one of these ways (checked in this order by `Cookie
 
 1. `Authorization: Bearer <access>` (preferred)
 2. `admin_session` cookie
-3. `?token=<access>` query parameter (used for print pages opened in a new tab)
+
+A token in the URL (`?token=`) is not accepted over HTTP (only the WebSockets below take one).
 
 The access token lasts 60 minutes and the refresh token 7 days. The default permission is **authenticated**. Endpoints marked _Public_ opt out.
 
@@ -280,7 +281,7 @@ Money fields end in `_cents` and are integers.
 | ------ | -------------------------------------------------- | ---- | ------------------------------------------------------------ |
 | GET    | `/client/projects/{id}/invoices/`                  | 👤   | Invoices for a project (drafts hidden)                       |
 | GET    | `/client/projects/{id}/invoices/{pk}/`             | 👤   | Invoice with line items                                      |
-| GET    | `/client/projects/{id}/invoices/{pk}/print/`       | 👤   | Printable HTML (supports `?token=`)                          |
+| GET    | `/client/invoices/{pk}/pdf/`                       | 👤   | The invoice as `application/pdf` (ReportLab, `apps/billing/pdf.py`): logo, number, issued/due/paid dates, client, seller, project and service, line items, total, amount paid and due, and a status stamp. `?download=1` sends it as an attachment (`invoice-<number>.pdf`); otherwise inline. Only the buyer's own invoices (404 for anyone else; staff may read any). `Cache-Control: private, no-store` |
 | POST   | `/client/projects/{id}/invoices/{pk}/checkout/`    | 👤   | Create a Stripe Checkout session and get `{url}`             |
 | POST   | `/client/projects/{id}/invoices/{pk}/sync-stripe/` | 👤   | Pull the session status from Stripe (backup for the webhook) |
 | GET    | `/client/projects/{id}/proposals/`                 | 👤   | Proposals                                                    |
@@ -306,7 +307,7 @@ Money fields end in `_cents` and are integers.
 | POST             | `/admin/projects/{id}/invoices/{pk}/send/`               | Mark sent                 |
 | POST             | `/admin/projects/{id}/invoices/{pk}/mark-paid/`          | Mark paid by hand         |
 | POST             | `/admin/projects/{id}/invoices/{pk}/mark-unpaid/`        | Undo paid                 |
-| GET              | `/admin/projects/{id}/invoices/{pk}/print/`              | Print view                |
+| GET              | `/admin/invoices/{pk}/pdf/`                              | The invoice PDF (same document and `?download=1` as the client route) |
 | GET POST         | `/admin/projects/{id}/invoices/{invoice_id}/items/`      | Line items                |
 | PATCH DELETE     | `/admin/projects/{id}/invoices/{invoice_id}/items/{pk}/` | Line item                 |
 

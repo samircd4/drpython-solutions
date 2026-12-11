@@ -12,10 +12,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
 import StatusBadge from '@/components/admin/StatusBadge';
+import InvoicePdfDialog from '@/components/billing/InvoicePdfDialog';
 import InvoiceDialog from '@/components/dashboard/billing/InvoiceDialog';
 import ProposalDialog, { proposalBudget } from '@/components/dashboard/billing/ProposalDialog';
 import useDashboard, { useDashboardData } from '@/hooks/useDashboard';
-import { openInvoicePrint, usePayInvoice } from '@/hooks/useDashboardBilling';
+import { usePayInvoice } from '@/hooks/useDashboardBilling';
 import { canPayInvoice } from '@/lib/utils/billing-utils';
 import { centsToMoney, invoicePaymentLabel, valueToMoney } from '@/lib/utils/formatters';
 
@@ -41,15 +42,15 @@ function BillingSkeleton() {
     );
 }
 
-function InvoiceActions({ invoice, isSellerView, onView, onPay, paying }) {
+function InvoiceActions({ invoice, isSellerView, onView, onPdf, onPay, paying }) {
     return (
         <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => onView(invoice)}>
                 View
             </Button>
-            {/* The print view is client-only (/client/.../print/ 404s for the seller). */}
+            {/* The PDF is client-only (/client/invoices/{id}/pdf/ 404s for the seller). */}
             {!isSellerView && (
-                <Button variant="ghost" size="icon-sm" onClick={() => openInvoicePrint(invoice)} aria-label={`Print invoice ${invoice.number || invoice.id}`}>
+                <Button variant="ghost" size="icon-sm" onClick={() => onPdf(invoice)} aria-label={`PDF of invoice ${invoice.number || invoice.id}`} title="PDF">
                     <Printer />
                 </Button>
             )}
@@ -63,7 +64,7 @@ function InvoiceActions({ invoice, isSellerView, onView, onPay, paying }) {
     );
 }
 
-function InvoicesPanel({ invoices, isSellerView, onView, onPay, payingId }) {
+function InvoicesPanel({ invoices, isSellerView, onView, onPdf, onPay, payingId }) {
     if (invoices.length === 0) {
         return (
             <Card>
@@ -101,7 +102,7 @@ function InvoicesPanel({ invoices, isSellerView, onView, onPay, payingId }) {
                                 <span className="text-muted-foreground">{formatDate(inv.issued_at || inv.created_at)}</span>
                                 <span className="font-medium tabular-nums text-foreground">{invoiceMoney(inv)}</span>
                             </div>
-                            <InvoiceActions invoice={inv} isSellerView={isSellerView} onView={onView} onPay={onPay} paying={payingId === inv.id} />
+                            <InvoiceActions invoice={inv} isSellerView={isSellerView} onView={onView} onPdf={onPdf} onPay={onPay} paying={payingId === inv.id} />
                         </Card>
                     </li>
                 ))}
@@ -132,7 +133,7 @@ function InvoicesPanel({ invoices, isSellerView, onView, onPay, payingId }) {
                                     <StatusBadge status={status(inv)} />
                                 </TableCell>
                                 <TableCell className="pr-4">
-                                    <InvoiceActions invoice={inv} isSellerView={isSellerView} onView={onView} onPay={onPay} paying={payingId === inv.id} />
+                                    <InvoiceActions invoice={inv} isSellerView={isSellerView} onView={onView} onPdf={onPdf} onPay={onPay} paying={payingId === inv.id} />
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -236,6 +237,7 @@ export default function BillingTab() {
     // refreshes after a payment sync, a send or a new line.
     const [view, setView] = useState('invoices');
     const [openInvoice, setOpenInvoice] = useState(null);
+    const [pdfInvoice, setPdfInvoice] = useState(null);
     const [openProposal, setOpenProposal] = useState(null);
     const invoice = invoices.find((i) => sameDoc(i, openInvoice)) ?? null;
     const proposal = proposals.find((p) => sameDoc(p, openProposal)) ?? null;
@@ -296,6 +298,7 @@ export default function BillingTab() {
                                 invoices={invoices}
                                 isSellerView={isSellerView}
                                 onView={(inv) => setOpenInvoice(keyOf(inv))}
+                                onPdf={setPdfInvoice}
                                 onPay={(inv) => pay.mutate(inv)}
                                 payingId={payingId}
                             />
@@ -311,10 +314,14 @@ export default function BillingTab() {
                 invoice={invoice}
                 isSellerView={isSellerView}
                 onOpenChange={(open) => !open && setOpenInvoice(null)}
-                onPrint={openInvoicePrint}
+                onPrint={(inv) => {
+                    setOpenInvoice(null);
+                    setPdfInvoice(inv);
+                }}
                 onPay={(inv) => pay.mutate(inv)}
                 payPending={pay.isPending}
             />
+            <InvoicePdfDialog invoice={pdfInvoice} scope="client" onOpenChange={(open) => !open && setPdfInvoice(null)} />
             <ProposalDialog
                 proposal={proposal}
                 isSellerView={isSellerView}

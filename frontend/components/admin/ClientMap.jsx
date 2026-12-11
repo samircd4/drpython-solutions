@@ -207,7 +207,6 @@ const ClientMap = ({ data: clients = [] }) => {
                                                     width="12"
                                                     clipPath="url(#avatar-clip)"
                                                     className="pointer-events-none"
-                                                    priority
                                                 />
                                                 {/* Enlarged transparent hitbox for easier targeting */}
                                                 <circle r={12} fill="transparent" />

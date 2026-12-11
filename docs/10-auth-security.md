@@ -33,9 +33,8 @@
 `CookieJWTAuthentication` accepts a token from, in order:
 1. The `Authorization: Bearer` header
 2. The `admin_session` cookie
-3. The `?token=` query parameter, only when neither of the above is present (for print pages)
 
-> Tokens in query strings can end up in server logs and browser history. Keep `?token=` limited to print views, and consider short-lived single-purpose tokens there.
+It never reads `?token=`: tokens in query strings end up in server logs, browser history and `Referer` headers. The invoice PDF, the last HTTP user of `?token=` (the old print pages), is now fetched with the Bearer header and shown from a blob URL (2026-12-11). The demo-guard middleware follows the same order.
 
 WebSockets: `apps/chat/middleware.JWTAuthMiddleware` reads `?token=`, validates it with SimpleJWT and sets `scope["user"]`. The ASGI router wraps it in `AllowedHostsOriginValidator`.
 
@@ -101,7 +100,7 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 | R2 | ✅ Fixed (2026-12-01) | The marketplace order trusted `price` from the client | `apps/billing/services.py` `resolve_tier_price` | The client sends `service` + `tier` key; the price comes from `Service.tiers[tier].price` in integer cents. Any client `price` is ignored |
 | R3 | ✅ Fixed (2026-12-02) | Next.js `/admin/*` guard checked only that the cookie existed | `frontend/proxy.js`, `lib/admin-guard.js` | The guard asks `GET /auth/me/` with the cookie's token and lets only `is_staff` users through. A forged token that claims `is_staff` is rejected by the API. Inside Docker it calls the API at `API_INTERNAL_URL` (`http://drpython-api:8000`) |
 | R4 | Medium | Tokens are kept in `localStorage`, which is readable by XSS | `lib/api.js` | Move to httpOnly, Secure, SameSite cookies set by the API |
-| R5 | Medium | `?token=` query authentication. The chat sockets (including `ws/me/`, added 2026-12-08) also take the access token in the URL, so it is written to the uvicorn (and proxy) access logs on every connect | `CookieJWTAuthentication`, `apps/chat/middleware.py` | Short-lived print tokens. For sockets: send the token in the first frame or a `Sec-WebSocket-Protocol` value instead of the query string (needs a frontend change) |
+| R5 | Medium (sockets only) | `?token=` query authentication. HTTP part ✅ fixed 2026-12-11: `CookieJWTAuthentication` no longer reads it and the print pages are gone (invoice PDFs use the Bearer header). Still open: the chat sockets (including `ws/me/`) take the access token in the URL, so it is written to the uvicorn (and proxy) access logs on every connect | `apps/chat/middleware.py` | Send the token in the first frame or a `Sec-WebSocket-Protocol` value instead of the query string (needs a frontend change) |
 | R6 | ✅ Fixed (2026-12-02) | No rate limiting on login, register, leads or comments | `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]` | Scoped throttles on login, Google sign-in, register, the username check, leads and comment posts (see §6). Chat sockets are limited too (2026-12-03): 20 messages a minute per user, 10 a minute per guest IP, 10 new guest sessions an hour per IP (`apps/chat/services.py`). Since 2026-12-03 the counters live in the shared Redis cache when `DEBUG=False`, so they hold across uvicorn workers |
 | R7 | Medium (mitigated 2026-12-03) | Blog comments are auto-approved (`is_approved=True`) | `cms.BlogComment` | Staff can now hide, show and delete comments afterwards (`/admin/cms/blog/<id>/comments/`, `/admin/cms/comments/<pk>/`; Content → Journal → Comments). **Remaining:** comments still go live before anyone reviews them; add a pre-approval queue or spam filter |
 | R8 | Low | Refresh tokens aren't rotated | `SIMPLE_JWT` | `ROTATE_REFRESH_TOKENS=True` + blacklist |

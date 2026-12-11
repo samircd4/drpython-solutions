@@ -9,7 +9,7 @@ The frontend and API run on different subdomains. The browser calls the API dire
 ## Decision
 - SimpleJWT access (60 min) and refresh (7 days) tokens.
 - Each refresh token is also stored in `users.RefreshToken` (UA, IP, revoked flag) to power **Active Sessions** and revocation.
-- `CookieJWTAuthentication` accepts the Bearer header, then the `admin_session` cookie, then `?token=`.
+- `CookieJWTAuthentication` accepts the Bearer header, then the `admin_session` cookie, then `?token=`. (Update 2026-12-11: the `?token=` fallback was removed for HTTP together with the print pages; invoice PDFs use the Bearer header. WebSockets still take `?token=`, see R5.)
 - TOTP 2FA (pyotp) and Google ID-token verification issue the same tokens.
 
 ## Consequences

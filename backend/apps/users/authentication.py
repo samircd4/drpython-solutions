@@ -3,13 +3,13 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 class CookieJWTAuthentication(JWTAuthentication):
     """
-    Allow SimpleJWT auth via any of:
+    Allow SimpleJWT auth via either of:
     - Authorization: Bearer <token>  (standard API calls)
     - admin_session cookie           (same-domain browser sessions)
-    - ?token=<jwt>  query parameter  (print pages opened in a new browser tab)
 
-    The query-param fallback is intentionally limited: it only works when
-    neither an Authorization header nor the session cookie is present.
+    A token in the URL (?token=) is never accepted over HTTP: URLs end up in logs, history and
+    Referer headers. Invoice PDFs are fetched with the header like any other call. (WebSockets
+    still take ?token=, in apps.chat.middleware, because browsers can't set headers on them.)
     """
 
     cookie_name = "admin_session"
@@ -22,11 +22,6 @@ class CookieJWTAuthentication(JWTAuthentication):
 
         # 2. Session cookie (works when frontend and API share the same domain)
         raw_token = request.COOKIES.get(self.cookie_name)
-
-        # 3. Query-parameter fallback (?token=...) for new-tab print pages
-        if not raw_token:
-            raw_token = request.query_params.get("token")
-
         if not raw_token:
             return None
 

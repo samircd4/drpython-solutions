@@ -2,8 +2,8 @@
 
 A middleware rather than a DRF authentication or permission class, because many views set their
 own ``authentication_classes``. Reads (GET/HEAD/OPTIONS) pass straight through with no extra
-work; a write decodes the caller's JWT (Authorization header, then the admin_session cookie, then
-?token=, the same order as CookieJWTAuthentication) and refuses it when demo rules say so.
+work; a write decodes the caller's JWT (Authorization header, then the admin_session cookie, the
+same order as CookieJWTAuthentication) and refuses it when demo rules say so.
 
 TODO: Remove before production launch, together with the ENABLE_DEMO_* flags.
 """
@@ -22,7 +22,7 @@ def _raw_token(request):
     parts = header.split()
     if len(parts) == 2 and parts[0].lower() == "bearer":
         return parts[1]
-    return request.COOKIES.get("admin_session") or request.GET.get("token")
+    return request.COOKIES.get("admin_session")
 
 
 def _token_user(request):

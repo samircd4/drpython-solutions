@@ -93,7 +93,7 @@ sequenceDiagram
     participant D as Django (DRF)
     B->>A: api.getClientProjects()
     A->>D: GET {API_BASE}/client/projects/<br/>Authorization: Bearer <access>
-    D->>D: CookieJWTAuthentication<br/>(header → admin_session cookie → ?token=)
+    D->>D: CookieJWTAuthentication<br/>(header → admin_session cookie)
     alt token valid
         D-->>A: 200 JSON
     else token expired

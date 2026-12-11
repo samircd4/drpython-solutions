@@ -116,7 +116,8 @@ async function _doRefresh() {
 // ─── Core request wrapper ──────────────────────────────────────────────────
 
 async function request(url, options = {}) {
-    const { _retried, skipAuth, ...restOptions } = options;
+    // responseType: 'blob' returns the body as a Blob (PDFs) instead of parsing JSON.
+    const { _retried, skipAuth, responseType, ...restOptions } = options;
 
     const isFormDataBody =
         typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -179,7 +180,7 @@ async function request(url, options = {}) {
             if (isExpiredToken && !_retried) {
                 const refreshed = await refreshAccessToken();
                 if (refreshed) {
-                    return request(url, { ...restOptions, _retried: true });
+                    return request(url, { ...restOptions, responseType, _retried: true });
                 }
             } else if (isNoCredentials) {
                 clearTokens();
@@ -224,6 +225,8 @@ async function request(url, options = {}) {
     if (response.status === 204) {
         return null;
     }
+
+    if (responseType === "blob") return response.blob();
 
     return response.json();
 }
@@ -889,6 +892,11 @@ export const api = {
         return request(`/client/projects/${projectId}/invoices/${invoiceId}/`);
     },
 
+    /** GET /client/invoices/{id}/pdf/ → Blob (application/pdf), with the normal Bearer header. */
+    async getClientInvoicePdf(invoiceId) {
+        return request(`/client/invoices/${encodeURIComponent(invoiceId)}/pdf/`, { responseType: "blob" });
+    },
+
     async createClientInvoiceCheckout(projectId, invoiceId) {
         return request(`/client/projects/${projectId}/invoices/${invoiceId}/checkout/`, {
             method: "POST"
@@ -1523,6 +1531,11 @@ export const api = {
     },
 
     // ─── Global Admin Billing ─────────────────────────────────────────────────
+
+    /** GET /admin/invoices/{id}/pdf/ → Blob (application/pdf). Staff only. */
+    async getAdminInvoicePdf(invoiceId) {
+        return request(`/admin/invoices/${encodeURIComponent(invoiceId)}/pdf/`, { responseType: "blob" });
+    },
 
     async getAdminInvoicesGlobal() {
         return request("/admin/invoices/");
