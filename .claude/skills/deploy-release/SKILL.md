@@ -23,7 +23,7 @@ Then:
 - [ ] `docs/CHANGELOG.md` has a section for this release.
 
 ## 2. Hand the user this block (fill in the placeholders)
-**New server with no data?** Use the first-time install in `docs/15-deployment.md` §10 instead of this block (production is being rebuilt this way, decided 2026-12-02). **Moving an old SQLite server's data?** Use the one-time cutover in §7. Never run `manage.py seed` on production.
+**New server with no data?** Use the first-time install in `docs/15-deployment.md` §10 instead of this block (production is being rebuilt this way, decided 2026-12-02). **Moving an old SQLite server's data?** Use the one-time cutover in §7. Never run `manage.py seed` or `seed_services` on production. The one exception is `seed_demo_data` while demo mode is on (`ENABLE_DEMO_DATA=True`, `docs/15-deployment.md` §11): it only touches `is_demo` accounts. At launch, run its `--purge` and turn the four demo flags off.
 
 ```bash
 ssh <vps>

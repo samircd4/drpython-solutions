@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import AuthShell from './AuthShell';
 import GoogleSignInButton from './GoogleSignInButton';
+import DemoLogin from './DemoLogin'; // TODO: Remove before production launch
 
 function clearTokens() {
     localStorage.removeItem('access_token');
@@ -161,7 +162,7 @@ export default function LoginForm() {
             if (err.data?.requires_otp) {
                 setRequires2FA(true);
             } else {
-                setError(err.message || 'Wrong username or password.');
+                setError(err.message || 'Wrong email, username or password.');
             }
             setSubmitting(false);
         }
@@ -280,8 +281,8 @@ export default function LoginForm() {
 
     return (
         <AuthShell
-            title="Sign in"
-            description="Clients, sellers and staff all sign in here."
+            title="Welcome back"
+            description="Sign in to your Dr Python Solutions account. Clients, sellers and staff all use this page."
             footer={
                 <>
                     No account yet?{' '}
@@ -304,9 +305,16 @@ export default function LoginForm() {
                         name="username"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Username</FormLabel>
+                                <FormLabel>Email or username</FormLabel>
                                 <FormControl>
-                                    <Input autoComplete="username" className="h-11" {...field} />
+                                    <Input
+                                        autoComplete="username"
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                        placeholder="you@company.com"
+                                        className="h-11"
+                                        {...field}
+                                    />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -368,6 +376,9 @@ export default function LoginForm() {
                     <GoogleSignInButton onCredential={onGoogle} loading={googleLoading} />
                 </>
             ) : null}
+
+            {/* TODO: Remove before production launch (renders nothing unless NEXT_PUBLIC_ENABLE_DEMO_LOGIN=true). */}
+            <DemoLogin />
         </AuthShell>
     );
 }

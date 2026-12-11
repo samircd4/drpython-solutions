@@ -29,7 +29,8 @@ The access token lasts 60 minutes and the refresh token 7 days. The default perm
 | Method      | Path                               | Auth | Description                                                      |
 | ----------- | ---------------------------------- | ---- | ---------------------------------------------------------------- |
 | POST        | `/auth/register/`                  | 🌐   | Create an account and get tokens. Password must pass `AUTH_PASSWORD_VALIDATORS` (8+ chars, a capital, a small letter, a number, a symbol, not common, not like the username/email/name); errors on `password`. Throttled 10/hour (`auth_register`) |
-| POST        | `/auth/token/`                     | 🌐   | Log in (`username`, `password`, optional `otp`). Throttled 10/min (`auth_login`) |
+| POST        | `/auth/token/`                     | 🌐   | Log in (`username` takes a username **or an email**, `password`, optional `otp`). Throttled 10/min (`auth_login`) |
+| POST        | `/auth/demo-login/`                | 🌐   | Demo mode only (`ENABLE_DEMO_LOGIN`; 404 otherwise). `{role: "admin" \| "client" \| "seller"}` → tokens for the primary demo account (503 until `seed_demo_data` has run). Throttled 30/min (`auth_demo_login`) |
 | POST        | `/auth/token/refresh/`             | 🌐   | `{refresh}` → `{access}`. Fails for revoked sessions             |
 | POST        | `/auth/logout/`                    | 🔑   | Revoke the refresh token (`refresh` in the body or cookie)       |
 | POST        | `/auth/google/`                    | 🌐   | `{credential: <Google ID token>}` → tokens. Throttled 10/min (`auth_login`, shared with `/auth/token/`) |

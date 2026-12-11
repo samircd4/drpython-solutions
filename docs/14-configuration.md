@@ -29,6 +29,9 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `GOOGLE_CLIENT_ID` | For Google login | `""` | `…apps.googleusercontent.com` | same | Verifies Google ID tokens |
 | `CHAT_MEDIA_ACCEL` | No | `False` | `False` | `False`, or `True` once Nginx has the `internal` `/protected-media/` location and can read the media folder | `True`: a signed chat-file link is answered with `X-Accel-Redirect` and Nginx serves the file. `False`: Django streams it (with Range support) |
 | `CHAT_MEDIA_ACCEL_PREFIX` | No | `/protected-media/` | — | `/protected-media/` | The `internal` Nginx location that `X-Accel-Redirect` points at |
+| `ENABLE_DEMO_DATA` | No | `False` | not needed (`DEBUG` is on) | `True` while the site runs as a demo; **`False` at launch** | Lets `manage.py seed_demo_data` run with `DEBUG` off. See [15-deployment.md §11](15-deployment.md#11-demo-mode-pre-launch) |
+| `ENABLE_DEMO_LOGIN` | No | `False` | `True` to try the buttons | `True` while demo; **`False` at launch** | Turns on `POST /auth/demo-login/` (the 1-click buttons). Off: the endpoint answers 404 |
+| `ENABLE_HOURLY_DEMO_RESET` | No | `False` | `False` | `True` while demo; **`False` at launch** | Lets the hourly cron (`seed_demo_data --reset --scheduled`) act. Off: the cron run does nothing |
 | `DRF_NUM_PROXIES` | No | `1` | `1` (or `0` with nothing in front) | `1` (nginx). `2` if a CDN such as Cloudflare also sits in front | How many proxies append to `X-Forwarded-For`. Throttles count the client IP the last proxy saw, so spoofed headers can't dodge them |
 
 \* Keep it `False` behind Nginx. The Next.js server calls the API over plain HTTP inside Docker (`API_INTERNAL_URL`) with no `X-Forwarded-Proto`, so Django would redirect those calls and the `/admin` guard would lock everyone out.
@@ -42,6 +45,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `NEXT_PUBLIC_API_BASE_URL` | **Yes** | **Build** (baked into the JS) | `http://localhost:8000` | `https://api.drpythonsolutions.com` | REST and WebSocket base. Falls back to production if missing |
 | `NEXT_PUBLIC_SITE_URL` | Off production | Build | `http://localhost:3000` | unset (= `https://drpythonsolutions.com`) | Public origin for canonicals, JSON-LD, `/sitemap.xml` and `/robots.txt` (`lib/site.js`). Any value other than the production origin makes `robots.txt` block all crawlers, so **staging must set it** |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | For Google login | Build | same as backend `GOOGLE_CLIENT_ID` | same | Google Identity Services button |
+| `NEXT_PUBLIC_ENABLE_DEMO_LOGIN` | No | Build | `true` to try the buttons | `true` while demo; **`false` at launch** | Shows the "Quick Demo Access" card on `/login` (`components/auth/DemoLogin.jsx`). Needs the backend's `ENABLE_DEMO_LOGIN` too |
 | `NODE_ENV` | No | Run | `development` | `production` | Set by Compose (default `production`) |
 | `API_INTERNAL_URL` | In Docker | Run (server only, never sent to the browser) | unset (`next dev` on the host uses `NEXT_PUBLIC_API_BASE_URL`) | `http://drpython-api:8000` (set in `docker-compose.yml`) | API base for server-side calls from the Next.js server. Used by the `/admin/*` guard in `proxy.js` |
 

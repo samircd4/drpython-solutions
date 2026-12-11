@@ -38,6 +38,10 @@ class CustomUser(AbstractUser):
     otp_enabled = models.BooleanField(default=False)
     otp_verified = models.BooleanField(default=False)
 
+    # Made by `seed_demo_data`. The hourly demo reset only touches users with this flag
+    # and what they own; staff demo users are read-only (apps/users/demo.py).
+    is_demo = models.BooleanField(default=False, db_index=True)
+
     @property
     def is_buyer(self):
         return hasattr(self, 'client_profile') or self.user_role in ('buyer', 'both')

@@ -31,26 +31,28 @@ from .serializers import (
 
 from apps.chat.selectors import chat_summary_annotations
 
+from .demo import DEMO_ACCOUNTS
+from .services import issue_tokens, resolve_login_username
+
 
 
 # ─── Auth ───────────────────────────────────────────────────────────────────
 
 class CustomTokenObtainPairView(TokenObtainPairView):
-    """POST /api/auth/token/  — returns access + refresh tokens with user info embedded."""
+    """POST /auth/token/ — username *or email* + password (+ otp) → access, refresh and user."""
     serializer_class = CustomTokenObtainPairSerializer
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'auth_login'
 
     def post(self, request, *args, **kwargs):
-        # First authenticate user
-        username = request.data.get('username')
+        username = resolve_login_username(request.data.get('username'))
         password = request.data.get('password')
-        
+
         user = authenticate(username=username, password=password)
         if not user:
             return Response({"detail": "No active account found with the given credentials"}, status=status.HTTP_401_UNAUTHORIZED)
-        
+
         # If 2FA enabled and no OTP provided, return 2FA required
         if user.otp_enabled and user.otp_verified:
             otp = request.data.get('otp')
@@ -59,43 +61,41 @@ class CustomTokenObtainPairView(TokenObtainPairView):
             totp = pyotp.TOTP(user.otp_secret)
             if not totp.verify(otp):
                 return Response({"otp": ["Invalid OTP"]}, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Proceed with normal token generation
-        response = super().post(request, *args, **kwargs)
-        
-        if response.status_code == 200:
-            access_token = response.data['access']
-            refresh_token = response.data['refresh']
-            
-            # Get user from access token
-            from rest_framework_simplejwt.tokens import AccessToken
-            token = AccessToken(access_token)
-            user = CustomUser.objects.get(id=token['user_id'])
-            response.data['user'] = UserMeSerializer(user).data
-            
-            # Store refresh token
-            self._store_refresh_token(request, user, refresh_token)
-            
-        return response
-    
-    def _store_refresh_token(self, request, user, token):
-        jwt_token = JWT_RefreshToken(token)
-        exp_timestamp = jwt_token['exp']
-        expires_at = timezone.datetime.fromtimestamp(exp_timestamp, tz=timezone.UTC)
-        
-        RefreshToken.objects.create(
-            user=user,
-            token=token,
-            user_agent=request.META.get('HTTP_USER_AGENT', ''),
-            ip_address=self._get_client_ip(request),
-            expires_at=expires_at
-        )
-    
-    def _get_client_ip(self, request):
-        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-        if x_forwarded_for:
-            return x_forwarded_for.split(',')[0]
-        return request.META.get('REMOTE_ADDR')
+
+        return Response(issue_tokens(request, user), status=status.HTTP_200_OK)
+
+
+class DemoLoginView(APIView):
+    """POST /auth/demo-login/ {role: admin|client|seller} — sign in as a primary demo account.
+
+    Only while ENABLE_DEMO_LOGIN is on (404 otherwise). No password is involved: demo accounts
+    have unusable passwords, and what they can do is limited in apps/users/demo.py.
+    TODO: Remove before production launch (or just set ENABLE_DEMO_LOGIN=false).
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_demo_login'
+
+    def post(self, request):
+        if not settings.ENABLE_DEMO_LOGIN:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        role = request.data.get('role')
+        username = DEMO_ACCOUNTS.get(role) if isinstance(role, str) else None
+        if not username:
+            return Response({"role": ["Choose admin, client or seller."]}, status=status.HTTP_400_BAD_REQUEST)
+        user = CustomUser.objects.filter(username=username, is_demo=True, is_active=True).first()
+        if user is None:
+            return Response(
+                {"detail": "Demo data isn't loaded yet. Try again in a minute."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        if role in ('client', 'seller'):
+            wanted = 'buyer' if role == 'client' else 'seller'
+            if user.active_role != wanted:
+                user.active_role = wanted
+                user.save(update_fields=['active_role'])
+        return Response(issue_tokens(request, user), status=status.HTTP_200_OK)
 
 
 class CustomTokenRefreshView(TokenRefreshView):

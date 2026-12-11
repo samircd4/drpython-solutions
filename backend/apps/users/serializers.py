@@ -136,7 +136,9 @@ class UserMeSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_has_usable_password(self, obj):
-        return obj.has_usable_password()
+        # Demo accounts have no password on purpose (1-click demo sign-in only); don't ask
+        # visitors to set one.
+        return obj.has_usable_password() or obj.is_demo
 
     def get_avatar(self, obj):
         if obj.avatar:

@@ -378,6 +378,25 @@ export const api = {
         return res;
     },
 
+    /**
+     * 1-click demo sign-in (POST /auth/demo-login/, only while the server has ENABLE_DEMO_LOGIN on).
+     * role: "admin" | "client" | "seller". TODO: Remove before production launch.
+     */
+    async demoLogin(role) {
+        const res = await request("/auth/demo-login/", {
+            method: "POST",
+            body: JSON.stringify({ role }),
+            skipAuth: true,
+        });
+        if (res.access) {
+            localStorage.setItem("access_token", res.access);
+            localStorage.setItem("refresh_token", res.refresh);
+            document.cookie = `admin_session=${res.access}; path=/; max-age=86400; SameSite=Lax; Secure`;
+            markSignedIn();
+        }
+        return res;
+    },
+
     async googleLogin(credential) {
         const res = await request("/auth/google/", {
             method: "POST",
