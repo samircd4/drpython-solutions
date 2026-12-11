@@ -2,6 +2,15 @@
  * API client to communicate with the Django REST Framework backend.
  */
 import { markSignedIn, markSignedOut } from './auth-hint';
+import { loginHref } from './schemas/auth';
+
+/** The session is gone: go to sign-in, coming back to this page afterwards. */
+function sendToLogin() {
+    const { pathname, search } = window.location;
+    if (pathname === "/login" || pathname === "/admin/login" || pathname === "/admin/register") return;
+    window.location.href = loginHref(pathname + search);
+}
+
 export const getApiBaseUrl = () => {
     if (typeof window !== "undefined") {
         const host = window.location.hostname;
@@ -88,7 +97,7 @@ async function _doRefresh() {
 
         if (!res.ok) {
             clearTokens();
-            if (typeof window !== "undefined") window.location.href = "/admin/login";
+            if (typeof window !== "undefined") sendToLogin();
             return null;
         }
 
@@ -176,7 +185,7 @@ async function request(url, options = {}) {
                 clearTokens();
                 const path = window.location.pathname;
                 if (path.startsWith("/admin") && path !== "/admin/login" && path !== "/admin/register") {
-                    window.location.href = "/admin/login";
+                    sendToLogin();
                 }
                 return;
             }

@@ -325,6 +325,7 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
                             activeKey={activeTier?.key}
                             onTierChange={setTierKey}
                             onOrder={openOrder}
+                            sellerRef={service.seller?.seller_profile_id}
                         />
                     </div>
                 </div>

@@ -6,7 +6,8 @@ import { api } from '@/lib/api';
 import { detectCountry } from '@/lib/geo';
 
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+let search = new URLSearchParams();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), useSearchParams: () => search }));
 vi.mock('@/lib/geo', () => ({ detectCountry: vi.fn().mockResolvedValue('Bangladesh') }));
 vi.mock('@/lib/api', () => ({ api: { register: vi.fn(), googleLogin: vi.fn(), getMe: vi.fn(), checkUsername: vi.fn().mockResolvedValue({ available: true }) } }));
 
@@ -21,7 +22,20 @@ async function fill(user) {
 }
 
 describe('RegisterForm', () => {
-    beforeEach(() => vi.clearAllMocks());
+    beforeEach(() => {
+        vi.clearAllMocks();
+        search = new URLSearchParams();
+    });
+
+    it('keeps ?from: back to that page after signing up, and on the Sign in link', async () => {
+        search = new URLSearchParams('from=/dashboard/comms?seller=ana');
+        api.register.mockResolvedValue({});
+        const user = userEvent.setup();
+        render(<RegisterForm />);
+        expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?from=%2Fdashboard%2Fcomms%3Fseller%3Dana');
+        await fill(user);
+        await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard/comms?seller=ana'), { timeout: 3000 });
+    });
 
     it('validates required fields', async () => {
         const user = userEvent.setup();

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { loginHref } from '@/lib/schemas/auth';
 import { setStoredActiveRole, useStoredActiveRole } from '@/lib/active-role';
 import useSettings from './useSettings'; // Assuming useSettings is also a shared hook
 
@@ -39,7 +40,7 @@ export default function useAuthAndUser() {
                     ? localStorage.getItem('access_token')
                     : null;
             if (!token) {
-                router.push('/admin/login?from=/dashboard');
+                router.push(loginHref(window.location.pathname + window.location.search));
                 setLoading(false); // Ensure loading is false if redirecting
                 return;
             }
@@ -51,7 +52,7 @@ export default function useAuthAndUser() {
 
             } catch (err) {
                 console.error('Failed to fetch user data:', err);
-                router.push('/admin/login?from=/dashboard');
+                router.push(loginHref(window.location.pathname + window.location.search));
             } finally {
                 setLoading(false);
             }

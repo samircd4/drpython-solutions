@@ -64,14 +64,17 @@ export default function MessagesTab({ isSellerMode = false }) {
     const peopleUnread = (threads.data ?? []).reduce((sum, t) => sum + (t.unread_count || 0), 0);
     const supportUnread = support.data?.unread_count || 0;
     const switchTo = (role) => handleSwitchRole(role === 'seller' ? 'seller' : 'buyer');
+    // On phones an open conversation takes the whole area; its back button returns to the list.
+    const conversationOpen = view === 'people' && Boolean(sellerRef || threadParam);
 
     return (
-        <div className="flex h-[calc(100svh-var(--header-height)-1.5rem)] flex-col gap-3 lg:h-[calc(100svh-var(--header-height)-3rem)]">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
             {/* Manual activation: the tab rewrites the URL, so focus alone (arrow keys, a window
                 regaining focus) must not switch it; a click, Enter or Space does. */}
             <Tabs
                 value={view}
                 activationMode="manual"
+                className={cn(conversationOpen && 'hidden lg:flex')}
                 onValueChange={(v) => setParams({ view: v === 'support' ? 'support' : null, thread: null, seller: null })}
             >
                 <TabsList aria-label="Conversations">

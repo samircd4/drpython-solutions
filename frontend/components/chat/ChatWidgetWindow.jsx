@@ -83,7 +83,7 @@ const ChatWidgetWindow = forwardRef(function ChatWidgetWindow(
                 </time>
             </header>
 
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background px-4 py-3">
+            <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background px-4 py-3">
                 {typeof body === 'function' ? body(now) : body}
             </div>
 

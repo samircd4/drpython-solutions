@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, CheckCircle2, Circle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { postLoginPath, registerSchema } from '@/lib/schemas/auth';
+import { loginHref, postLoginPath, registerSchema } from '@/lib/schemas/auth';
 import { detectCountry } from '@/lib/geo';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -45,6 +45,8 @@ function TextField({ control, name, label, description, ...inputProps }) {
 /** Create a client account (username + password, or Google). Same /auth/register/ call as before. */
 export default function RegisterForm() {
     const router = useRouter();
+    // ?from= (e.g. a seller conversation): where to land once the account exists.
+    const from = useSearchParams().get('from');
     const [showPassword, setShowPassword] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
@@ -93,7 +95,7 @@ export default function RegisterForm() {
             const { confirm_password, ...payload } = values;
             await api.register(payload);
             setDone(true);
-            setTimeout(() => router.push('/dashboard'), 1500);
+            setTimeout(() => router.push(postLoginPath(null, from)), 1500);
         } catch (err) {
             const data = err.data && typeof err.data === 'object' ? err.data : null;
             const fieldErrors = data ? Object.entries(data).filter(([k]) => FIELDS.includes(k)) : [];
@@ -111,7 +113,7 @@ export default function RegisterForm() {
         try {
             const res = await api.googleLogin(credential);
             const user = res.user || (await api.getMe());
-            router.push(postLoginPath(user));
+            router.push(postLoginPath(user, from));
         } catch (err) {
             setError(err.message || 'Google sign-up failed. Please try again.');
             setGoogleLoading(false);
@@ -139,7 +141,7 @@ export default function RegisterForm() {
             footer={
                 <>
                     Already have an account?{' '}
-                    <Link href="/admin/login" className="font-medium text-brand-ink underline underline-offset-4">
+                    <Link href={loginHref(from)} className="font-medium text-brand-ink underline underline-offset-4">
                         Sign in
                     </Link>
                 </>

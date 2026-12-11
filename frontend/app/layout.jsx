@@ -31,6 +31,14 @@ const bricolage = Bricolage_Grotesque({
     display: "swap",
 });
 
+// The on-screen keyboard shrinks the layout (Chrome/Android), so pinned composers stay visible.
+// Zoom stays enabled: inputs use 16px text on phones, so iOS doesn't zoom in on focus.
+export const viewport = {
+    width: 'device-width',
+    initialScale: 1,
+    interactiveWidget: 'resizes-content',
+};
+
 export const metadata = {
     metadataBase: new URL(SITE_URL),
 

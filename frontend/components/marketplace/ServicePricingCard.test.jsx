@@ -4,17 +4,30 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ServicePricingCard from './ServicePricingCard';
 
+vi.mock('@/hooks/useMe', () => ({ useMe: () => ({ data: undefined }) }));
+
 const tiers = [
     { key: 'basic', title: 'Basic', price: 100, delivery: '3 days', desc: '', revisions: 1, features: ['One scraper'] },
     { key: 'standard', title: 'Standard', price: 250, delivery: '5 days', desc: '', revisions: 2, features: ['Three scrapers'] },
 ];
 
-function Controlled({ items = tiers, onOrder = () => {} }) {
+function Controlled({ items = tiers, onOrder = () => {}, sellerRef }) {
     const [active, setActive] = useState(items[0].key);
-    return <ServicePricingCard tiers={items} activeKey={active} onTierChange={setActive} onOrder={onOrder} />;
+    return <ServicePricingCard tiers={items} activeKey={active} onTierChange={setActive} onOrder={onOrder} sellerRef={sellerRef} />;
 }
 
 describe('ServicePricingCard', () => {
+    it('"Ask a question first" opens the seller conversation (through sign-in), else Contact', () => {
+        const { unmount } = render(<Controlled sellerRef="SLR-001" />);
+        expect(screen.getByRole('link', { name: /Ask a question first/ })).toHaveAttribute(
+            'href',
+            '/login?from=%2Fdashboard%2Fcomms%3Fseller%3DSLR-001',
+        );
+        unmount();
+        render(<Controlled />);
+        expect(screen.getByRole('link', { name: /Ask a question first/ })).toHaveAttribute('href', '/contact');
+    });
+
     it('renders the tier details as the panel the active tab controls', () => {
         render(<Controlled />);
         const tab = screen.getByRole('tab', { name: 'basic' });

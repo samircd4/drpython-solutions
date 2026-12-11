@@ -114,7 +114,7 @@ function PaneShell({
                     ref={ref}
                     onScroll={onScroll}
                     data-chat-scroll
-                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background"
+                    className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background"
                 >
                     <div className="px-3 py-3 md:px-4">
                         {query.isPending && query.fetchStatus !== 'idle' ? (

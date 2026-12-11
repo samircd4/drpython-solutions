@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import RegisterForm from '@/components/auth/RegisterForm';
 
 export const metadata = {
@@ -6,5 +7,10 @@ export const metadata = {
 };
 
 export default function AdminRegisterPage() {
-    return <RegisterForm />;
+    // RegisterForm reads ?from= with useSearchParams, so it sits in a Suspense boundary.
+    return (
+        <Suspense fallback={<div className="theme-light min-h-screen bg-background" />}>
+            <RegisterForm />
+        </Suspense>
+    );
 }

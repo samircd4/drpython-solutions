@@ -27,7 +27,7 @@ const EMPTY = { name: '', email: '', subject: '', message: '', budget: '' };
 const FORM_FIELDS = Object.values(SELLER_CONTACT_FIELD_MAP);
 
 /** "Contact seller": a Dialog with a short brief that becomes a lead tagged to this seller. */
-export default function SellerContactDialog({ slug, sellerName, triggerClassName }) {
+export default function SellerContactDialog({ slug, sellerName, triggerClassName, variant = 'default' }) {
     const [open, setOpen] = useState(false);
     const [formError, setFormError] = useState('');
     const { data: me } = useMe();
@@ -75,7 +75,7 @@ export default function SellerContactDialog({ slug, sellerName, triggerClassName
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogTrigger asChild>
-                <Button size="lg" className={triggerClassName ?? 'h-12 gap-2 px-6 text-base hover:shadow-glow-teal'}>
+                <Button size="lg" variant={variant} className={triggerClassName ?? 'h-12 gap-2 px-6 text-base hover:shadow-glow-teal'}>
                     <Mail className="size-4" aria-hidden="true" />
                     Contact {sellerName}
                 </Button>

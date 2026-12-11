@@ -78,7 +78,11 @@ export default function SupportRequestNotice({ mode, threadId, support, meId, ot
     return (
         <div className={BAR}>
             <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1">Dr Python may review conversations to resolve disputes.</span>
+            {/* Phones get the short line, so the bar stays one row above the messages. */}
+            <span className="min-w-0 flex-1">
+                <span className="sm:hidden">May be reviewed for disputes.</span>
+                <span className="hidden sm:inline">Dr Python may review conversations to resolve disputes.</span>
+            </span>
             {threadId != null && (
                 <>
                     <Button variant="outline" size="xs" className="shrink-0 cursor-pointer" onClick={() => setOpen(true)}>

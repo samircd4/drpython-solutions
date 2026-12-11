@@ -44,8 +44,30 @@ export const registerSchema = z.object({
     path: ['confirm_password'],
 });
 
-/** Where to go after signing in: staff to the admin (or `from` inside it), everyone else to the dashboard. */
+/**
+ * `from` if it is a path on this site (no other origin, no `//host`, no backslash tricks),
+ * otherwise null. Guards every "come back here after signing in" link against open redirects.
+ */
+export function safeReturnPath(from) {
+    if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//')) return null;
+    // A backslash, whitespace or control character can turn "/\evil.com" into another host.
+    if (/[\\\s\u0000-\u001f]/.test(from)) return null;
+    return from;
+}
+
+/** `/login?from=<path>`: the sign-in page, coming back to `path` afterwards. */
+export function loginHref(path) {
+    const safe = safeReturnPath(path);
+    return safe ? `/login?from=${encodeURIComponent(safe)}` : '/login';
+}
+
+/**
+ * Where to go after signing in: staff to the admin (or `from` inside it); clients and sellers
+ * to `from` when it is a safe path outside the admin, otherwise the dashboard.
+ */
 export function postLoginPath(user, from) {
-    if (user?.is_staff) return from && from.startsWith('/admin') ? from : '/admin';
+    const safe = safeReturnPath(from);
+    if (user?.is_staff) return safe && safe.startsWith('/admin') ? safe : '/admin';
+    if (safe && !safe.startsWith('/admin') && !safe.startsWith('/login')) return safe;
     return '/dashboard';
 }

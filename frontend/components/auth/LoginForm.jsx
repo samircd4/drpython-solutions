@@ -10,7 +10,7 @@ import { ArrowLeft, Eye, EyeOff, LayoutDashboard, Loader2, LogOut, Mail, ShieldC
 import { api } from '@/lib/api';
 import { markSignedOut } from '@/lib/auth-hint';
 import { contact } from '@/lib/site-config';
-import { loginSchema, otpSchema, postLoginPath } from '@/lib/schemas/auth';
+import { loginSchema, otpSchema, postLoginPath, safeReturnPath } from '@/lib/schemas/auth';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -114,7 +114,9 @@ function OtpStep({ username, onVerify, onBack }) {
 /** Sign in: username + password, then (2FA accounts) a separate code-only screen; or Google. */
 export default function LoginForm() {
     const router = useRouter();
-    const from = useSearchParams().get('from') || '/admin';
+    // Where to land afterwards (postLoginPath checks it): /admin/… for staff, any site path otherwise.
+    const from = useSearchParams().get('from');
+    const safeFrom = safeReturnPath(from);
 
     const [checkingSession, setCheckingSession] = useState(true);
     const [existingUser, setExistingUser] = useState(null);
@@ -286,7 +288,7 @@ export default function LoginForm() {
             footer={
                 <>
                     No account yet?{' '}
-                    <Link href="/admin/register" className="font-medium text-brand-ink underline underline-offset-4">
+                    <Link href={safeFrom ? `/admin/register?from=${encodeURIComponent(safeFrom)}` : '/admin/register'} className="font-medium text-brand-ink underline underline-offset-4">
                         Create one
                     </Link>
                 </>
