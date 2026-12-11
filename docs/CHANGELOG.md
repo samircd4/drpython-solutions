@@ -5,6 +5,13 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Added
+- **Client Projects table and a details panel in client↔seller conversations (phase 9, slice 9d).**
+  - **Client Projects** (`/dashboard/projects`) is now a table like the seller's: seller, status, payment (Paid / Partial / Unpaid), `$paid/$total`, progress and due date, with search, status and payment filters, and a click anywhere on a row opens the project. The stats show what has been paid out of the total.
+  - **Messages:** a client↔seller conversation has a details button (a column from `xl`, a sheet below) with the other side's profile (a seller's rating, level and headline; a client's country), their local time, and **Orders together**: the projects between the two of you, active and past. New `GET /client/chat/threads/{id}/peer/` and `GET /seller/chat/threads/{id}/peer/`.
+
+### Fixed
+- Amounts with cents show two decimals (`$199.50`, not `$199.5`) in `$paid/$total` everywhere.
+
 - **Admin tables: seller and client columns, searchable filters, clickable rows, paid/value (phase 9, slice 9c).**
   - A shared searchable filter (`ComboboxFilter`, with `SellerFilter` and `ClientFilter`) replaces the long Select menus wherever a table filters by seller or client.
   - **Projects:** Client and Seller columns; searchable client and seller filters and a new status filter (`?status=`); a click anywhere on a row opens the project. The list, the board cards and the project's details show `$paid/$total`. On laptop screens the list hides Priority and Progress (shown from `2xl`) so it fits.

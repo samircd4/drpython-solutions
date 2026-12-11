@@ -26,6 +26,7 @@ vi.mock('@/lib/api', () => ({
         getChatSeller: vi.fn(),
         sendChatSellerMessage: vi.fn(),
         getChatTeamStats: vi.fn(),
+        getChatPeer: vi.fn(),
         requestChatSupport: vi.fn(),
         cancelChatSupport: vi.fn(),
     },
@@ -67,6 +68,14 @@ describe('MessagesTab', () => {
         });
         api.markMemberChatRead.mockResolvedValue({ marked_read: 1 });
         api.getChatTeamStats.mockResolvedValue({ team_timezone: 'UTC', client: null, seller: null });
+        api.getChatPeer.mockResolvedValue({
+            role: 'seller', name: 'Ana Seller', avatar: null, country: null, timezone: 'Europe/Berlin', joined_at: now, user_id: 3,
+            seller: { id: 'SLR-001', slug: 'ana', headline: 'Python scraping', level: 'Level 2 Seller', rating: 4.8, reviews_count: 12 },
+            orders: {
+                active: [{ id: 'PRJ-1', title: 'Price scraper', status: 'active', value: '1000.00', paid_amount: '400.00', deadline: '2026-12-31' }],
+                past: [{ id: 'PRJ-2', title: 'Old ETL', status: 'completed', value: '500.00', paid_amount: '500.00', deadline: null }],
+            },
+        });
     });
 
     it('shows Sellers and Dr Python Support with unread counts, and opens a conversation', async () => {
@@ -93,6 +102,19 @@ describe('MessagesTab', () => {
         expect(screen.getByText(/may review conversations to resolve disputes/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'View profile' })).toHaveAttribute('href', '/sellers/ana');
         await waitFor(() => expect(api.markMemberChatRead).toHaveBeenCalledWith('client', 5));
+    });
+
+    it('shows the other side and the orders between you in the details panel', async () => {
+        params = new URLSearchParams('thread=5');
+        renderAdmin(<MessagesTab />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Show details' }));
+        const dialog = await screen.findByRole('dialog', { name: 'About Ana Seller' });
+        await waitFor(() => expect(api.getChatPeer).toHaveBeenCalledWith('client', 5));
+        expect(await within(dialog).findByText('Python scraping')).toBeInTheDocument();
+        expect(within(dialog).getByText('4.8')).toBeInTheDocument();
+        expect(within(dialog).getByRole('link', { name: /Price scraper/ })).toHaveAttribute('href', '/dashboard/projects/PRJ-1');
+        expect(within(dialog).getByText('$400/$1,000')).toBeInTheDocument();
+        expect(within(dialog).getByText('Past (1)')).toBeInTheDocument();
     });
 
     it('sends in an open conversation through the thread endpoint', async () => {

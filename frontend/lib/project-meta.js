@@ -48,9 +48,28 @@ export function applyLifecycle(project, patch) {
     else if (project.status === 'completed' && statusChanged && next.stage === 'Complete') next.stage = 'QA';
     return next;
 }
-export const usd = (n) => `$${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+/** "$900", or "$199.50" when there are cents (never "$199.5"). */
+export const usd = (n) => {
+    const value = Number(n || 0);
+    const digits = Number.isInteger(value) ? 0 : 2;
+    return `$${value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
+};
 /** "$paid/$total" for a project (`paid_amount` comes from paid invoices, `value` is the budget). */
 export const paidOfTotal = (project) => `${usd(project?.paid_amount)}/${usd(project?.value)}`;
+
+export const PAYMENT_STATUSES = [
+    { value: 'paid', label: 'Paid' },
+    { value: 'partial', label: 'Partial' },
+    { value: 'unpaid', label: 'Unpaid' },
+];
+/** 'paid' | 'partial' | 'unpaid' from `paid_amount` vs `value`; null when the project has no price yet. */
+export function paymentStatus(project) {
+    const total = Number(project?.value) || 0;
+    if (total <= 0) return null;
+    const paid = Number(project?.paid_amount) || 0;
+    if (paid >= total) return 'paid';
+    return paid > 0 ? 'partial' : 'unpaid';
+}
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

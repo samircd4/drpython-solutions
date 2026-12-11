@@ -287,3 +287,71 @@ def team_stats(user):
         "client": client_block(user),
         "seller": seller_block(user),
     }
+
+
+def _order_row(project):
+    return {
+        "id": project.pk,
+        "title": project.title,
+        "status": project.status,
+        "value": str(project.value),
+        "paid_amount": str(project.paid_amount),
+        "deadline": project.deadline.isoformat() if project.deadline else None,
+    }
+
+
+def member_peer(thread, role):
+    """
+    What a client or seller sees beside a direct conversation: the other side's profile, and
+    the orders between exactly these two users (the thread's client buying from its seller),
+    split into open and past. `role` is the viewer's side ("client" or "seller").
+    """
+    from apps.projects.models import Project
+    from apps.projects.services import OPEN_STATUSES
+    from apps.users.models import ClientProfile, SellerProfile
+
+    from .serializers import sender_data
+    from .services import seller_display_name
+
+    if role == "client":
+        peer = thread.seller
+        profile = SellerProfile.objects.filter(user=peer).first()
+        is_public = profile is not None and SellerProfile.objects.public().filter(pk=profile.pk).exists()
+        card = {
+            "role": "seller",
+            "name": seller_display_name(peer),
+            "country": None,
+            "timezone": _valid_timezone(profile.timezone) if profile else None,
+            "seller": {
+                "id": profile.pk,
+                "slug": profile.slug if is_public else None,
+                "headline": profile.title_headline or None,
+                "level": profile.seller_level or None,
+                "rating": round(profile.rating, 1),
+                "reviews_count": profile.reviews_count,
+            } if profile else None,
+        }
+    else:
+        peer = thread.client
+        profile = ClientProfile.objects.filter(user=peer).first()
+        card = {
+            "role": "client",
+            "name": sender_data(peer)["name"],
+            "country": (profile.country or None) if profile else None,
+            "timezone": _valid_timezone(profile.timezone) if profile else None,
+            "seller": None,
+        }
+
+    projects = list(
+        Project.objects.filter(client__user=thread.client, assigned_to=thread.seller).order_by("-created_at")
+    )
+    return {
+        **card,
+        "user_id": peer.pk,
+        "avatar": sender_data(peer)["avatar"],
+        "joined_at": peer.date_joined.isoformat(),
+        "orders": {
+            "active": [_order_row(p) for p in projects if p.status in OPEN_STATUSES],
+            "past": [_order_row(p) for p in projects if p.status not in OPEN_STATUSES],
+        },
+    }

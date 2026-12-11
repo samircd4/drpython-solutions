@@ -31,6 +31,7 @@ const STATUS_TONE = {
     accepted: 'success',
     sent: 'pending',
     unpaid: 'pending',
+    partial: 'info',
     pending: 'pending',
     overdue: 'danger',
     void: 'danger',

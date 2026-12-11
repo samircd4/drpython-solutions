@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { STAGES, applyLifecycle, deadlineLabel, deadlineMoment, paidOfTotal } from './project-meta';
+import { STAGES, applyLifecycle, deadlineLabel, deadlineMoment, paidOfTotal, paymentStatus } from './project-meta';
+
+describe('paymentStatus', () => {
+    it('compares paid_amount with value; no price means no status', () => {
+        expect(paymentStatus({ paid_amount: '500.00', value: '500.00' })).toBe('paid');
+        expect(paymentStatus({ paid_amount: '600', value: '500' })).toBe('paid');
+        expect(paymentStatus({ paid_amount: '100.00', value: '500.00' })).toBe('partial');
+        expect(paymentStatus({ paid_amount: '0.00', value: '500.00' })).toBe('unpaid');
+        expect(paymentStatus({ paid_amount: '0.00', value: '0.00' })).toBeNull();
+        expect(paymentStatus(null)).toBeNull();
+    });
+});
 
 describe('paidOfTotal', () => {
     it('shows paid over value', () => {
         expect(paidOfTotal({ paid_amount: '90.00', value: '180.00' })).toBe('$90/$180');
-        expect(paidOfTotal({ paid_amount: '1250.5', value: 2500 })).toBe('$1,250.5/$2,500');
+        expect(paidOfTotal({ paid_amount: '1250.5', value: 2500 })).toBe('$1,250.50/$2,500');
         expect(paidOfTotal({})).toBe('$0/$0');
     });
 });

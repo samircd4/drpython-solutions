@@ -20,7 +20,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.users.models import SellerProfile
 from .models import ChatMessage, ChatThread
-from .selectors import member_last_message, member_thread_annotations, parse_page_params
+from .selectors import member_last_message, member_peer, member_thread_annotations, parse_page_params
 from .serializers import MESSAGE_RELATED, MemberThreadSerializer, open_support_prefetch, sender_data
 from . import services
 from .throttles import send_throttles
@@ -146,6 +146,17 @@ class MemberChatViewSet(ViewSet):
             return Response({"support": None})
         support_request = services.request_support(thread, request.user, request.data.get("reason", ""))
         return Response({"support": services.support_request_data(support_request)}, status=status.HTTP_201_CREATED)
+
+    def thread_peer(self, request, pk=None):
+        """
+        GET …/chat/threads/{id}/peer/ — beside a client↔seller conversation: the other side's
+        profile and the orders between the two of them (open and past). Support threads have none.
+        """
+        thread = self._thread(pk)
+        if thread.kind != ChatThread.Kind.DIRECT:
+            raise NotFound("Conversation not found.")
+        thread = ChatThread.objects.select_related("client", "seller").get(pk=thread.pk)
+        return Response(member_peer(thread, self.role))
 
     # ── a client writing to a seller ─────────────────────────────────────────
     def _seller_card(self, profile, is_public):

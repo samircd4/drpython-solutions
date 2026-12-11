@@ -264,3 +264,13 @@ export function useTeamStats() {
         staleTime: 60_000,
     });
 }
+
+/** The other side of a direct conversation and the orders between you (`mode` is the dashboard mode). */
+export function useChatPeer(mode, threadId) {
+    return useQuery({
+        queryKey: queryKeys.member.chat.peer(mode, threadId),
+        queryFn: () => api.getChatPeer(mode, threadId),
+        enabled: threadId != null,
+        staleTime: 60_000,
+    });
+}

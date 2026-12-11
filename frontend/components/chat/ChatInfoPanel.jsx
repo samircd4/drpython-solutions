@@ -1,16 +1,19 @@
 'use client';
 
 import { format } from 'date-fns';
-import { Info, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import Link from 'next/link';
+import { Info, PanelRightClose, PanelRightOpen, Star } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import StatusBadge from '@/components/admin/StatusBadge';
 import { useNow } from '@/hooks/useNow';
 import { initials } from '@/lib/admin-inbox';
 import { getFullMediaUrl } from '@/lib/api';
 import { toDate } from '@/lib/chat-time';
+import { deadlineDate, paidOfTotal } from '@/lib/project-meta';
 import { centsToMoney } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 
@@ -20,7 +23,10 @@ import { cn } from '@/lib/utils';
  *   variant="seller": staff looking at a seller (projects completed, earnings, active, local time)
  *   variant="team":   a client or seller looking at the team (their totals with us, team time)
  *   variant="visitor": staff looking at a website visitor (page, local time, country, email)
+ *   variant="peer-member": a client or seller looking at the other side of a direct conversation
+ *                     (rating or country, local time, and the orders between the two)
  * Data: GET /admin/communications/{id}/peer-stats/, GET /client/communications/team-stats/,
+ * GET /{client|seller}/chat/threads/{id}/peer/,
  * or for a visitor the session row itself (kept live by the guest-watch socket).
  */
 
@@ -136,6 +142,29 @@ function statRows(variant, data, role) {
             ['Local time', <LocalTime key="t" timeZone={s.timezone} />],
         ];
     }
+    if (variant === 'peer-member') {
+        const s = data.seller;
+        const rows = [];
+        if (s) {
+            rows.push([
+                'Rating',
+                s.reviews_count > 0 ? (
+                    <span key="r" className="inline-flex items-center gap-1">
+                        <Star className="size-3.5 fill-current text-yellow-400" aria-hidden="true" />
+                        {s.rating.toFixed(1)}
+                        <span className="text-muted-foreground">({s.reviews_count})</span>
+                    </span>
+                ) : (
+                    'No reviews yet'
+                ),
+            ]);
+            if (s.level) rows.push(['Level', s.level]);
+        } else {
+            rows.push(['Country', data.country || '—']);
+        }
+        rows.push(['Local time', <LocalTime key="t" timeZone={data.timezone} />]);
+        return rows;
+    }
     // team
     const block = role === 'seller' ? data.seller : data.client;
     const rows = [['Team local time', <LocalTime key="t" timeZone={data.team_timezone} />]];
@@ -212,8 +241,66 @@ export default function ChatInfoPanel({ variant, person, query, role = 'client',
                 </dl>
             )}
 
+            {variant === 'peer-member' && data && <PeerOrders orders={data.orders} />}
+
             {children}
         </div>
+    );
+}
+
+function OrderItem({ order }) {
+    const due = deadlineDate(order.deadline);
+    return (
+        <li>
+            <Link
+                href={`/dashboard/projects/${order.id}`}
+                className="block cursor-pointer rounded-md border border-border p-2.5 outline-none transition-colors duration-150 hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+                <div className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 text-sm font-medium text-foreground">{order.title}</span>
+                    <StatusBadge status={order.status} className="shrink-0" />
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="tabular-nums">{paidOfTotal(order)}</span>
+                    <span>{due ? `Due ${format(due, 'd MMM yyyy')}` : 'No deadline'}</span>
+                </div>
+            </Link>
+        </li>
+    );
+}
+
+/** The projects between the two people in a direct conversation: open ones first, then past. */
+function PeerOrders({ orders }) {
+    const active = orders?.active ?? [];
+    const past = orders?.past ?? [];
+    return (
+        <section aria-labelledby="peer-orders-title" className="space-y-3">
+            <Separator />
+            <h3 id="peer-orders-title" className="text-sm font-semibold text-foreground">
+                Orders together
+            </h3>
+            {active.length + past.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No orders between you yet.</p>
+            ) : (
+                [
+                    ['Active', active],
+                    ['Past', past],
+                ].map(([label, list]) =>
+                    list.length > 0 ? (
+                        <div key={label} className="space-y-2">
+                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                {label} ({list.length})
+                            </p>
+                            <ul className="space-y-2">
+                                {list.map((o) => (
+                                    <OrderItem key={o.id} order={o} />
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null,
+                )
+            )}
+        </section>
     );
 }
 
