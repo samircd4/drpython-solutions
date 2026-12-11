@@ -241,67 +241,24 @@ class PublicPaymentSessionCreateAPITestCase(APITestCase):
                                tiers={"premium": {"name": "Premium", "price": 1000}})
 
     @patch("stripe.checkout.Session.create")
-    def test_create_session_anonymous(self, mock_stripe_create):
-        class MockSession:
-            id = "cs_test_99999"
-            url = "https://checkout.stripe.com/pay/cs_test_99999"
-        mock_stripe_create.return_value = MockSession()
-
+    def test_create_session_anonymous_is_refused(self, mock_stripe_create):
+        # Phase 9: buyers sign in first; there is no guest checkout and no account is created here.
         url = reverse("public_payment_session_create")
-        data = {
-            "name": "Clark Kent",
-            "email": "clark@dailyplanet.com",
-            "requirements": "Need a portal for news tips.",
-            "deadline": "2026-08-30",
-            "service": "web-scraping",
-            "tier": "basic"
-        }
+        data = {"name": "Clark Kent", "email": "clark@dailyplanet.com", "service": "web-scraping", "tier": "basic"}
         response = self.client.post(url, data, format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(
-            response.data["url"], "https://checkout.stripe.com/pay/cs_test_99999")
-        self.assertIn("access", response.data)
-        self.assertIn("refresh", response.data)
+        self.assertIn(response.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+        self.assertFalse(User.objects.filter(email="clark@dailyplanet.com").exists())
+        self.assertFalse(Project.objects.exists())
+        mock_stripe_create.assert_not_called()
 
     @patch("stripe.checkout.Session.create")
-    def test_create_session_ignores_invalid_authorization_header(self, mock_stripe_create):
-        class MockSession:
-            id = "cs_test_invalid_auth"
-            url = "https://checkout.stripe.com/pay/cs_test_invalid_auth"
-        mock_stripe_create.return_value = MockSession()
-
-        self.client.credentials(HTTP_AUTHORIZATION='Bearer invalid.token.here')
+    def test_create_session_with_invalid_token_is_refused(self, mock_stripe_create):
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer invalid.token.here")
         url = reverse("public_payment_session_create")
-        data = {
-            "name": "Bruce Wayne",
-            "email": "bruce@wayne.com",
-            "requirements": "Need a finance dashboard.",
-            "deadline": "2026-09-15",
-            "service": "SVC-DB",
-            "tier": "standard"
-        }
-
-        response = self.client.post(url, data, format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(
-            response.data["url"], "https://checkout.stripe.com/pay/cs_test_invalid_auth")
-
-        # Verify User and ClientProfile for guest checkout flow
-        user = User.objects.get(email="bruce@wayne.com")
-        self.assertEqual(user.first_name, "Bruce")
-        self.assertEqual(user.last_name, "Wayne")
-
-        # Verify Project
-        project = Project.objects.filter(client__user=user).first()
-        self.assertIsNotNone(project)
-        self.assertEqual(project.title, "Dashboard Service (Standard)")
-        self.assertEqual(project.value, 150.00)
-        self.assertEqual(str(project.deadline), "2026-09-15")
-
-        # Verify Invoice and unit_amount_cents (amount is 150.00 > 100, so 50% deposit = 7500 cents)
-        invoice = Invoice.objects.filter(project=project).first()
-        self.assertIsNotNone(invoice)
-        self.assertEqual(invoice.items.first().unit_amount_cents, 7500)
+        response = self.client.post(url, {"service": "SVC-DB", "tier": "standard"}, format="json")
+        self.assertIn(response.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
+        self.assertFalse(Project.objects.exists())
+        mock_stripe_create.assert_not_called()
 
     @patch("stripe.checkout.Session.create")
     def test_create_session_authenticated(self, mock_stripe_create):

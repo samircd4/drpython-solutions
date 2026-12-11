@@ -23,7 +23,7 @@ import { useAdminProjects, useQuickProjectPatch } from '@/hooks/useAdminProjects
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, deadlineLabel, isLocked, usd } from '@/lib/project-meta';
+import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, deadlineLabel, isLocked, isOpen, usd } from '@/lib/project-meta';
 
 const ALL = '__all__';
 
@@ -53,12 +53,12 @@ function useFilterParam(name) {
 }
 
 function SummaryCards({ projects, isPending }) {
-    const open = projects.filter((p) => p.status === 'active' || p.status === 'on_hold');
+    const open = projects.filter(isOpen);
     const pipeline = open.reduce((s, p) => s + Number(p.value || 0), 0);
     const overdue = open.filter((p) => deadlineLabel(p.deadline)?.tone === 'danger').length;
     const completed = projects.filter((p) => p.status === 'completed').length;
     const cards = [
-        ['Open projects', open.length, 'Active or on hold', Briefcase],
+        ['Open projects', open.length, 'Not yet completed or cancelled', Briefcase],
         ['Pipeline value', usd(pipeline), 'Open projects only', DollarSign],
         ['Overdue', overdue, 'Past their deadline', AlertTriangle],
         ['Completed', completed, 'All time', CheckCircle2],

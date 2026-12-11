@@ -99,6 +99,12 @@ class SellerStatsView(APIView):
 
 # ─── Seller Projects ─────────────────────────────────────────────────────────
 
+def assigned_projects(user):
+    """A seller's projects, without orders still being paid for: a checkout that was started but
+    never paid stays out of their list until the payment arrives."""
+    return Project.objects.filter(assigned_to=user).exclude(status="needs_approval", paid_amount=0)
+
+
 class SellerProjectListView(generics.ListAPIView):
     """GET /api/seller/projects/ — Projects assigned to the requesting seller."""
     permission_classes = [IsSellerPermission]
@@ -106,7 +112,7 @@ class SellerProjectListView(generics.ListAPIView):
     serializer_class = ProjectDetailSerializer
 
     def get_queryset(self):
-        return Project.objects.filter(assigned_to=self.request.user).order_by("-created_at")
+        return assigned_projects(self.request.user).order_by("-created_at")
 
 
 class SellerProjectDetailView(generics.RetrieveUpdateAPIView):
@@ -120,7 +126,7 @@ class SellerProjectDetailView(generics.RetrieveUpdateAPIView):
         user = self.request.user
         if user.is_staff:
             return Project.objects.all()
-        return Project.objects.filter(assigned_to=user)
+        return assigned_projects(user)
 
     def get_serializer_class(self):
         if self.request.method in ("PATCH", "PUT"):
@@ -130,6 +136,31 @@ class SellerProjectDetailView(generics.RetrieveUpdateAPIView):
     def perform_update(self, serializer):
         # Same lifecycle rules as the admin board; for sellers a closed project keeps its stage.
         project_services.save_project_update(serializer, staff=self.request.user.is_staff, actor=self.request.user)
+
+
+class SellerProjectActionView(APIView):
+    """POST /seller/projects/<id>/approve/ | decline/ {reason} | deliver/
+
+    The assigned seller answers a paid order (approve → active, decline → cancelled) and hands
+    finished work over (deliver → delivered). Returns the updated project.
+    """
+    permission_classes = [IsSellerPermission]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    ACTIONS = ("approve", "decline", "deliver")
+
+    def post(self, request, id, action):
+        if action not in self.ACTIONS:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        user = request.user
+        project = get_object_or_404(Project.objects.all() if user.is_staff else assigned_projects(user), id=id)
+        if action == "approve":
+            project = project_services.approve_project(project, user)
+        elif action == "decline":
+            reason = str(request.data.get("reason") or "")[:1000]
+            project = project_services.decline_project(project, user, reason)
+        else:
+            project = project_services.mark_delivered(project, user)
+        return Response(ProjectDetailSerializer(project, context={"request": request}).data)
 
 
 class SellerProjectReviewView(APIView):

@@ -16,6 +16,7 @@ import ProjectMilestonesSection from '@/components/dashboard/project-detail/Proj
 import ProjectTechStackSection from '@/components/dashboard/project-detail/ProjectTechStackSection';
 import ProjectActivityLogSection from '@/components/dashboard/project-detail/ProjectActivityLogSection';
 import ProjectCompleteDialog from '@/components/dashboard/project-detail/ProjectCompleteDialog';
+import ProjectStatusPanel from '@/components/dashboard/project-detail/ProjectStatusPanel';
 import SellerInvoiceDialog from '@/components/dashboard/project-detail/SellerInvoiceDialog';
 import SellerProposalDialog from '@/components/dashboard/project-detail/SellerProposalDialog';
 import ReviewSection from '@/components/dashboard/project-detail/ReviewSection';
@@ -26,6 +27,7 @@ import {
     sellerMilestoneHooks,
     useCancelProject,
     useCompleteProject,
+    useProjectCheckoutReturn,
     useProjectDetail,
     viewerOf,
 } from '@/hooks/useProjectDetail';
@@ -44,7 +46,7 @@ function BackLink() {
 
 function DetailSkeleton() {
     return (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]" aria-busy="true" aria-label="Loading project">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]" aria-busy="true" aria-label="Loading project">
             <div className="space-y-4">
                 <Skeleton className="h-32 w-full" />
                 <Skeleton className="h-48 w-full" />
@@ -77,6 +79,8 @@ export default function ProjectDetailPage() {
     const query = useProjectDetail(id, currentUser?.is_staff ? 'buyer' : activeRole, { enabled: Boolean(currentUser) });
     const project = query.data;
     const viewer = viewerOf({ currentUser, activeRole, project });
+    // Back from Stripe after ordering a service: sync the payment, then show "Payment received".
+    const checkout = useProjectCheckoutReturn(project?.id, query.refetch);
 
     const cancel = useCancelProject(id, viewer);
     const complete = useCompleteProject(id, viewer);
@@ -106,8 +110,9 @@ export default function ProjectDetailPage() {
     } else {
         const locked = isLocked(project);
         content = (
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-4">
+                    <ProjectStatusPanel project={project} viewer={viewer} checkout={checkout} />
                     <Card className="gap-4">
                         <CardContent className="space-y-6">
                             <ProjectDetailHeader project={project} />
@@ -175,6 +180,7 @@ export default function ProjectDetailPage() {
 
                 {(viewer === 'staff' || viewer === 'seller') && (
                     <ProjectCompleteDialog
+                        deliver={viewer === 'seller'}
                         open={completeOpen}
                         onOpenChange={setCompleteOpen}
                         pending={complete.isPending}

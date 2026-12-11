@@ -377,6 +377,12 @@ class Command(BaseCommand):
                 picks[1] = primary_client
                 plan[1] = "completed"
                 plan[2] = "active"
+            # Phase 9 states: the primary seller has a paid order to approve, the next one a delivery
+            # the primary client is asked to accept.
+            if s_idx == 0 and len(plan) > 3:
+                plan[3] = "needs_approval"
+            if s_idx == 1:
+                plan[0] = "delivered"
             for p_idx, (client, status) in enumerate(zip(picks, plan)):
                 service = services[p_idx % len(services)]
                 self._project(profile, client, service, status)
@@ -420,16 +426,28 @@ class Command(BaseCommand):
         Project.objects.filter(pk=project.pk).update(created_at=start)
 
         # Milestones (progress recalculates on save).
-        done_count = len(MILESTONES) if status == "completed" else rng.randint(1, 4)
+        if status in ("completed", "delivered"):
+            done_count = len(MILESTONES)
+        elif status == "needs_approval":
+            done_count = 0
+        else:
+            done_count = rng.randint(1, 4)
         for order, label in enumerate(MILESTONES):
             Milestone.objects.create(project=project, label=label, done=order < done_count, order_index=order)
         if status == "active":
             Project.objects.filter(pk=project.pk).update(stage=ACTIVE_STAGES.get(done_count, "Dev"))
+        elif status == "delivered":
+            Project.objects.filter(pk=project.pk).update(stage="QA")
 
         self._files(project, status, ctx)
         self._invoices(project, price, status, start, done_at)
 
-        log = [("Project created from the service order", start), ("Scope approved by the client", start + timedelta(days=1))]
+        if status == "needs_approval":
+            log = [("Project created from the service order", start), ("Order paid: waiting for the seller's approval", start)]
+        else:
+            log = [("Project created from the service order", start), ("Scope approved by the client", start + timedelta(days=1))]
+        if status == "delivered":
+            log.append(("Delivered by the seller", self.now - timedelta(days=1)))
         if done_count >= 3:
             log.append(("Staging demo shared with the client", start + timedelta(days=max(2, days // 2))))
         if status == "completed":
@@ -470,7 +488,7 @@ class Command(BaseCommand):
         plans = [("Deposit (50%)", deposit, "paid", start + timedelta(days=1))]
         if status == "completed":
             plans.append(("Final payment (50%)", balance, "paid", done_at))
-        else:
+        elif status != "needs_approval":  # an order awaiting approval has only its deposit
             plans.append(("Balance on delivery (50%)", balance, "sent", None))
         for label, dollars, inv_status, paid_at in plans:
             invoice = Invoice(project=project, status="draft", currency="usd",

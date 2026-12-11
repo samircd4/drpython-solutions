@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAdminSellers } from '@/hooks/useAdminSellers';
-import { usePatchProject } from '@/hooks/useAdminProjects';
+import { useApproveAdminProject, usePatchProject } from '@/hooks/useAdminProjects';
 import { cn } from '@/lib/utils';
 
 const NONE = 'none';
@@ -22,10 +22,15 @@ const initials = (name) =>
         .slice(0, 2)
         .toUpperCase();
 
-/** Search and pick a different seller for the project, or unassign it. Saves `assigned_to` (the seller's user id). */
-export default function ReplaceSellerDialog({ project, open, onOpenChange }) {
+/**
+ * Search and pick a different seller for the project, or unassign it. Saves `assigned_to` (the seller's user id).
+ * With `approve`, it approves a project that needs approval with the picked seller (a seller is required).
+ */
+export default function ReplaceSellerDialog({ project, open, onOpenChange, approve = false }) {
     const { data: sellers = [], isPending, isError } = useAdminSellers({ enabled: open });
-    const patch = usePatchProject(project.id);
+    const patchProject = usePatchProject(project.id);
+    const approveProject = useApproveAdminProject(project.id);
+    const patch = approve ? approveProject : patchProject;
     const current = project.assigned_to == null ? NONE : String(project.assigned_to);
     const [choice, setChoice] = useState(current);
 
@@ -33,15 +38,23 @@ export default function ReplaceSellerDialog({ project, open, onOpenChange }) {
         if (o) setChoice(current);
         onOpenChange(o);
     };
-    const save = () =>
-        patch.mutate({ assigned_to: choice === NONE ? null : Number(choice) }, { onSuccess: () => onOpenChange(false) });
+    const save = () => {
+        const done = { onSuccess: () => onOpenChange(false) };
+        if (approve) approveProject.mutate(Number(choice), done);
+        else patchProject.mutate({ assigned_to: choice === NONE ? null : Number(choice) }, done);
+    };
+    const canSave = approve ? choice !== NONE : choice !== current;
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{project.assigned_to == null ? 'Assign a seller' : 'Replace the seller'}</DialogTitle>
-                    <DialogDescription>The new seller sees this project in their dashboard right away. The previous one loses access.</DialogDescription>
+                    <DialogTitle>{approve ? 'Approve and assign a seller' : project.assigned_to == null ? 'Assign a seller' : 'Replace the seller'}</DialogTitle>
+                    <DialogDescription>
+                        {approve
+                            ? 'The project becomes active and the seller sees it in their dashboard right away.'
+                            : 'The new seller sees this project in their dashboard right away. The previous one loses access.'}
+                    </DialogDescription>
                 </DialogHeader>
 
                 <Command className="rounded-md border border-border">
@@ -85,14 +98,14 @@ export default function ReplaceSellerDialog({ project, open, onOpenChange }) {
                                             );
                                         })}
                                 </CommandGroup>
-                                <CommandSeparator />
-                                <CommandGroup>
+                                {!approve && <CommandSeparator />}
+                                {!approve && <CommandGroup>
                                     <CommandItem value={NONE} keywords={['unassigned', 'none', 'remove']} onSelect={() => setChoice(NONE)}>
                                         <UserX className="size-4" aria-hidden />
                                         <span className="flex-1">Unassigned</span>
                                         <Check className={cn('size-4', choice === NONE ? 'opacity-100' : 'opacity-0')} aria-hidden />
                                     </CommandItem>
-                                </CommandGroup>
+                                </CommandGroup>}
                             </>
                         )}
                     </CommandList>
@@ -102,9 +115,9 @@ export default function ReplaceSellerDialog({ project, open, onOpenChange }) {
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={patch.isPending}>
                         Cancel
                     </Button>
-                    <Button onClick={save} disabled={patch.isPending || choice === current}>
+                    <Button onClick={save} disabled={patch.isPending || !canSave}>
                         {patch.isPending && <Loader2 className="animate-spin" />}
-                        Save
+                        {approve ? 'Approve project' : 'Save'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

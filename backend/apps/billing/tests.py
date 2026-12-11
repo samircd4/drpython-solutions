@@ -1,4 +1,4 @@
-"""Marketplace checkout tests: server-side prices (R2), guest accounts (R1), password set."""
+"""Marketplace checkout tests: server-side prices (R2), sign-in only, seller and service linking, password set."""
 
 import importlib
 import secrets
@@ -16,7 +16,7 @@ from apps.billing.models import Invoice, Payment
 from apps.billing.services import amount_due_now_cents, resolve_tier_price
 from apps.projects.models import Project
 from apps.services.models import Service
-from apps.users.models import ClientProfile
+from apps.users.models import ClientProfile, SellerProfile
 
 User = get_user_model()
 
@@ -29,7 +29,12 @@ class MarketplaceCheckoutTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.seller = User.objects.create_user(username="seller", email="seller@example.com", password=secrets.token_urlsafe(16))
+        SellerProfile.objects.create(user=self.seller)
+        self.buyer = User.objects.create_user(username="buyer", email="buyer@example.com", password=secrets.token_urlsafe(16))
+        self.client.force_authenticate(self.buyer)
         self.service = Service.objects.create(
+            seller_user=self.seller,
             id="SVC-T1",
             title="Web Scraper",
             slug="web-scraper",
@@ -46,14 +51,7 @@ class MarketplaceCheckoutTests(TestCase):
         self.stripe.checkout.Session.create.return_value = FAKE_SESSION
 
     def post(self, **overrides):
-        payload = {
-            "service": self.service.slug,
-            "tier": "standard",
-            "name": "Ada Lovelace",
-            "email": "ada@example.com",
-            "requirements": "Scrape things",
-            "deadline": "2027-01-15",
-        }
+        payload = {"service": self.service.slug, "tier": "standard"}
         payload.update(overrides)
         return self.client.post(self.url, payload, format="json")
 
@@ -111,36 +109,55 @@ class MarketplaceCheckoutTests(TestCase):
         self.assertEqual(self.post().status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
         self.assertFalse(Project.objects.exists())
 
-    # ── R1: guest accounts ────────────────────────────────────────────────
-    def test_guest_account_has_unusable_password(self):
-        res = self.post()
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
-        self.assertIn("access", res.data)
-        user = User.objects.get(email="ada@example.com")
-        self.assertFalse(user.has_usable_password())
-        self.assertFalse(user.check_password("clientpass"))
-        self.assertTrue(self.client.login(username=user.username, password="clientpass") is False)
-        self.assertEqual(Project.objects.get().client.user, user)
-
-    def test_guest_with_existing_email_must_sign_in(self):
-        victim = User.objects.create_user(username="victim", email="Ada@Example.com", password="S3cret-pass")
-        res = self.post()
-        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
-        self.assertNotIn("access", res.data)
+    # ── Phase 9: signed-in buyers; the order is the seller's, waiting for approval ──
+    def test_signed_out_buyers_are_refused(self):
+        self.client.force_authenticate(None)
+        res = self.post(name="Ada", email="ada@example.com")
+        self.assertIn(res.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
         self.assertFalse(Project.objects.exists())
-        self.assertFalse(ClientProfile.objects.filter(user=victim).exists())
+        self.assertFalse(User.objects.filter(email="ada@example.com").exists())
 
-    def test_guest_requires_name_and_email(self):
-        self.assertEqual(self.post(email="").status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_authenticated_client_orders_for_self(self):
-        user = User.objects.create_user(username="buyer", email="buyer@example.com", password="S3cret-pass")
-        self.client.force_authenticate(user)
-        res = self.post(email="someone-else@example.com")
+    def test_order_is_linked_to_the_service_and_its_seller(self):
+        res = self.post()
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        project = Project.objects.get()
+        self.assertEqual(res.data["project_id"], project.id)
         self.assertNotIn("access", res.data)
-        self.assertEqual(Project.objects.get().client.user, user)
-        self.assertFalse(User.objects.filter(email="someone-else@example.com").exists())
+        self.assertEqual(project.client.user, self.buyer)
+        self.assertEqual(project.service, self.service)
+        self.assertEqual(project.assigned_to, self.seller)
+        self.assertEqual(project.status, "needs_approval")
+        self.assertEqual(project.description, "")
+        success = self.stripe.checkout.Session.create.call_args.kwargs["success_url"]
+        self.assertTrue(success.startswith(f"http://frontend.test/dashboard/projects/{project.id}?checkout=success"))
+
+    def test_house_service_without_seller_waits_for_staff(self):
+        Service.objects.filter(pk=self.service.pk).update(seller_user=None)
+        self.assertEqual(self.post().status_code, status.HTTP_201_CREATED)
+        self.assertEqual((Project.objects.get().assigned_to, Project.objects.get().status), (None, "needs_approval"))
+
+    def test_seller_cannot_buy_their_own_service_and_staff_cannot_order(self):
+        self.client.force_authenticate(self.seller)
+        self.assertEqual(self.post().status_code, status.HTTP_400_BAD_REQUEST)
+        staff = User.objects.create_user(username="staffer", email="s@example.com", password=secrets.token_urlsafe(16), is_staff=True)
+        self.client.force_authenticate(staff)
+        self.assertEqual(self.post().status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(Project.objects.exists())
+
+    def test_paying_tells_the_seller_to_approve(self):
+        from apps.notifications.models import Notification
+
+        self.post()
+        invoice = Invoice.objects.get()
+        invoice.status = Invoice.Status.PAID
+        invoice.save()
+        notice = Notification.objects.get(recipient=self.seller)
+        self.assertEqual(notice.title, "New order awaiting your approval")
+        self.assertEqual(notice.link, f"/dashboard/projects/{invoice.project_id}")
+        # Paid: the seller now sees it.
+        self.client.force_authenticate(self.seller)
+        ids = {row["id"] for row in self.client.get("/seller/projects/").data}
+        self.assertEqual(ids, {invoice.project_id})
 
 
 class TierPriceUnitTests(TestCase):

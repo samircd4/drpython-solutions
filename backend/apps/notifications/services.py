@@ -91,10 +91,18 @@ def invoice_paid(invoice):
         client_user(project), Role.BUYER, Kind.INVOICE_PAID,
         f"Payment received for {label}", f"{amount} for {project.title}. Thank you.", BILLING_LINK,
     )
-    notify(
-        seller_user(project), Role.SELLER, Kind.INVOICE_PAID,
-        f"{label} was paid", f"{amount} for {project.title}.", _project_link(project),
-    )
+    if project.status == "needs_approval":
+        # A paid marketplace order: the seller has to accept it before work starts.
+        notify(
+            seller_user(project), Role.SELLER, Kind.PROJECT_STATUS,
+            "New order awaiting your approval", f"{project.title}: {amount} paid. Approve or decline it.",
+            _project_link(project),
+        )
+    else:
+        notify(
+            seller_user(project), Role.SELLER, Kind.INVOICE_PAID,
+            f"{label} was paid", f"{amount} for {project.title}.", _project_link(project),
+        )
 
 
 def proposal_sent(proposal):
@@ -131,6 +139,14 @@ def project_changed(project, old_stage, old_status, actor=None):
     seller = seller_user(project)
     if seller is not None and seller != actor:
         notify(seller, Role.SELLER, Kind.PROJECT_STATUS, title, body, _project_link(project))
+
+
+def project_declined(project, reason):
+    """The seller or staff declined a project that needed approval: tell the client why."""
+    body = f"Reason: {reason}"
+    if project.paid_amount > 0:
+        body += " Your payment will be refunded."
+    notify(client_user(project), Role.BUYER, Kind.PROJECT_STATUS, f"{project.title} was declined", body, _project_link(project))
 
 
 def project_cancelled_by_client(project):

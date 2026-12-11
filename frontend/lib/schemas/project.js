@@ -60,3 +60,19 @@ export function startProjectToLead(v) {
         estimated_budget: v.budget || '',
     };
 }
+
+/** Declining a project that needs approval (seller or staff): the reason is shown to the client. */
+export const declineSchema = z.object({
+    reason: z.string().trim().min(5, 'Say why in a few words.').max(1000, 'Keep it under 1,000 characters.'),
+});
+
+/** Wizard values → POST /client/projects/ body (a signed-in client's request). Company goes in the description. */
+export function startProjectToRequest(v) {
+    const company = v.company?.trim();
+    return {
+        kind: v.service,
+        description: [v.description.trim(), company ? `\n\nCompany: ${company}` : ''].join(''),
+        budget: v.budget || '',
+        timeline: v.timeline || '',
+    };
+}

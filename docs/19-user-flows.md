@@ -1,31 +1,37 @@
 # End-to-End User Flows
 
-## 1. Visitor orders a productized service
+## 1. Client orders a productized service
 
 ```mermaid
 sequenceDiagram
     actor V as Visitor
+    actor SL as Seller
     participant FE as Next.js
     participant API as Django
     participant S as Stripe
     V->>FE: /services → /services/SVC-001
     FE->>API: GET /public/services/SVC-001/
-    V->>FE: choose tier → Continue (OrderDialog: brief → review and pay)
-    FE->>API: POST /public/services/SVC-001/order/ {tier,client_name,client_email,notes} (lead, best effort)
-    FE->>API: POST /payments/create-session/ {service,tier,name,email,requirements,deadline}
+    V->>FE: choose tier → Continue
+    FE-->>V: signed out → /login?from=/services/SVC-001?order=standard → back, dialog reopens
+    V->>FE: OrderDialog step 1, Payment
+    FE->>API: POST /payments/create-session/ {service,tier}
     API->>API: price from Service.tiers (cents), never from the client
-    API->>API: user + ClientProfile, Project PRJ-xxx (Analysis) + 4 milestones
+    API->>API: ClientProfile, Project PRJ-xxx (Analysis, service, seller, needs_approval) + 4 milestones
     API->>API: Invoice (50% deposit if ≥ $100) + Payment(pending)
     API->>S: create Checkout session
-    API-->>FE: {url}
+    API-->>FE: {url, project_id}
     FE->>S: redirect
     V->>S: pay
-    S->>API: webhook checkout.session.completed → invoice paid
-    S-->>FE: /dashboard/billing?checkout=success
+    S->>API: webhook checkout.session.completed → invoice paid → seller notified
+    S-->>FE: /dashboard/projects/PRJ-xxx?checkout=success
+    V->>FE: write the brief (PATCH /client/projects/PRJ-xxx/)
+    SL->>FE: Approve order (POST /seller/projects/PRJ-xxx/approve/) → active
 ```
-Result: the client has a project with stage **Analysis**, a paid deposit invoice, and the admin sees a new project and activity entry.
+Result: the project is linked to the service and its seller, with a paid deposit invoice. It stays **needs approval** until the seller approves it (→ active) or declines it with a reason (→ cancelled; an admin refunds the payment in Stripe). Unpaid orders don't show up for the seller.
 
 ## 2. Visitor briefs a custom project (wizard → lead → project)
+
+A **signed-in client** skips the lead: the same wizard sends `POST /client/projects/` and gets a project in **needs approval** with no seller. An admin opens it, picks a seller and approves it (`POST /admin/projects/{id}/approve/ {assigned_to}`), or declines it with a reason. A visitor's brief follows the steps below.
 
 1. `/start-project`: 4 steps (kind of work → budget and timeline → name, email, company and description → review). Timeline and company go into the lead description.
 2. `POST /public/leads/` creates `LDR-NNNN` with status **New**. The visitor sees "We'll reach out within 24 hours."
@@ -69,12 +75,12 @@ stateDiagram-v2
     Analysis --> Architecture
     Architecture --> Dev
     Dev --> QA
-    QA --> Complete: seller or admin completes (seller confirms first)
+    QA --> Complete: client accepts the delivery, or an admin completes
     Complete --> QA: admin reopens
     Complete --> [*]
     note right of Dev: milestones ticked → progress %\nfiles uploaded → Vault\nnotes → activity log
 ```
-`status` runs alongside the stage: `active`, `on_hold`, `cancelled` or `completed`. Stage `Complete` and status `completed` always change together. Admins can move any project to any stage and set any status (a completed card dragged out of Complete reopens as active); sellers can't move a closed project. Once the project is completed, the client can submit a **review** (3 ratings + comment + portfolio consent). The admin moderates it in `/admin/reviews` and can turn the project into a portfolio item in `/admin/cms`.
+`status` runs alongside the stage: `needs_approval` → `active` (↔ `on_hold`) → `delivered` → `completed`, or `cancelled`. Stage `Complete` and status `completed` always change together. The seller approves or declines a paid order and marks an active project **delivered**; the client then **accepts the delivery**, which completes it. Admins can approve (assigning a seller), decline, move any project to any stage and set any status (a completed card dragged out of Complete reopens as active). Sellers can't complete a project themselves, change status while it needs approval, or move a closed project. Once the project is completed, the client can submit a **review** (3 ratings + comment + portfolio consent). The admin moderates it in `/admin/reviews` and can turn the project into a portfolio item in `/admin/cms`.
 
 ## 5. Real-time chat (members, sellers and the team)
 

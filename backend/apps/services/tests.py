@@ -3,7 +3,6 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 from apps.services.models import ServiceCategory, Service, ServiceReview
-from apps.leads.models import Lead
 
 
 class ServiceAPITestCase(TestCase):
@@ -46,28 +45,6 @@ class ServiceAPITestCase(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['title'], "Test Next.js Service")
-
-    def test_public_service_order(self):
-        url = reverse('public-service-order', kwargs={'identifier': 'test-service'})
-        payload = {
-            "client_name": "Tony Stark",
-            "client_email": "tony@stark.com",
-            "tier": "basic",
-            "price": "$1",  # ignored: the price comes from the service tier (R2)
-            "notes": "Urgent project requirement"
-        }
-        response = self.client.post(url, data=payload, format='json')
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        lead = Lead.objects.get(client_email="tony@stark.com")
-        self.assertEqual(lead.estimated_budget, "$100.00")
-        self.assertIn("Basic ($100.00)", lead.description)
-
-    def test_public_service_order_unknown_tier(self):
-        url = reverse('public-service-order', kwargs={'identifier': 'test-service'})
-        payload = {"client_name": "Tony", "client_email": "tony@stark.com", "tier": "gold"}
-        response = self.client.post(url, data=payload, format='json')
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(Lead.objects.exists())
 
     def test_public_service_favorite_toggle(self):
         url = reverse('public-service-favorite', kwargs={'identifier': 'test-service'})
@@ -376,8 +353,6 @@ class ServiceReviewWorkflowTests(ServiceEditorBase):
         ids = [s["id"] for s in self.api.get("/public/services/").data]
         self.assertNotIn(svc.id, ids)
         self.assertEqual(self.api.get(f"/public/services/{svc.id}/").status_code, status.HTTP_404_NOT_FOUND)
-        res = self.api.post(f"/public/services/{svc.id}/order/", {"name": "A", "email": "a@x.com", "tier": "basic"}, format="json")
-        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_seller_sees_status_and_staff_sees_queue(self):
         svc = self.submit_as_seller()

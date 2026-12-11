@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Eye, Heart, Share2, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getFullMediaUrl } from '@/lib/api';
@@ -24,7 +25,9 @@ import ServicePricingCard from './ServicePricingCard';
 import ServiceReviews from './ServiceReviews';
 import { usePublicService, useSavedServices } from '@/hooks/usePublicServices';
 import { usePublicReviews } from '@/hooks/usePublicReviews';
-import { availableTiers, formatPrice, mergeServiceReviews, ratingSummary, serviceImages } from '@/lib/service-utils';
+import { useMe } from '@/hooks/useMe';
+import { loginHref } from '@/lib/schemas/auth';
+import { availableTiers, formatPrice, mergeServiceReviews, ratingSummary, serviceHref, serviceImages } from '@/lib/service-utils';
 
 function DetailSkeleton() {
     return (
@@ -99,10 +102,28 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
     const saved = useSavedServices();
     const [tierKey, setTierKey] = useState(null);
     const [orderOpen, setOrderOpen] = useState(false);
+    const router = useRouter();
+    const { data: me, isPending: meLoading } = useMe();
     const [shareOpen, setShareOpen] = useState(false);
     const cardRef = useRef(null);
     const endRef = useRef(null);
     const showBar = useMobileBar(cardRef, endRef, Boolean(service));
+
+    useEffect(() => {
+        if (!service || meLoading || !me) return;
+        const params = new URLSearchParams(window.location.search);
+        const order = params.get('order');
+        if (order == null) return;
+        if (availableTiers(service).some((t) => t.key === order)) {
+            // Back from sign-in with ?order=<tier>: reopen the order once from the URL (an external system).
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setTierKey(order);
+            setOrderOpen(true);
+        }
+        params.delete('order');
+        const qs = params.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+    }, [service, me, meLoading]);
 
     const tiers = useMemo(() => availableTiers(service), [service]);
     const images = useMemo(() => serviceImages(service, getFullMediaUrl), [service]);
@@ -193,10 +214,7 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
                                       key={t.key}
                                       variant={t.key === activeTier?.key ? 'default' : 'outline'}
                                       className="h-11 capitalize"
-                                      onClick={() => {
-                                          setTierKey(t.key);
-                                          setOrderOpen(true);
-                                      }}
+                                      onClick={() => startOrder(t.key)}
                                   >
                                       Order {t.key} · {formatPrice(t.price)}
                                   </Button>
@@ -242,7 +260,17 @@ export default function ServiceDetailView({ idOrSlug, initialService }) {
             : null,
     ].filter(Boolean);
 
-    const openOrder = () => setOrderOpen(true);
+    // Ordering needs an account: a visitor signs in first and comes back with ?order=<tier>,
+    // which reopens the payment step for the same package.
+    const startOrder = (key = activeTier?.key) => {
+        if (key) setTierKey(key);
+        if (!me) {
+            router.push(loginHref(`${serviceHref(service)}?order=${encodeURIComponent(key ?? '')}`));
+            return;
+        }
+        setOrderOpen(true);
+    };
+    const openOrder = () => startOrder();
 
     return (
         <PublicPage>

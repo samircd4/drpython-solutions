@@ -7,22 +7,24 @@ const startOfToday = () => {
     return d;
 };
 
-/** Marketplace order, step 1 (the brief). Price and tier never come from this form. */
-export const serviceOrderSchema = z.object({
-    name: z.string().trim().min(2, 'Enter your name.').max(150, 'Keep your name under 150 characters.'),
-    email: z.string().trim().email('Enter a valid email address.'),
-    deadline: z
-        .date()
-        .optional()
-        .refine((d) => !d || d >= startOfToday(), 'Pick today or a later date.'),
-    requirements: z
+/**
+ * The brief a client writes on a project that needs approval (after paying for a service, or to
+ * refine a request). PATCH /client/projects/<id>/ { description, deadline }.
+ */
+export const projectBriefSchema = z.object({
+    description: z
         .string()
         .trim()
         .min(10, 'Add a sentence or two about what you need.')
-        .max(5000, 'Keep it under 5,000 characters. You can share files after ordering.'),
+        .max(10000, 'Keep it under 10,000 characters. You can share files in Messages.'),
+    deadline: z
+        .date()
+        .optional()
+        .nullable()
+        .refine((d) => !d || d >= startOfToday(), 'Pick today or a later date.'),
 });
 
-/** Date → "YYYY-MM-DD" in local time (what the checkout endpoint expects). */
+/** Date → "YYYY-MM-DD" in local time (what the API expects). */
 export function toIsoDate(date) {
     if (!date) return undefined;
     const y = date.getFullYear();

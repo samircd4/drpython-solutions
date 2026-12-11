@@ -55,20 +55,30 @@ class ActivityLogSerializer(serializers.ModelSerializer):
 
 
 class ProjectListSerializer(serializers.ModelSerializer):
-    """Compact representation for listing projects."""
+    """Compact representation for listing projects (select_related client__user, assigned_to, service)."""
     client_name = serializers.SerializerMethodField()
+    seller_name = serializers.SerializerMethodField()
+    service_title = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
         fields = [
-            "id", "title", "client_name", "stage", "priority",
-            "progress", "deadline", "value", "created_at",
+            "id", "title", "client_name", "stage", "priority", "status",
+            "progress", "deadline", "value", "paid_amount", "created_at",
+            "assigned_to", "seller_name", "service_id", "service_title",
         ]
 
     def get_client_name(self, obj):
         if obj.client and obj.client.user:
             return obj.client.user.get_full_name() or obj.client.user.username
         return obj.client.company_name if obj.client else ""
+
+    def get_seller_name(self, obj):
+        user = obj.assigned_to
+        return (user.get_full_name() or user.username) if user else None
+
+    def get_service_title(self, obj):
+        return obj.service.title if obj.service_id and obj.service else None
 
 
 class AdminProjectListSerializer(ProjectListSerializer):
@@ -81,7 +91,7 @@ class AdminProjectListSerializer(ProjectListSerializer):
     milestones_done = serializers.IntegerField(read_only=True, default=0)
 
     class Meta(ProjectListSerializer.Meta):
-        fields = ProjectListSerializer.Meta.fields + ["status", "milestones_total", "milestones_done"]
+        fields = ProjectListSerializer.Meta.fields + ["milestones_total", "milestones_done"]
 
 
 class ProjectDetailSerializer(serializers.ModelSerializer):
@@ -120,9 +130,9 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
             "tags", "milestones", "files", "activities", "created_at",
             "portfolio_image", "completion_image_url",
             "invoices", "proposals", "seller_profile", "assigned_to", "assigned_to_name", "assigned_to_avatar",
-            "client_review", "seller_review",
+            "client_review", "seller_review", "paid_amount",
         ]
-        read_only_fields = ["id", "created_at", "assigned_to"]
+        read_only_fields = ["id", "created_at", "assigned_to", "paid_amount"]
 
     def get_client_name(self, obj):
         if obj.client and obj.client.user:
@@ -299,14 +309,51 @@ class SellerProjectWriteSerializer(ProjectAdminWriteSerializer):
 
 
 class ClientProjectUpdateSerializer(serializers.Serializer):
-    """PATCH /client/projects/<id>/ — a client can only cancel. Every other field is staff-only."""
-    status = serializers.ChoiceField(choices=["cancelled"])
+    """PATCH /client/projects/<id>/ — a client can cancel ({"status": "cancelled"}, alone), or, while
+    the project needs approval, write the brief ({"description", "deadline"}). Everything else is staff-only."""
+    BRIEF_FIELDS = {"description", "deadline"}
+
+    status = serializers.ChoiceField(choices=["cancelled"], required=False)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=10000, trim_whitespace=True)
+    deadline = serializers.DateField(required=False, allow_null=True)
 
     def validate(self, attrs):
-        extra = set(self.initial_data) - {"status"}
+        keys = set(self.initial_data)
+        extra = keys - {"status"} - self.BRIEF_FIELDS
         if extra:
             raise serializers.ValidationError({f: ["Clients cannot change this field."] for f in sorted(extra)})
+        if "status" in keys and keys & self.BRIEF_FIELDS:
+            raise serializers.ValidationError({"detail": "Cancel the project or change its brief, not both at once."})
+        if not keys:
+            raise serializers.ValidationError({"detail": "Nothing to change."})
         return attrs
+
+
+# Mirrors PROJECT_TYPES / BUDGET_RANGES / TIMELINES in frontend/lib/schemas/project.js.
+PROJECT_REQUEST_KINDS = ["Web Scraping", "E-commerce", "Automation", "Security", "AI Agent", "Cloud / DevOps"]
+PROJECT_REQUEST_BUDGETS = ["< $1k", "$1k - $5k", "$5k - $15k", "$15k+"]
+PROJECT_REQUEST_TIMELINES = ["ASAP", "1-2 months", "Flexible"]
+
+
+class ClientProjectRequestSerializer(serializers.Serializer):
+    """POST /client/projects/ — a signed-in client's /start-project request (staff approve it)."""
+    kind = serializers.ChoiceField(choices=PROJECT_REQUEST_KINDS)
+    description = serializers.CharField(min_length=15, max_length=5000, trim_whitespace=True)
+    budget = serializers.ChoiceField(choices=PROJECT_REQUEST_BUDGETS, required=False, allow_blank=True)
+    timeline = serializers.ChoiceField(choices=PROJECT_REQUEST_TIMELINES, required=False, allow_blank=True)
+
+
+class AdminProjectApproveSerializer(serializers.Serializer):
+    """POST /admin/projects/<id>/approve/ — optional seller to assign in the same step."""
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.filter(Q(is_staff=True) | Q(seller_profile__isnull=False)),
+        required=False,
+        allow_null=True,
+    )
+
+
+class ProjectDeclineSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000, trim_whitespace=True)
 
 
 _RATING = {"min_value": 1, "max_value": 5}

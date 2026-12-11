@@ -23,6 +23,9 @@ from .serializers import (
     ActivityLogSerializer,
     ProjectReviewSerializer,
     ClientProjectUpdateSerializer,
+    ClientProjectRequestSerializer,
+    AdminProjectApproveSerializer,
+    ProjectDeclineSerializer,
 )
 from . import services
 
@@ -93,15 +96,17 @@ class AdminStatsView(APIView):
         # Project status counts
         project_status_counts = Project.objects.values("status").annotate(count=Count("id"))
         status_mapping = {
+            "needs_approval": "Needs approval",
             "completed": "Completed",
+            "delivered": "Delivered",
             "active": "In Progress",
             "on_hold": "Pending",
             "cancelled": "Cancelled",
         }
         counts_dict = {status_mapping.get(item["status"], item["status"]): item["count"] for item in project_status_counts}
-        
+
         project_status = []
-        for ui_name in ["Completed", "In Progress", "Pending", "Cancelled"]:
+        for ui_name in ["Needs approval", "In Progress", "Pending", "Delivered", "Completed", "Cancelled"]:
             project_status.append({
                 "name": ui_name,
                 "count": counts_dict.get(ui_name, 0)
@@ -177,14 +182,14 @@ class AdminProjectListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
     queryset = (
-        Project.objects.select_related("client__user")
+        Project.objects.select_related("client__user", "assigned_to", "service")
         .annotate(
             milestones_total=Count("milestones", distinct=True),
             milestones_done=Count("milestones", filter=Q(milestones__done=True), distinct=True),
         )
         .order_by("-created_at")
     )
-    filterset_fields = ["stage", "priority", "client", "assigned_to"]
+    filterset_fields = ["stage", "priority", "status", "client", "assigned_to"]
     search_fields = ["title", "id", "client__company_name"]
 
     def get_serializer_class(self):
@@ -233,6 +238,32 @@ class AdminProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
             action_text=f"Project '{instance.title}' ({instance.id}) deleted.",
         )
         instance.delete()
+
+
+class AdminProjectApproveView(APIView):
+    """POST /admin/projects/<id>/approve/ {assigned_to?} — needs_approval → active (a seller is required)."""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def post(self, request, id):
+        project = get_object_or_404(Project, id=id)
+        serializer = AdminProjectApproveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project = services.approve_project(project, request.user, assigned_to=serializer.validated_data.get("assigned_to"))
+        return Response(ProjectDetailSerializer(project, context={"request": request}).data)
+
+
+class AdminProjectDeclineView(APIView):
+    """POST /admin/projects/<id>/decline/ {reason} — needs_approval → cancelled."""
+    permission_classes = [IsStaffUser]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def post(self, request, id):
+        project = get_object_or_404(Project, id=id)
+        serializer = ProjectDeclineSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        project = services.decline_project(project, request.user, serializer.validated_data["reason"])
+        return Response(ProjectDetailSerializer(project, context={"request": request}).data)
 
 
 # ─── Admin Milestone Endpoints ────────────────────────────────────────────────
@@ -347,28 +378,50 @@ class AdminProjectFileDeleteView(generics.DestroyAPIView):
 
 # ─── Client-Facing Endpoints ─────────────────────────────────────────────────
 
-class ClientProjectListView(generics.ListAPIView):
-    """GET /client/projects/  — only the current user's projects."""
+class ClientProjectListView(generics.ListCreateAPIView):
+    """GET /client/projects/ — only the current user's projects.
+
+    POST {kind, description, budget?, timeline?} — a signed-in client's /start-project request. It
+    becomes a project waiting for staff approval (guests still send a lead to /public/leads/).
+    """
     permission_classes = [IsAuthenticated]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
     serializer_class = ProjectListSerializer
+    throttle_scope = "project_request"
+
+    def get_throttles(self):
+        # Only the request is throttled; reading the list is not.
+        if self.request.method == "POST":
+            from rest_framework.throttling import ScopedRateThrottle
+            return [ScopedRateThrottle()]
+        return []
+
+    def create(self, request, *args, **kwargs):
+        if request.user.is_staff:
+            return Response({"detail": "Staff create projects from the admin."}, status=status.HTTP_403_FORBIDDEN)
+        serializer = ClientProjectRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        client, _ = ClientProfile.objects.get_or_create(user=request.user)
+        project = services.create_client_project_request(client, **serializer.validated_data)
+        return Response(ProjectDetailSerializer(project, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     def get_queryset(self):
         user = self.request.user
         if user.is_staff:
-            return Project.objects.all().order_by("-created_at")
+            return Project.objects.select_related("client__user", "assigned_to", "service").order_by("-created_at")
         try:
             client = user.client_profile
         except ClientProfile.DoesNotExist:
             return Project.objects.none()
-        return Project.objects.filter(client=client).order_by("-created_at")
+        return Project.objects.filter(client=client).select_related("client__user", "assigned_to", "service").order_by("-created_at")
 
 
 class ClientProjectDetailView(generics.RetrieveUpdateAPIView):
     """GET/PATCH /client/projects/<id>/
 
-    PATCH accepts only {"status": "cancelled"}. Value, stage, progress and the rest are staff-only
-    (they used to go through the admin write serializer, so a client could reprice their own project).
+    PATCH accepts {"status": "cancelled"}, or, while the project needs approval, the brief
+    ({"description", "deadline"}). Value, stage, progress and the rest are staff-only (they used to go
+    through the admin write serializer, so a client could reprice their own project).
     """
     permission_classes = [IsOwnerOrStaff]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
@@ -391,9 +444,25 @@ class ClientProjectDetailView(generics.RetrieveUpdateAPIView):
 
     def update(self, request, *args, **kwargs):
         project = self.get_object()
-        ClientProjectUpdateSerializer(data=request.data).is_valid(raise_exception=True)
-        services.cancel_project_by_client(project)
+        serializer = ClientProjectUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if "status" in data:
+            services.cancel_project_by_client(project)
+        else:
+            services.update_brief_by_client(project, **data)
         return Response(ProjectDetailSerializer(project, context=self.get_serializer_context()).data)
+
+
+class ClientProjectAcceptDeliveryView(APIView):
+    """POST /client/projects/<project_id>/accept-delivery/ — the project's client: delivered → completed."""
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+
+    def post(self, request, project_id):
+        project = get_object_or_404(Project, id=project_id, client__user=request.user)
+        project = services.accept_delivery(project, request.user)
+        return Response(ProjectDetailSerializer(project, context={"request": request}).data)
 
 
 class ClientProjectFileDetailView(generics.RetrieveAPIView):

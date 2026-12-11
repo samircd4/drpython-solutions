@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { PRIORITIES, STAGE_LABEL, STAGES, deadlineLabel, usd } from '@/lib/project-meta';
+import { OPEN_STATUSES, PRIORITIES, STAGE_LABEL, STAGES, deadlineLabel, usd } from '@/lib/project-meta';
 import { PriorityLabel, ProgressMeter, ProjectStatusBadge } from './ProjectBits';
 import ProjectQuickActions from './ProjectQuickActions';
 
@@ -81,7 +81,7 @@ function BoardCard({ project, onPatch, dragging, onDragStart, onDragEnd, canDrag
 }
 
 const PRIORITY_RANK = Object.fromEntries(PRIORITIES.map((p, i) => [p, i]));
-const OPEN = new Set(['active', 'on_hold']);
+const OPEN = new Set(OPEN_STATUSES);
 
 /** Most urgent first: priority (Critical → Low), then nearest deadline, then no deadline. */
 export function byUrgency(a, b) {

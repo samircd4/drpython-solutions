@@ -39,12 +39,12 @@ Checkout refuses invoices that aren't payable or that total 0, and returns 500 i
 
 ### B. Marketplace order (public)
 
-`POST /payments/create-session/` with `{service, tier, name, email, requirements, deadline}`. Logic lives in `apps/billing/services.py`.
+`POST /payments/create-session/` with `{service, tier}`, signed in only (a visitor is sent to `/login` first, then back to the service with the package dialog open). Logic lives in `apps/billing/services.py`.
 1. Looks up the published service (id or slug) and prices the order from `service.tiers[tier].price`, converted to integer cents. The client never sends a price (R2).
-2. Uses the logged-in user. A guest gets a **new** account with an unusable password and is signed in (JWTs in the response) so the Stripe return page works; they set a password from Settings → Security. If the guest's email already has an account, the API returns 409 and the buyer must sign in (R1).
-3. Creates the `ClientProfile`, a `Project` "{service} ({tier title})" at stage Analysis, and 4 milestones (Initiation, Requirement Analysis, Dev Phase, QA & Delivery).
+2. Uses the logged-in user (401 signed out, 403 staff, 400 for your own service). There is no guest checkout any more.
+3. Creates the `ClientProfile`, a `Project` "{service} ({tier title})" at stage Analysis linked to the service, assigned to the service's seller, with status **`needs_approval`**, and 4 milestones (Initiation, Requirement Analysis, Dev Phase, QA & Delivery).
 4. **Deposit rule:** if the tier price is 10000 cents ($100) or more, the invoice is 50% of it. Otherwise it's the full price.
-5. Creates the invoice, a pending `Payment` and the Stripe session, logs activity and returns the checkout URL. Everything runs in one transaction, so a Stripe error leaves nothing behind (the Stripe error text is logged, not returned).
+5. Creates the invoice, a pending `Payment` and the Stripe session, logs activity and returns `{url, project_id}`. Stripe returns the buyer to `/dashboard/projects/{id}?checkout=success`, where they write the brief. When the invoice is paid the seller is notified that a new order awaits approval. If the seller declines, the project is cancelled and an admin refunds the payment by hand in Stripe (the activity log says "refund due"). Everything runs in one transaction, so a Stripe error leaves nothing behind (the Stripe error text is logged, not returned).
 
 ### C. Proposal acceptance
 `POST /client/projects/{id}/proposals/{pk}/respond/ {action: "accept"|"reject"}` sets the status and `accepted_at`. Creating the invoice afterwards is a manual admin step.

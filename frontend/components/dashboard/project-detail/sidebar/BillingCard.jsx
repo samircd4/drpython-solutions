@@ -20,7 +20,8 @@ export default function BillingCard({ project, viewer, onAddInvoice, onAddPropos
     const openInvoices = invoices.filter(OPEN_INVOICE);
     const openProposals = proposals.filter((p) => p.status === 'sent');
     const latest = openInvoices[0];
-    const canSend = viewer === 'seller' && ['active', 'on_hold'].includes(project.status);
+    // Invoices and proposals once the seller has taken the project on (not while it waits for approval).
+    const canSend = viewer === 'seller' && ['active', 'on_hold', 'delivered'].includes(project.status);
 
     return (
         <Card className="gap-3">

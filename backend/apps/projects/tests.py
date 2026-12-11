@@ -332,11 +332,14 @@ class SellerProjectPatchTests(TestCase):
         self.project.refresh_from_db()
         self.assertEqual((self.project.value, self.project.title), (1000, "Scraper"))
 
-    def test_seller_complete_follows_the_lifecycle_rules(self):
+    def test_seller_delivers_instead_of_completing(self):
+        # Phase 9: the client accepts a delivery (or staff close the project); a seller can't complete it.
         res = self.api.patch(self.url, {"status": "completed"}, format="json")
-        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        res = self.api.post(reverse("seller_project_deliver", kwargs={"id": self.project.id}))
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.project.refresh_from_db()
-        self.assertEqual(self.project.stage, "Complete")
+        self.assertEqual((self.project.status, self.project.stage), ("delivered", "Dev"))
 
     def test_seller_cannot_move_a_closed_project(self):
         Project.objects.filter(id=self.project.id).update(status="cancelled")
@@ -351,8 +354,8 @@ class SellerProjectPatchTests(TestCase):
         res = self.api.patch(self.url, {"status": "cancelled"}, format="json")
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_complete_with_an_image_stores_it_in_the_same_request(self):
-        # The "Mark complete" dialog sends status and the optional image as one multipart PATCH.
+    def test_deliverable_image_upload_stores_it(self):
+        # The "Mark delivered" dialog uploads the optional image (multipart PATCH), then delivers.
         import io
         import shutil
         import tempfile
@@ -367,12 +370,12 @@ class SellerProjectPatchTests(TestCase):
         with override_settings(MEDIA_ROOT=media):
             res = self.api.patch(
                 self.url,
-                {"status": "completed", "portfolio_image": SimpleUploadedFile("done.png", buf.getvalue(), content_type="image/png")},
+                {"portfolio_image": SimpleUploadedFile("done.png", buf.getvalue(), content_type="image/png")},
                 format="multipart",
             )
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.project.refresh_from_db()
-        self.assertEqual(self.project.status, "completed")
+        self.assertEqual(self.project.status, "active")
         self.assertRegex(self.project.portfolio_image.name, r"^portfolio_images/[0-9a-f]{32}\.png$")
 
     def test_completion_image_must_be_a_real_image_under_5_mb(self):

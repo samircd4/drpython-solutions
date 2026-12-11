@@ -1,8 +1,8 @@
 """Billing business logic (ADR-0011).
 
 Marketplace checkout: the server decides the service, tier and amount. Nothing
-price-related is ever read from the request body (risk R2), and guest accounts
-are created with an unusable password (risk R1).
+price-related is ever read from the request body (risk R2). Buyers sign in first
+(phase 9): there is no guest checkout, so no account is ever created here.
 """
 
 import logging
@@ -11,14 +11,12 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.projects.models import ActivityLog, Milestone, Project
 from apps.services.models import Service
-from apps.users.models import ClientProfile
 
 from .models import Invoice, InvoiceItem, Payment, Proposal
 
@@ -33,12 +31,6 @@ except Exception:  # pragma: no cover
 # Orders at or above this amount pay a deposit first.
 DEPOSIT_THRESHOLD_CENTS = 100_00
 DEPOSIT_PERCENTAGE = 50
-
-
-class AccountExists(APIException):
-    status_code = 409
-    default_detail = "An account with this email already exists. Please sign in to place your order."
-    default_code = "account_exists"
 
 
 class CheckoutUnavailable(APIException):
@@ -93,45 +85,6 @@ def amount_due_now_cents(total_cents: int) -> int:
     return total_cents
 
 
-def _unique_username(email: str) -> str:
-    User = get_user_model()
-    base = (email.split("@")[0] or "client")[:140]
-    username, suffix = base, 1
-    while User.objects.filter(username=username).exists():
-        username = f"{base}{suffix}"
-        suffix += 1
-    return username
-
-
-def create_guest_client(name: str, email: str):
-    """Create a new client account for a guest order.
-
-    The account has an unusable password; the buyer sets one from the dashboard.
-    If the email is already registered, the buyer must sign in instead, so a guest
-    can never attach orders to someone else's account.
-    """
-    User = get_user_model()
-    name = (name or "").strip()
-    email = (email or "").strip()
-    if not name or not email:
-        raise ValidationError({"detail": "Name and email are required for guest checkout."})
-    if User.objects.filter(email__iexact=email).exists():
-        raise AccountExists()
-
-    first, _, last = name.partition(" ")
-    user = User.objects.create_user(
-        username=_unique_username(email),
-        email=email,
-        password=None,  # unusable password (R1)
-        first_name=first[:150],
-        last_name=last[:150],
-    )
-    profile, _ = ClientProfile.objects.get_or_create(
-        user=user, defaults={"company_name": f"{name}'s Personal Account"}
-    )
-    return user, profile
-
-
 def frontend_base_url(request) -> str:
     base = (getattr(settings, "FRONTEND_BASE_URL", "") or "").rstrip("/")
     if base:
@@ -154,7 +107,12 @@ def create_marketplace_checkout(
 ):
     """Create the project, invoice and Stripe Checkout session for a marketplace order.
 
-    Returns the Stripe session. Raises CheckoutUnavailable when Stripe is not set up,
+    The project is the service's: linked to it, assigned to its seller and waiting for that seller's
+    approval (`needs_approval`). The seller only sees it once the invoice is paid. A house service
+    with no seller is approved by staff, who assign one. The buyer adds requirements on the project
+    after paying.
+
+    Returns (project, session). Raises CheckoutUnavailable when Stripe is not set up,
     and ValidationError when Stripe rejects the session (the transaction rolls back).
     """
     secret_key = getattr(settings, "STRIPE_SECRET_KEY", "") or ""
@@ -167,6 +125,9 @@ def create_marketplace_checkout(
 
     project = Project.objects.create(
         client=client_profile,
+        service=service,
+        assigned_to=service.seller_user,
+        status="needs_approval",
         title=label,
         description=requirements or "",
         value=Decimal(tier.amount_cents) / 100,
@@ -196,7 +157,8 @@ def create_marketplace_checkout(
         session = stripe.checkout.Session.create(
             mode="payment",
             payment_method_types=getattr(settings, "STRIPE_PAYMENT_METHOD_TYPES", None) or ["card"],
-            success_url=f"{base_url}/dashboard/billing?checkout=success&invoice={invoice.id}&sessionId={{CHECKOUT_SESSION_ID}}",
+            # Back on the new project, where the buyer writes the brief for the seller.
+            success_url=f"{base_url}/dashboard/projects/{project.id}?checkout=success&invoice={invoice.id}&sessionId={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{base_url}/dashboard/billing?checkout=cancel&invoice={invoice.id}",
             client_reference_id=str(invoice.id),
             metadata={
@@ -239,7 +201,7 @@ def create_marketplace_checkout(
     ActivityLog.objects.create(
         project=project, action_text=f"Marketplace checkout session initiated for {label}."
     )
-    return session
+    return project, session
 
 
 # â”€â”€â”€ Seller edits on their projects' documents (risk R18) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

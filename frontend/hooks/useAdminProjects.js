@@ -9,7 +9,10 @@ import { formToProjectPatch, proposalToPayload } from '@/lib/schemas/admin-proje
 import { STAGE_LABEL, applyLifecycle, statusLabel } from '@/lib/project-meta';
 
 const LISTS = ['admin', 'projects'];
-const fail = (fallback) => (err) => toast.error(err?.message || fallback);
+// DRF errors: { detail } or { field: [message] }; show the first message the server gave.
+const firstError = (data) =>
+    data && typeof data === 'object' ? data.detail || Object.values(data).flat().find((v) => typeof v === 'string') : null;
+const fail = (fallback) => (err) => toast.error(firstError(err?.data) || err?.message || fallback);
 
 /** One request for the board and table (status + milestone counts come from the list API). */
 export function useAdminProjects(filters = {}) {
@@ -123,6 +126,32 @@ export function useProjectStatus(id) {
             invalidate();
         },
         onError: fail('Could not change the project status'),
+    });
+}
+
+/** Staff approve a project that needs approval (→ active), assigning `assignedTo` (a user id). */
+export function useApproveAdminProject(id) {
+    const invalidate = useInvalidateProject(id);
+    return useMutation({
+        mutationFn: (assignedTo) => api.approveAdminProject(id, assignedTo),
+        onSuccess: () => {
+            toast.success('Project approved');
+            invalidate();
+        },
+        onError: fail('Could not approve the project'),
+    });
+}
+
+/** Staff decline a project that needs approval, with a reason (→ cancelled). */
+export function useDeclineAdminProject(id) {
+    const invalidate = useInvalidateProject(id);
+    return useMutation({
+        mutationFn: (reason) => api.declineAdminProject(id, reason),
+        onSuccess: () => {
+            toast.success('Project declined');
+            invalidate();
+        },
+        onError: fail('Could not decline the project'),
     });
 }
 
