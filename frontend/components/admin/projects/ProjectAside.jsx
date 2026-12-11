@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { useAdminServices } from '@/hooks/useAdminServices';
 import { usePatchProject, usePortfolioImage } from '@/hooks/useAdminProjects';
-import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, isOpen, usd } from '@/lib/project-meta';
+import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, isOpen, paidOfTotal } from '@/lib/project-meta';
 import DeadlineCountdown from './DeadlineCountdown';
 import LocalTime from './LocalTime';
 import ReplaceSellerDialog from './ReplaceSellerDialog';
@@ -134,8 +134,8 @@ function DetailsCard({ project, locked }) {
                             </Select>
                         )}
                     </Row>
-                    <Row label="Value">
-                        <span className="tabular-nums">{usd(project.value)}</span>
+                    <Row label="Paid / value">
+                        <span className="tabular-nums">{paidOfTotal(project)}</span>
                     </Row>
                     <Row label="Deadline">
                         <div className="flex flex-col items-end gap-1.5">

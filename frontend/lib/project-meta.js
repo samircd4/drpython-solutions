@@ -49,6 +49,8 @@ export function applyLifecycle(project, patch) {
     return next;
 }
 export const usd = (n) => `$${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+/** "$paid/$total" for a project (`paid_amount` comes from paid invoices, `value` is the budget). */
+export const paidOfTotal = (project) => `${usd(project?.paid_amount)}/${usd(project?.value)}`;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

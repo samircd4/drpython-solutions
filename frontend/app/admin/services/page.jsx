@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import DataTable, { SortHeader } from '@/components/admin/DataTable';
 import RowActions from '@/components/admin/RowActions';
+import { SellerFilter } from '@/components/admin/filters/PeopleFilters';
 import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
 import { useAdminServices, useDeleteService, useToggleServicePublished } from '@/hooks/useAdminServices';
 import { APPROVAL, SERVICE_STATUS_OPTIONS, serviceStatusLabel } from '@/lib/service-approval';
@@ -60,8 +61,19 @@ export default function AdminServicesPage() {
                 ...s,
                 categoryLabel: s.category_name || s.category || '',
                 statusLabel: serviceStatusLabel(s),
+                // Staff-made listings have no seller profile: they sell as Dr Python.
+                sellerId: s.seller_username ?? '',
+                sellerName: s.seller?.name || 'Dr Python',
+                sales: Number(s.orders_count) || 0,
             })),
         [data],
+    );
+    const categoryOptions = useMemo(
+        () =>
+            [...new Set(rows.map((r) => r.categoryLabel).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b))
+                .map((c) => ({ value: c, label: c })),
+        [rows],
     );
     const pendingCount = rows.filter((r) => r.approval_status === 'pending').length;
 
@@ -91,13 +103,21 @@ export default function AdminServicesPage() {
                                     {s.title}
                                 </Link>
                                 <div className="max-w-72 truncate text-xs text-muted-foreground">
-                                    {s.seller_username ? `by ${s.seller?.name || s.seller_username} · ` : ''}
+                                    <span className="md:hidden">by {s.sellerName} · </span>
                                     {s.description}
                                 </div>
                             </div>
                         </div>
                     );
                 },
+            },
+            {
+                accessorKey: 'sellerId',
+                header: ({ column }) => <SortHeader column={column}>Seller</SortHeader>,
+                filterFn: 'equalsString',
+                sortingFn: (a, b) => a.original.sellerName.localeCompare(b.original.sellerName),
+                meta: { className: 'hidden md:table-cell' },
+                cell: ({ row }) => <span className="text-foreground">{row.original.sellerName}</span>,
             },
             {
                 accessorKey: 'categoryLabel',
@@ -124,6 +144,12 @@ export default function AdminServicesPage() {
                         </dl>
                     );
                 },
+            },
+            {
+                accessorKey: 'sales',
+                header: ({ column }) => <SortHeader column={column}>Sales</SortHeader>,
+                meta: { className: 'hidden sm:table-cell text-right tabular-nums' },
+                cell: ({ getValue }) => getValue(),
             },
             {
                 accessorKey: 'statusLabel',
@@ -199,13 +225,21 @@ export default function AdminServicesPage() {
                     columns={columns}
                     data={rows}
                     isLoading={isPending}
-                    searchKeys={['title', 'description', 'categoryLabel', 'seller_username']}
+                    searchKeys={['title', 'description', 'categoryLabel', 'seller_username', 'sellerName']}
                     searchPlaceholder="Search services…"
-                    filter={{
-                        columnId: 'statusLabel',
-                        label: 'Statuses',
-                        options: SERVICE_STATUS_OPTIONS.map((v) => ({ value: v, label: v })),
-                    }}
+                    filters={[
+                        {
+                            columnId: 'sellerId',
+                            label: 'Sellers',
+                            render: ({ value, onChange }) => <SellerFilter valueKey="username" value={value} onChange={onChange} />,
+                        },
+                        { columnId: 'categoryLabel', label: 'Categories', options: categoryOptions },
+                        {
+                            columnId: 'statusLabel',
+                            label: 'Statuses',
+                            options: SERVICE_STATUS_OPTIONS.map((v) => ({ value: v, label: v })),
+                        },
+                    ]}
                     initialSorting={[{ id: 'title', desc: false }]}
                     empty={
                         <EmptyState icon={Layers} title="No services yet" description="Create the first one to list it on the marketplace.">

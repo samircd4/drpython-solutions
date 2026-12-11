@@ -17,13 +17,14 @@ import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState
 import ProjectBoard from '@/components/admin/projects/ProjectBoard';
 import ProjectQuickActions from '@/components/admin/projects/ProjectQuickActions';
 import { DeadlineText, PriorityLabel, ProgressMeter, ProjectStatusBadge, StageBadge } from '@/components/admin/projects/ProjectBits';
+import { ClientFilter, SellerFilter, clientLabel, sellerLabel } from '@/components/admin/filters/PeopleFilters';
 import { useAdminClients } from '@/hooks/useAdminClients';
 import { useAdminSellers } from '@/hooks/useAdminSellers';
 import { useAdminProjects, useQuickProjectPatch } from '@/hooks/useAdminProjects';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, deadlineLabel, isLocked, isOpen, usd } from '@/lib/project-meta';
+import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, deadlineLabel, isLocked, isOpen, paidOfTotal, usd } from '@/lib/project-meta';
 
 const ALL = '__all__';
 
@@ -112,11 +113,21 @@ const makeColumns = (onPatch) => [
                 >
                     {row.original.title}
                 </Link>
-                <div className="text-xs text-muted-foreground">
-                    <span className="font-mono">{row.original.id}</span> · {row.original.client_name || 'No client'}
-                </div>
+                <div className="font-mono text-xs text-muted-foreground">{row.original.id}</div>
             </div>
         ),
+    },
+    {
+        accessorKey: 'client_name',
+        header: ({ column }) => <SortHeader column={column}>Client</SortHeader>,
+        meta: { className: 'hidden md:table-cell' },
+        cell: ({ row }) => row.original.client_name || <span className="text-muted-foreground">No client</span>,
+    },
+    {
+        accessorKey: 'seller_name',
+        header: ({ column }) => <SortHeader column={column}>Seller</SortHeader>,
+        meta: { className: 'hidden lg:table-cell' },
+        cell: ({ row }) => row.original.seller_name || <span className="text-muted-foreground">Unassigned</span>,
     },
     {
         accessorKey: 'stage',
@@ -127,7 +138,7 @@ const makeColumns = (onPatch) => [
     {
         accessorKey: 'status',
         header: ({ column }) => <SortHeader column={column}>Status</SortHeader>,
-        // Lifecycle order: active → on hold → completed → cancelled.
+        // STATUSES order: needs approval → active → on hold → delivered → completed → cancelled.
         sortingFn: (a, b) =>
             STATUSES.findIndex((s) => s.value === a.original.status) -
             STATUSES.findIndex((s) => s.value === b.original.status),
@@ -137,13 +148,13 @@ const makeColumns = (onPatch) => [
         accessorKey: 'priority',
         header: ({ column }) => <SortHeader column={column}>Priority</SortHeader>,
         sortingFn: (a, b) => PRIORITIES.indexOf(a.original.priority) - PRIORITIES.indexOf(b.original.priority),
-        meta: { className: 'hidden md:table-cell' },
+        meta: { className: 'hidden 2xl:table-cell' },
         cell: ({ row }) => <PriorityLabel priority={row.original.priority} />,
     },
     {
         id: 'progress',
         header: 'Progress',
-        meta: { className: 'hidden lg:table-cell w-44' },
+        meta: { className: 'hidden 2xl:table-cell w-44' },
         cell: ({ row }) => <ProgressMeter project={row.original} />,
     },
     {
@@ -154,9 +165,10 @@ const makeColumns = (onPatch) => [
     },
     {
         accessorKey: 'value',
-        header: ({ column }) => <SortHeader column={column}>Value</SortHeader>,
+        header: ({ column }) => <SortHeader column={column}>Paid/Value</SortHeader>,
         sortingFn: (a, b) => Number(a.original.value || 0) - Number(b.original.value || 0),
-        cell: ({ row }) => <span className="tabular-nums">{usd(row.original.value)}</span>,
+        meta: { className: 'whitespace-nowrap' },
+        cell: ({ row }) => <span className="tabular-nums">{paidOfTotal(row.original)}</span>,
     },
     {
         id: 'actions',
@@ -174,6 +186,7 @@ function ProjectsView() {
     const [clientId, setClientId] = useFilterParam('client');
     const [sellerId, setSellerId] = useFilterParam('seller'); // the assigned seller's user id
     const [stage, setStage] = useFilterParam('stage');
+    const [status, setStatus] = useFilterParam('status');
     const [priority, setPriority] = useFilterParam('priority');
     const [view, setView] = useFilterParam('view');
     const [closed, setClosed] = useFilterParam('closed');
@@ -199,21 +212,24 @@ function ProjectsView() {
         return all.filter(
             (p) =>
                 (!stage || p.stage === stage) &&
+                (!status || p.status === status) &&
                 (!priority || p.priority === priority) &&
-                (!q || [p.title, p.id, p.client_name].some((s) => String(s ?? '').toLowerCase().includes(q))),
+                (!q || [p.title, p.id, p.client_name, p.seller_name].some((s) => String(s ?? '').toLowerCase().includes(q))),
         );
-    }, [all, stage, priority, search]);
-    // Board and list show work in flight: completed and cancelled projects are hidden unless asked for.
+    }, [all, stage, status, priority, search]);
+    // Board and list show work in flight: completed and cancelled projects are hidden unless asked
+    // for, or unless the status filter picks one of those statuses.
     const visible = useMemo(
-        () => (showClosed ? filtered : filtered.filter((p) => !isLocked(p))),
-        [filtered, showClosed],
+        () => (showClosed || isLocked({ status }) ? filtered : filtered.filter((p) => !isLocked(p))),
+        [filtered, showClosed, status],
     );
     const closedCount = filtered.filter(isLocked).length;
 
-    const clientName = clients.data?.find((c) => String(c.id) === clientId)?.full_name;
+    const client = clients.data?.find((c) => String(c.id) === clientId);
+    const clientName = client && clientLabel(client);
     const seller = sellers.data?.find((s) => String(s.user_id) === sellerId);
-    const sellerName = seller?.display_name || seller?.full_name || seller?.username;
-    const hasFilters = Boolean(stage || priority || clientId || sellerId || search);
+    const sellerName = seller && sellerLabel(seller);
+    const hasFilters = Boolean(stage || status || priority || clientId || sellerId || search);
     const scope = [
         clientId && `for ${clientName || clientId}`,
         sellerId && `assigned to ${sellerName || `seller ${sellerId}`}`,
@@ -264,7 +280,7 @@ function ProjectsView() {
                                 type="search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search by title, ID or client…"
+                                placeholder="Search by title, ID, client or seller…"
                                 aria-label="Search projects"
                                 className="h-9 pl-8"
                             />
@@ -276,36 +292,15 @@ function ProjectsView() {
                                 onChange={setStage}
                                 options={STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s] }))}
                             />
+                            <FilterSelect label="Statuses" value={status} onChange={setStatus} options={STATUSES} />
                             <FilterSelect
                                 label="Priorities"
                                 value={priority}
                                 onChange={setPriority}
                                 options={PRIORITIES.map((p) => ({ value: p, label: p }))}
                             />
-                            <div className="col-span-2 sm:col-span-1">
-                                <FilterSelect
-                                    label="Clients"
-                                    value={clientId}
-                                    onChange={setClientId}
-                                    options={(clients.data ?? []).map((c) => ({
-                                        value: String(c.id),
-                                        label: c.full_name || c.company_name || c.username || c.id,
-                                    }))}
-                                />
-                            </div>
-                            <div className="col-span-2 sm:col-span-1">
-                                <FilterSelect
-                                    label="Sellers"
-                                    value={sellerId}
-                                    onChange={setSellerId}
-                                    options={(sellers.data ?? [])
-                                        .filter((s) => s.user_id != null)
-                                        .map((s) => ({
-                                            value: String(s.user_id),
-                                            label: s.display_name || s.full_name || s.username || s.id,
-                                        }))}
-                                />
-                            </div>
+                            <ClientFilter value={clientId} onChange={setClientId} className="col-span-2 sm:w-44" />
+                            <SellerFilter value={sellerId} onChange={setSellerId} className="col-span-2 sm:w-44" />
                         </div>
                         {hasFilters && (
                             <Button variant="ghost" className="h-9 self-start lg:self-auto" onClick={clearAll}>
@@ -358,6 +353,7 @@ function ProjectsView() {
                             columns={columns}
                             data={visible}
                             initialSorting={[{ id: 'deadline', desc: false }]}
+                            rowHref={(r) => `/admin/projects/${r.id}`}
                             noResults="No projects match these filters."
                             getRowId={(r) => String(r.id)}
                         />

@@ -6,12 +6,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from apps.permissions import IsStaffUser
 from apps.users.services import mask_reviewer_name
 from .models import ServiceCategory, Service, ServiceReview, UserServiceFavorite
 from .serializers import (
+    AdminServiceSerializer,
     ManagedServiceSerializer,
     ServiceCategorySerializer,
     ServiceReviewDecisionSerializer,
@@ -178,12 +179,23 @@ class AdminServiceViewSet(viewsets.ModelViewSet):
     """GET/POST/PUT/PATCH/DELETE /api/admin/services/"""
     permission_classes = [IsStaffUser]
     authentication_classes = [JWTAuthentication, SessionAuthentication]
-    queryset = Service.objects.select_related('seller_user', 'seller_profile__user').order_by('-created_at')
+    # Sales: projects ordered from this service that were paid (in part) and not cancelled.
+    queryset = (
+        Service.objects.select_related('seller_user', 'seller_profile__user')
+        .annotate(
+            orders_count=Count(
+                'projects',
+                filter=Q(projects__paid_amount__gt=0) & ~Q(projects__status='cancelled'),
+                distinct=True,
+            )
+        )
+        .order_by('-created_at')
+    )
 
     def get_serializer_class(self):
         if self.action in ['create', 'update', 'partial_update']:
             return ServiceWriteSerializer
-        return ManagedServiceSerializer
+        return AdminServiceSerializer
 
     def perform_create(self, serializer):
         service_rules.create_staff_service(serializer, self.request.user)

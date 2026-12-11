@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataTable, { SortHeader } from './DataTable';
+
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+beforeEach(() => push.mockClear());
 import StatusBadge, { toneFor } from './StatusBadge';
 
 const rows = Array.from({ length: 25 }, (_, i) => ({
@@ -61,6 +65,72 @@ describe('DataTable', () => {
         expect(screen.getByText('Nothing yet')).toBeInTheDocument();
         rerender(<DataTable columns={columns} data={undefined} isLoading />);
         expect(bodyRows()).toHaveLength(5);
+    });
+});
+
+describe('DataTable filters and row links', () => {
+    const linkColumns = [
+        ...columns,
+        {
+            id: 'actions',
+            header: 'Actions',
+            cell: ({ row }) => <button type="button">Menu {row.original.id}</button>,
+        },
+    ];
+
+    it('opens the row page on a row click, but not from a control inside the row', async () => {
+        const user = userEvent.setup();
+        renderTable({ columns: linkColumns, rowHref: (r) => `/admin/clients/${r.id}` });
+        await user.click(screen.getByText('Client 01'));
+        expect(push).toHaveBeenCalledWith('/admin/clients/1');
+
+        push.mockClear();
+        await user.click(screen.getByRole('button', { name: 'Menu 2' }));
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it('opens a new tab on Ctrl-click', async () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const user = userEvent.setup();
+        renderTable({ rowHref: (r) => `/admin/clients/${r.id}` });
+        await user.keyboard('[ControlLeft>]');
+        await user.click(screen.getByText('Client 03'));
+        await user.keyboard('[/ControlLeft]');
+        expect(open).toHaveBeenCalledWith('/admin/clients/3', '_blank', 'noopener');
+        expect(push).not.toHaveBeenCalled();
+        open.mockRestore();
+    });
+
+    it('rows without rowHref do nothing on click', async () => {
+        const user = userEvent.setup();
+        renderTable();
+        await user.click(screen.getByText('Client 01'));
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it('filters with a searchable combobox', async () => {
+        const user = userEvent.setup();
+        renderTable({
+            filters: [
+                {
+                    columnId: 'status',
+                    label: 'Statuses',
+                    searchable: true,
+                    options: [
+                        { value: 'Paid', label: 'Paid' },
+                        { value: 'Draft', label: 'Draft' },
+                    ],
+                },
+            ],
+        });
+        await user.click(screen.getByRole('combobox', { name: 'Filter by statuses' }));
+        await user.type(screen.getByPlaceholderText('Search statuses…'), 'pai');
+        expect(screen.queryByRole('option', { name: 'Draft' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('option', { name: 'Paid' }));
+        expect(screen.getByText('12 of 25')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Clear statuses filter' }));
+        expect(screen.getByText('25 total')).toBeInTheDocument();
     });
 });
 

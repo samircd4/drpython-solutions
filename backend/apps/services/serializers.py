@@ -217,6 +217,15 @@ class ManagedServiceSerializer(ServiceSerializer):
         ]
 
 
+class AdminServiceSerializer(ManagedServiceSerializer):
+    """Admin reads: also `orders_count`, the sales (paid orders that weren't cancelled), annotated by
+    AdminServiceViewSet."""
+    orders_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta(ManagedServiceSerializer.Meta):
+        fields = ManagedServiceSerializer.Meta.fields + ['orders_count']
+
+
 class ServiceReviewDecisionSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=["approve", "reject"])
     note = serializers.CharField(required=False, allow_blank=True, max_length=2000)

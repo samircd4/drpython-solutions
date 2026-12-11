@@ -277,7 +277,7 @@ class AdminPortfolioListCreateView(generics.ListCreateAPIView):
     """GET/POST /admin/cms/portfolio/"""
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
-    queryset = PortfolioItem.objects.prefetch_related("tags").all().order_by("-created_at")
+    queryset = PortfolioItem.objects.prefetch_related("tags").select_related("author").order_by("-created_at")
     search_fields = ["title", "client_name", "id"]
     filterset_fields = ["category", "is_published"]
 
