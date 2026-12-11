@@ -21,13 +21,14 @@ import {
     FormMessage,
 } from '@/components/ui/form';
 import { useMe } from '@/hooks/useMe';
-import { useCreateLead } from '@/hooks/useCreateLead';
+import { useCreateLead, useCreateProjectRequest } from '@/hooks/useCreateLead';
 import {
     BUDGET_RANGES,
     PROJECT_TYPES,
     TIMELINES,
     startProjectSchema,
     startProjectToLead,
+    startProjectToRequest,
 } from '@/lib/schemas/project';
 
 const STEPS = [
@@ -89,6 +90,10 @@ export default function StartProjectForm({ initialBrief = '' }) {
     const headingRef = useRef(null);
     const { data: me } = useMe();
     const createLead = useCreateLead();
+    const createRequest = useCreateProjectRequest();
+    // A signed-in client's brief becomes a project waiting for approval; a visitor's is a lead.
+    const asProject = Boolean(me && !me.is_staff);
+    const sending = asProject ? createRequest : createLead;
 
     const form = useForm({
         resolver: zodResolver(startProjectSchema),
@@ -123,7 +128,29 @@ export default function StartProjectForm({ initialBrief = '' }) {
         if (ok) goTo(Math.min(step + 1, STEPS.length - 1));
     };
 
-    const onSubmit = (values) => createLead.mutate(startProjectToLead(values));
+    const onSubmit = (values) =>
+        asProject ? createRequest.mutate(startProjectToRequest(values)) : createLead.mutate(startProjectToLead(values));
+
+    if (createRequest.isSuccess) {
+        return (
+            <div className="rounded-2xl border border-border bg-card p-6 md:p-10" role="status">
+                <CheckCircle2 className="size-10 text-brand-ink" aria-hidden="true" />
+                <h2 className="mt-4 font-display text-3xl font-semibold tracking-tight">Request sent</h2>
+                <p className="mt-3 max-w-prose text-lg leading-relaxed text-muted-foreground">
+                    Your project is waiting for approval. We&apos;ll pick a seller for it and you&apos;ll get a
+                    notification when work starts.
+                </p>
+                <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                    <Button asChild className="h-11">
+                        <Link href={`/dashboard/projects/${createRequest.data?.id}`}>Open the project</Link>
+                    </Button>
+                    <Button asChild variant="outline" className="h-11">
+                        <Link href="/dashboard/projects">All projects</Link>
+                    </Button>
+                </div>
+            </div>
+        );
+    }
 
     if (createLead.isSuccess) {
         return (
@@ -316,11 +343,11 @@ export default function StartProjectForm({ initialBrief = '' }) {
                                 </Button>
                             ))}
                         </div>
-                        {createLead.isError ? (
+                        {sending.isError ? (
                             <Alert variant="destructive">
                                 <AlertTitle>Your brief wasn&apos;t sent</AlertTitle>
                                 <AlertDescription>
-                                    {createLead.error?.data?.detail || createLead.error?.message || 'Please try again.'}
+                                    {sending.error?.data?.detail || sending.error?.message || 'Please try again.'}
                                 </AlertDescription>
                             </Alert>
                         ) : null}
@@ -339,19 +366,21 @@ export default function StartProjectForm({ initialBrief = '' }) {
                         <ArrowLeft className="size-4" aria-hidden="true" />
                         Back
                     </Button>
+                    {/* Separate keys: React must not reuse the Continue button as the submit button, or
+                        the browser submits the form from the click that only moved to the review step. */}
                     {step < STEPS.length - 1 ? (
-                        <Button type="button" className="h-11 gap-2" onClick={next}>
+                        <Button key="next" type="button" className="h-11 gap-2" onClick={next}>
                             Continue
                             <ArrowRight className="size-4" aria-hidden="true" />
                         </Button>
                     ) : (
-                        <Button type="submit" className="h-11 gap-2 hover:shadow-glow-teal" disabled={createLead.isPending}>
-                            {createLead.isPending ? (
+                        <Button key="submit" type="submit" className="h-11 gap-2 hover:shadow-glow-teal" disabled={sending.isPending}>
+                            {sending.isPending ? (
                                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                             ) : (
                                 <Send className="size-4" aria-hidden="true" />
                             )}
-                            {createLead.isPending ? 'Sending…' : 'Send brief'}
+                            {sending.isPending ? 'Sending…' : 'Send brief'}
                         </Button>
                     )}
                 </div>

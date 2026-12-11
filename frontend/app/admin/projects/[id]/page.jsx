@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import ActivityPanel from '@/components/admin/projects/ActivityPanel';
+import AdminApprovalCard from '@/components/admin/projects/AdminApprovalCard';
 import BillingPanel from '@/components/admin/projects/BillingPanel';
 import EditProjectDialog from '@/components/admin/projects/EditProjectDialog';
 import FilesPanel from '@/components/admin/projects/FilesPanel';
@@ -22,7 +23,7 @@ import ProjectReviewsCard from '@/components/admin/projects/ProjectReviewsCard';
 import ProposalsPanel from '@/components/admin/projects/ProposalsPanel';
 import { PriorityLabel, ProjectStatusBadge, StageStepper } from '@/components/admin/projects/ProjectBits';
 import { useAdminProject, useProjectStatus } from '@/hooks/useAdminProjects';
-import { isLocked } from '@/lib/project-meta';
+import { isLocked, isOpen } from '@/lib/project-meta';
 
 function BackLink() {
     return (
@@ -93,7 +94,7 @@ export default function AdminProjectDetailPage() {
     }
 
     const locked = isLocked(project);
-    const open = ['active', 'on_hold'].includes(project.status);
+    const open = isOpen(project);
     const milestones = project.milestones ?? [];
     const doneCount = milestones.filter((m) => m.done).length;
     const runStatus = (action) => status.mutate(action, { onSuccess: () => setConfirm(null) });
@@ -135,13 +136,15 @@ export default function AdminProjectDetailPage() {
                 </div>
             </div>
 
+            {project.status === 'needs_approval' && <AdminApprovalCard project={project} />}
+
             <Card className="py-4">
                 <CardContent>
                     <StageStepper stage={project.stage} />
                 </CardContent>
             </Card>
 
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-6">
                     <CollapsibleCard title="Project Brief">
                         <div className="space-y-3">

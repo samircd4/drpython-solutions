@@ -18,11 +18,15 @@ class Project(models.Model):
         ("Critical", "Critical"),
     ]
 
+    # needs_approval: a paid order waiting for its seller, or a client's request waiting for staff.
+    # delivered: the seller has handed the work over; the client accepts it (→ completed).
     STATUS_CHOICES = [
+        ("needs_approval", "Needs approval"),
         ("active",    "Active"),
         ("on_hold",   "On Hold"),
         ("cancelled", "Cancelled"),
         ("completed", "Completed"),
+        ("delivered", "Delivered"),
     ]
 
     id          = models.CharField(max_length=20, primary_key=True, editable=False)

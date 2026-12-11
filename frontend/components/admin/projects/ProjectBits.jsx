@@ -14,9 +14,11 @@ export function PriorityLabel({ priority, className }) {
     );
 }
 
-/** Lifecycle status (active / on hold / completed / cancelled). Active is the quiet default. */
+/** Lifecycle status. Active is the quiet default; needing approval asks for attention. */
 export function ProjectStatusBadge({ status, className }) {
-    const tone = { active: 'info', on_hold: 'pending', completed: 'success', cancelled: 'danger' }[status] ?? 'neutral';
+    const tone =
+        { needs_approval: 'pending', active: 'info', on_hold: 'pending', delivered: 'success', completed: 'success', cancelled: 'danger' }[status] ??
+        'neutral';
     return (
         <StatusBadge status={status} tone={tone} className={cn('normal-case', className)}>
             {statusLabel(status)}

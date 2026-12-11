@@ -43,6 +43,8 @@ const STATUS_TONE = {
     completed: 'success',
     complete: 'success',
     on_hold: 'pending',
+    needs_approval: 'pending',
+    delivered: 'success',
     // priority
     critical: 'danger',
     high: 'pending',

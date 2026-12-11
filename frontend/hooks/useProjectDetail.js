@@ -1,15 +1,18 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
+import { readCheckoutReturn } from '@/hooks/useDashboardBilling';
 
 // /dashboard/projects/[id] for buyers, sellers and staff. Buyers and staff read the client endpoint
 // (staff pass its owner filter) and staff edit through the admin hooks in useAdminProjects, which
 // refresh queryKeys.client.project too. Sellers read and edit through /seller/projects/{id}/….
 
-const errorText = (err, fallback) => err?.data?.detail || err?.data?.status?.[0] || err?.message || fallback;
+const errorText = (err, fallback) =>
+    err?.data?.detail || err?.data?.status?.[0] || err?.data?.reason?.[0] || err?.data?.stage?.[0] || err?.message || fallback;
 
 // A seller can also buy: a project they aren't assigned to is a 404 on the seller endpoint, so
 // they get the buyer view of it, marked with _buyerView.
@@ -206,17 +209,78 @@ export function useCancelProject(id, viewer) {
     });
 }
 
-/** Mark complete as 'staff' | 'seller', with an optional preview image (File). */
+/**
+ * Staff mark a project complete; the assigned seller delivers it (the client then accepts it).
+ * Either way with an optional preview image (File).
+ */
 export function useCompleteProject(id, viewer) {
     const invalidate = useInvalidateEverywhere(id);
+    const staff = viewer === 'staff';
     return useMutation({
-        mutationFn: (image) => (viewer === 'staff' ? api.completeAdminProject(id, image) : api.completeSellerProject(id, image)),
+        mutationFn: (image) => (staff ? api.completeAdminProject(id, image) : api.deliverSellerProject(id, image)),
         onSuccess: () => {
-            toast.success(viewer === 'staff' ? 'Project marked complete.' : 'Project marked complete. The client has been asked for a review.');
+            toast.success(staff ? 'Project marked complete.' : 'Delivered. The client has been asked to review and accept it.');
             return invalidate();
         },
-        onError: (err) => toast.error(errorText(err, 'The project was not marked complete.')),
+        onError: (err) => toast.error(errorText(err, staff ? 'The project was not marked complete.' : 'The project was not delivered.')),
     });
+}
+
+function useLifecycle(id, mutationFn, success, failure) {
+    const invalidate = useInvalidateEverywhere(id);
+    return useMutation({
+        mutationFn,
+        onSuccess: () => {
+            toast.success(success);
+            return invalidate();
+        },
+        onError: (err) => toast.error(errorText(err, failure)),
+    });
+}
+
+/** The assigned seller accepts a paid order (needs_approval → active). */
+export function useApproveProject(id) {
+    return useLifecycle(id, () => api.approveSellerProject(id), 'Order approved. Work can start.', 'The order was not approved.');
+}
+
+/** The assigned seller declines it, with a reason (→ cancelled; staff refund the payment). */
+export function useDeclineProject(id) {
+    return useLifecycle(id, (reason) => api.declineSellerProject(id, reason), 'Order declined. The client and the team have been told.', 'The order was not declined.');
+}
+
+/** The client accepts a delivery (delivered → completed). */
+export function useAcceptDelivery(id) {
+    return useLifecycle(id, () => api.acceptProjectDelivery(id), 'Delivery accepted. The project is complete.', 'The delivery was not accepted.');
+}
+
+/** The client writes the brief while the project waits for approval: { description, deadline }. */
+export function useUpdateBrief(id) {
+    return useLifecycle(id, (body) => api.updateClientProjectBrief(id, body), 'Brief saved. The seller can see it now.', 'The brief was not saved.');
+}
+
+/**
+ * Back from Stripe on the new project (?checkout=success&invoice=…): sync the invoice once, then
+ * refetch a few times, because the webhook may land after the redirect. Returns 'success' | 'cancel' | null.
+ */
+export function useProjectCheckoutReturn(projectId, refetch) {
+    const [kind, setKind] = useState(null);
+    const done = useRef(false);
+    useEffect(() => {
+        if (done.current || !projectId) return undefined;
+        done.current = true;
+        const ret = readCheckoutReturn();
+        if (!ret) return undefined;
+        // The query string is an external system read once after mount.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setKind(ret.kind);
+        if (ret.kind !== 'success' || !ret.invoiceId) return undefined;
+        api.syncClientInvoiceStripe(projectId, ret.invoiceId)
+            .catch(() => {}) // the webhook still marks it paid; the page just refetches
+            .finally(() => refetch());
+        const timers = [1500, 3500, 7000].map((ms) => setTimeout(() => refetch(), ms));
+        return () => timers.forEach(clearTimeout);
+    }, [projectId, refetch]);
+    return kind;
 }
 
 // ─── The client's review ─────────────────────────────────────────────────────

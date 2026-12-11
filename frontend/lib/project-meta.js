@@ -2,11 +2,16 @@
 export const STAGES = ['Analysis', 'Architecture', 'Dev', 'QA', 'Complete'];
 export const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'];
 export const STATUSES = [
+    { value: 'needs_approval', label: 'Needs approval' },
     { value: 'active', label: 'Active' },
     { value: 'on_hold', label: 'On hold' },
+    { value: 'delivered', label: 'Delivered' },
     { value: 'completed', label: 'Completed' },
     { value: 'cancelled', label: 'Cancelled' },
 ];
+/** Statuses still in progress (apps/projects/services.py OPEN_STATUSES). */
+export const OPEN_STATUSES = ['needs_approval', 'active', 'on_hold', 'delivered'];
+export const isOpen = (project) => OPEN_STATUSES.includes(project?.status);
 
 export const STAGE_LABEL = {
     Analysis: 'Analysis',

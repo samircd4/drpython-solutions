@@ -2,10 +2,11 @@ import { CheckCircle2, CircleSlash } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import DeadlineCountdown from '@/components/admin/projects/DeadlineCountdown';
 import { DeadlineText } from '@/components/admin/projects/ProjectBits';
+import { isOpen } from '@/lib/project-meta';
 
 /** The due date, with a live countdown while the project is open. */
 export default function DeadlineCard({ project }) {
-    const open = ['active', 'on_hold'].includes(project.status);
+    const open = isOpen(project);
     return (
         <Card className="gap-3">
             <CardHeader>

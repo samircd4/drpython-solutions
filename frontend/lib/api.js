@@ -699,20 +699,11 @@ export const api = {
      * Marketplace order → Stripe Checkout. The server prices the order from
      * `service` (id or slug) + `tier` (basic|standard|premium); never send a price.
      */
-    async createCheckoutSession({ service, tier, name, email, requirements, deadline }) {
+    async createCheckoutSession({ service, tier }) {
+        // Signed-in buyers only; returns { url, project_id }.
         return request("/payments/create-session/", {
             method: "POST",
-            skipAuth: !isAuthenticated(),
-            body: JSON.stringify({ service, tier, name, email, requirements, deadline }),
-        });
-    },
-
-    /** Records a marketplace order as a lead (server prices it from the tier). */
-    async submitServiceOrder(serviceId, { tier, name, email, notes }) {
-        return request(`/public/services/${encodeURIComponent(serviceId)}/order/`, {
-            method: "POST",
-            skipAuth: true,
-            body: JSON.stringify({ tier, client_name: name, client_email: email, notes }),
+            body: JSON.stringify({ service, tier }),
         });
     },
 
@@ -917,6 +908,20 @@ export const api = {
         });
     },
 
+    /** A signed-in client's /start-project request: { kind, description, budget?, timeline? }. */
+    async createClientProjectRequest(body) {
+        return request("/client/projects/", { method: "POST", body: JSON.stringify(body) });
+    },
+
+    /** While the project needs approval: { description?, deadline? }. */
+    async updateClientProjectBrief(id, body) {
+        return request(`/client/projects/${id}/`, { method: "PATCH", body: JSON.stringify(body) });
+    },
+
+    async acceptProjectDelivery(id) {
+        return request(`/client/projects/${id}/accept-delivery/`, { method: "POST" });
+    },
+
     // ─── Admin Dashboard ──────────────────────────────────────────────────────
 
     async getAdminStats() {
@@ -987,9 +992,34 @@ export const api = {
         return request(`/admin/projects/${id}/`, { method: "PATCH", body: completionBody(image) });
     },
 
-    /** Seller: mark an assigned project complete, with the same optional image. */
-    async completeSellerProject(id, image) {
-        return request(`/seller/projects/${id}/`, { method: "PATCH", body: completionBody(image) });
+    /** Seller: hand the work over (→ delivered), uploading the optional deliverable image first. */
+    async deliverSellerProject(id, image) {
+        if (image) {
+            const body = new FormData();
+            body.append("portfolio_image", image);
+            await request(`/seller/projects/${id}/`, { method: "PATCH", body });
+        }
+        return request(`/seller/projects/${id}/deliver/`, { method: "POST" });
+    },
+
+    async approveSellerProject(id) {
+        return request(`/seller/projects/${id}/approve/`, { method: "POST" });
+    },
+
+    async declineSellerProject(id, reason) {
+        return request(`/seller/projects/${id}/decline/`, { method: "POST", body: JSON.stringify({ reason }) });
+    },
+
+    /** Staff: needs_approval → active, assigning `assignedTo` (a user id) when given. */
+    async approveAdminProject(id, assignedTo) {
+        return request(`/admin/projects/${id}/approve/`, {
+            method: "POST",
+            body: JSON.stringify(assignedTo ? { assigned_to: assignedTo } : {}),
+        });
+    },
+
+    async declineAdminProject(id, reason) {
+        return request(`/admin/projects/${id}/decline/`, { method: "POST", body: JSON.stringify({ reason }) });
     },
 
     async acceptProjectCompletionImage(projectId) {

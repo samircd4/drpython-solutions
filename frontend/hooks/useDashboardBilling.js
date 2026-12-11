@@ -110,7 +110,7 @@ export function openInvoicePrint(invoice) {
 }
 
 /** Read Stripe's ?checkout=success|cancel&invoice=&session_id= once, then clear it from the URL. */
-function readCheckoutReturn() {
+export function readCheckoutReturn() {
     const qs = new URLSearchParams(window.location.search || '');
     const checkout = qs.get('checkout');
     if (checkout !== 'success' && checkout !== 'cancel') return null;

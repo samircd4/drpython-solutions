@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { useAdminServices } from '@/hooks/useAdminServices';
 import { usePatchProject, usePortfolioImage } from '@/hooks/useAdminProjects';
-import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, usd } from '@/lib/project-meta';
+import { PRIORITIES, STAGE_LABEL, STAGES, STATUSES, isOpen, usd } from '@/lib/project-meta';
 import DeadlineCountdown from './DeadlineCountdown';
 import LocalTime from './LocalTime';
 import ReplaceSellerDialog from './ReplaceSellerDialog';
@@ -90,7 +90,7 @@ function DetailsCard({ project, locked }) {
                     {/* Staff can set any status (cancelled → active, completed → active…) and move any stage. */}
                     <Row label="Status">
                         <Select value={project.status} onValueChange={(status) => patch.mutate({ status })} disabled={patch.isPending}>
-                            <SelectTrigger className="h-8 w-36" aria-label="Status">
+                            <SelectTrigger className="h-8 w-40" aria-label="Status">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -140,7 +140,7 @@ function DetailsCard({ project, locked }) {
                     <Row label="Deadline">
                         <div className="flex flex-col items-end gap-1.5">
                             <DeadlineText deadline={project.deadline} className="items-end" />
-                            {['active', 'on_hold'].includes(project.status) && <DeadlineCountdown deadline={project.deadline} />}
+                            {isOpen(project) && <DeadlineCountdown deadline={project.deadline} />}
                         </div>
                     </Row>
                     <Row label="Service">

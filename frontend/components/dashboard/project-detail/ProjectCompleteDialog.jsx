@@ -11,12 +11,12 @@ import { ACCEPTED_IMAGE_TYPES } from '@/lib/media';
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /**
- * "Mark complete" for staff and the assigned seller. The optional preview image is a File that goes
- * up in the same PATCH as the status (api.completeAdminProject / completeSellerProject), so nothing
- * is uploaded until the project is really completed, and a failed upload can't look saved.
+ * "Mark complete" for staff, "Deliver project" for the assigned seller (`deliver`; the client then
+ * accepts the delivery). The optional preview image is a File that is only uploaded on confirm
+ * (api.completeAdminProject / deliverSellerProject), so a failed upload can't look saved.
  * `onConfirm(file | null)`; keep `pending` true until it settles, then close from the caller.
  */
-export default function ProjectCompleteDialog({ open, onOpenChange, pending, onConfirm }) {
+export default function ProjectCompleteDialog({ open, onOpenChange, pending, onConfirm, deliver = false }) {
     const input = useRef(null);
     // { file, url }: the chosen File and its local preview URL. The cleanup revokes a URL once it is
     // replaced, cleared or the dialog unmounts.
@@ -52,9 +52,11 @@ export default function ProjectCompleteDialog({ open, onOpenChange, pending, onC
         <Dialog open={open} onOpenChange={change}>
             <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Mark project complete?</DialogTitle>
+                    <DialogTitle>{deliver ? 'Deliver this project?' : 'Mark project complete?'}</DialogTitle>
                     <DialogDescription>
-                        The client is told the work is finished and asked to leave a review.
+                        {deliver
+                            ? 'The client is asked to review the work and accept it, which completes the project.'
+                            : 'The client is told the work is finished and asked to leave a review.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -114,7 +116,7 @@ export default function ProjectCompleteDialog({ open, onOpenChange, pending, onC
                     </Button>
                     <Button type="button" onClick={() => onConfirm(file)} disabled={pending}>
                         {pending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-                        Mark complete
+                        {deliver ? 'Deliver project' : 'Mark complete'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

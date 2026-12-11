@@ -4,6 +4,9 @@ from .views import (
     AdminActivityFeedView,
     AdminProjectListCreateView,
     AdminProjectDetailView,
+    AdminProjectApproveView,
+    AdminProjectDeclineView,
+    ClientProjectAcceptDeliveryView,
     AdminMilestoneCreateView,
     AdminMilestoneUpdateView,
     AdminProjectAddNoteView,
@@ -31,6 +34,8 @@ urlpatterns = [
     path("admin/projects/", AdminProjectListCreateView.as_view(), name="admin_project_list"),
 
     path("admin/projects/<str:id>/", AdminProjectDetailView.as_view(), name="admin_project_detail"),
+    path("admin/projects/<str:id>/approve/", AdminProjectApproveView.as_view(), name="admin_project_approve"),
+    path("admin/projects/<str:id>/decline/", AdminProjectDeclineView.as_view(), name="admin_project_decline"),
 
     # Admin Milestones
     path("admin/projects/<str:project_id>/milestones/", AdminMilestoneCreateView.as_view(), name="admin_milestone_create"),
@@ -48,5 +53,6 @@ urlpatterns = [
     path("client/projects/", ClientProjectListView.as_view(), name="client_project_list"),
     path("client/projects/<str:id>/", ClientProjectDetailView.as_view(), name="client_project_detail"),
     path("client/projects/<str:project_id>/review/", ClientProjectReviewView.as_view(), name="client_project_review"),
+    path("client/projects/<str:project_id>/accept-delivery/", ClientProjectAcceptDeliveryView.as_view(), name="client_project_accept_delivery"),
     path("client/projects/<str:project_id>/files/<int:pk>/", ClientProjectFileDetailView.as_view(), name="client_file_detail"),
 ]

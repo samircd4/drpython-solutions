@@ -2,7 +2,8 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { Briefcase, ChevronRight } from 'lucide-react';
+import { Briefcase, ChevronRight, Inbox } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import DataTable, { SortHeader } from '@/components/admin/DataTable';
 import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
@@ -14,6 +15,36 @@ import { stageLabel } from '@/lib/project-stages';
 
 const formatDue = (deadline) =>
     deadlineDate(deadline)?.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? null;
+
+/** New paid orders the seller still has to accept or decline. */
+function AwaitingApproval({ projects }) {
+    const waiting = projects.filter((p) => p.status === 'needs_approval');
+    if (!waiting.length) return null;
+    return (
+        <Alert>
+            <Inbox className="size-4" aria-hidden="true" />
+            <AlertTitle>
+                {waiting.length === 1 ? '1 new order needs your approval' : `${waiting.length} new orders need your approval`}
+            </AlertTitle>
+            <AlertDescription>
+                <p>Open an order to read the brief, then approve it to start work or decline it with a reason.</p>
+                <ul className="mt-2 space-y-1">
+                    {waiting.map((p) => (
+                        <li key={p.id}>
+                            <Link
+                                href={`/dashboard/projects/${p.id}`}
+                                className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+                            >
+                                {p.title}
+                            </Link>{' '}
+                            <span className="font-mono text-xs">{p.id}</span>
+                        </li>
+                    ))}
+                </ul>
+            </AlertDescription>
+        </Alert>
+    );
+}
 
 /** Seller dashboard → Projects: earnings, then every assigned project in a table. */
 export default function SellerProjectsTab() {
@@ -128,6 +159,8 @@ export default function SellerProjectsTab() {
                 title="Active orders"
                 description="Projects assigned to you. Open one to manage milestones, files, proposals and invoices."
             />
+
+            <AwaitingApproval projects={projects} />
 
             <SellerEarningsCard />
 

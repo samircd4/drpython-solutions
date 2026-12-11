@@ -304,6 +304,7 @@ REST_FRAMEWORK = {
         "auth_register": "10/hour",      # /auth/register/
         "username_check": "60/minute",   # /auth/check-username/
         "public_lead": "10/hour",        # POST /public/leads/
+        "project_request": "10/hour",    # POST /client/projects/ (a signed-in client's start-project request)
         "blog_comment": "10/hour",       # POST /public/blog/<id>/comments/
         "timezone": "30/hour",           # POST /auth/timezone/
     },

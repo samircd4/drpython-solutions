@@ -99,7 +99,6 @@ POST /auth/register/
 | GET                  | `/public/services/`                                          | 🌐   | List. Query: `category`, `search`, `featured=true`, `seller` (public seller slug), ordering. Rows include `created_at` and `updated_at` (the sitemap's `lastmod`) |
 | GET                  | `/public/services/categories/` (alias `/public/categories/`) | 🌐   | Categories. Query: `type`                                    |
 | GET                  | `/public/services/{id-or-slug}/`                             | 🌐   | Detail (tiers, FAQs, roadmap, reviews)                       |
-| POST                 | `/public/services/{id-or-slug}/order/`                       | 🌐   | Order intent (creates a lead): `{tier, client_name, client_email, notes}`. Tier title and price come from the service |
 | POST                 | `/public/services/{id-or-slug}/favorite/`                    | 🔑   | Toggle favorite                                              |
 | GET                  | `/public/reviews/`                                           | 🌐   | Service reviews (testimonials). Project reviewers are shown as "First L." (or "Client"), never a full name or username |
 | GET                  | `/public/sellers/`                                           | 🌐   | Public seller directory, an unpaginated array of cards `{slug, name, title_headline, skills, seller_level, rating, reviews_count, avatar_url, joined_at, completed_projects, services_count}` (`services_count` = live services: published and approved). Query: `search` (name, headline, skills), `skill` (whole skill, case-insensitive), `level`, `ordering` = `-rating` (default) \| `-completed_projects` \| `-joined_at`. Only `SellerProfile.objects.public()` |
@@ -210,8 +209,9 @@ POST /auth/register/
 
 | Method               | Path                                    | Auth | Description                                         |
 | -------------------- | --------------------------------------- | ---- | --------------------------------------------------- |
-| GET                  | `/client/projects/`                     | 👤   | My projects                                         |
-| GET                  | `/client/projects/{id}/`                | 👤   | Detail: milestones, files, activities, client, tags, invoices, proposals, reviews. Staff notes are left out of `activities` and `seller_review` is `null` for the client (R19) |
+| GET POST             | `/client/projects/`                     | 👤   | My projects. Rows include `status`, `paid_amount`, `seller_name`, `service_title`. POST `{kind, description (15–5000), budget?, timeline?}` is a signed-in client's /start-project request: a project in `needs_approval` with no seller and value 0 (staff 403; throttle `project_request` 10/hour) |
+| POST                 | `/client/projects/{id}/accept-delivery/` | 👤  | The project's client accepts a `delivered` project → `completed` (400 from any other status, 404 for another user's project) |
+| GET PATCH            | `/client/projects/{id}/`                | 👤   | PATCH is either `{status: "cancelled"}` (refused once delivered, or for a paid order waiting for approval) or the brief `{description?, deadline?}`, only while `needs_approval`. Detail: milestones, files, activities, client, tags, invoices, proposals, reviews. Staff notes are left out of `activities` and `seller_review` is `null` for the client (R19) |
 | GET POST             | `/client/projects/{id}/review/`         | 👤   | The project's own client reviews it once, after it is completed (404 for another user's project, 400 if not completed or already reviewed) |
 | GET                  | `/client/projects/{id}/files/{pk}/`     | 👤   | File detail and download                            |
 | GET                  | `/admin/stats/`                         | 🛡️   | KPIs, revenue, status, acquisition, map data        |
@@ -219,6 +219,8 @@ POST /auth/register/
 | GET POST             | `/admin/projects/`                      | 🛡️   | List and create projects                            |
 | POST                 | `/auth/timezone/`                       | 🔑   | `{ "timezone": "Asia/Dhaka" }`: the signed-in user's browser timezone (IANA name, validated), saved on their own client/seller profiles. Throttled 30/hour |
 | GET PATCH PUT DELETE | `/admin/projects/{id}/`                 | 🛡️   | Project detail. PATCH takes `service` and `assigned_to` (seller or staff user id, or `null`), and as multipart `portfolio_image` (same rules as the seller endpoint). Becoming `completed` posts a chat message to the client. GET includes `client_review` and `seller_review` |
+| POST                 | `/admin/projects/{id}/approve/`         | 🛡️   | `needs_approval` → `active`. `{assigned_to?}` assigns the seller in the same step; 400 if the project still has no seller |
+| POST                 | `/admin/projects/{id}/decline/`         | 🛡️   | `{reason}` (5–1000): `needs_approval` → `cancelled`; the client is told why. A paid order is refunded by hand in Stripe |
 | POST                 | `/admin/projects/{id}/milestones/`      | 🛡️   | Add a milestone                                     |
 | PATCH DELETE         | `/admin/projects/{id}/milestones/{pk}/` | 🛡️   | Update (done, label, order) or delete               |
 | POST                 | `/admin/projects/{id}/files/`           | 🛡️   | Upload a file (multipart `file`, `name`)            |
@@ -289,7 +291,7 @@ Money fields end in `_cents` and are integers.
 
 | Method | Path                        | Auth             | Description                                                                                                                                                          |
 | ------ | --------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/payments/create-session/` | 🌐               | Marketplace order: `{service (id or slug), tier (basic\|standard\|premium), name, email, requirements, deadline (YYYY-MM-DD)}` creates the project and invoice and returns the Stripe URL. Priced server-side from the tier. 400 unknown tier, 404 unknown/unpublished service, 409 guest email already registered, 503 Stripe not configured. A new guest also gets `access`/`refresh` |
+| POST   | `/payments/create-session/` | 👤               | Marketplace order, signed in only: `{service (id or slug), tier (basic\|standard\|premium)}` creates the project (linked to the service, assigned to its seller, `needs_approval`) and its invoice, and returns `{url, project_id}`. Priced server-side from the tier. 401 signed out, 403 staff, 400 unknown tier or your own service, 404 unknown/unpublished service, 503 Stripe not configured |
 | POST   | `/billing/stripe/webhook/`  | Stripe signature | `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`                                                 |
 
 ### Admin (per project)
@@ -357,8 +359,9 @@ All admin billing endpoints are 🛡️.
 | Method                      | Path                                                                    | Description                 |
 | --------------------------- | ----------------------------------------------------------------------- | --------------------------- |
 | GET                         | `/seller/stats/`                                                        | Earnings and project counts |
-| GET                         | `/seller/projects/`                                                     | Projects assigned to me     |
-| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail. PATCH takes `stage`, `status`, `completion_image_url` and, as multipart, `portfolio_image` (JPEG/PNG/WebP/GIF by its bytes, ≤ 5 MB, stored as `portfolio_images/<uuid>.<ext>`). **Mark complete** sends `status=completed` and the optional image in one request. GET leaves staff notes out of `activities` (R19) |
+| GET                         | `/seller/projects/`                                                     | Projects assigned to me. Unpaid orders still waiting for approval (abandoned checkouts) are left out |
+| POST                        | `/seller/projects/{id}/approve/` · `/decline/` · `/deliver/`            | Approve a paid order (`needs_approval` → `active`), decline it with `{reason}` (→ `cancelled`, refund due), or mark an active project delivered (→ `delivered`; the client then accepts) |
+| GET PATCH                   | `/seller/projects/{id}/`                                                | Project detail. PATCH takes `stage`, `status` (`active`, `on_hold` or `cancelled` only; nothing while the project needs approval, and not the Complete stage), `completion_image_url` and, as multipart, `portfolio_image` (JPEG/PNG/WebP/GIF by its bytes, ≤ 5 MB, stored as `portfolio_images/<uuid>.<ext>`). **Mark delivered** uploads the optional image, then POSTs `deliver/`. GET leaves staff notes out of `activities` (R19) |
 | GET POST                    | `/seller/projects/{id}/review/`                                         | The assigned seller reviews the client once, after the client's review. GET returns `{ client_reviewed, review }` |
 | POST · PATCH DELETE         | `/seller/projects/{id}/milestones/` · `/{pk}/`                          | Milestones                  |
 | POST · DELETE               | `/seller/projects/{id}/files/` · `/{pk}/`                               | Files                       |
@@ -486,7 +489,7 @@ Every message in a direct conversation notifies the other side (`chat_message` n
 |---|---|---|---|
 | GET | `/chat/files/{message_id}/?u=&exp=&sig=[&download=1]` | the signature | The file. No cookie or token needed: the signed link is the credential. `403` if the link is forged, expired, or its user is inactive or can no longer open the conversation; `404` if the file is gone. Images, videos and PDFs are inline, other types (or `download=1`) download. `Range` → `206` / `416`. With `CHAT_MEDIA_ACCEL=True` the body is empty and `X-Accel-Redirect` points at `/protected-media/…` |
 
-**Chat stats blocks** (money is integer cents of **paid** invoices; "active" = project status `active` or `on_hold`; `timezone` is `null` when unset or not a real IANA zone):
+**Chat stats blocks** (money is integer cents of **paid** invoices; "active" = an open project: `needs_approval`, `active`, `on_hold` or `delivered`; `timezone` is `null` when unset or not a real IANA zone):
 - `client`: `{id (CLT-), projects_created, projects_completed, active_orders, total_spent_cents, timezone, country}`, or `null` without a client profile.
 - `seller`: `{id (SLR-), projects_completed, active_orders, earnings_cents, timezone}` for projects assigned to the user, or `null` without a seller profile.
 - `team_timezone` (team-stats only): `SUPPORT_TIMEZONE`, falling back to `UTC`.

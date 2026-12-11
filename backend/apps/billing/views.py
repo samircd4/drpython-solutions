@@ -16,7 +16,6 @@ from decimal import Decimal
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.authentication import SessionAuthentication
 from rest_framework_simplejwt.authentication import JWTAuthentication
-from rest_framework_simplejwt.exceptions import InvalidToken, AuthenticationFailed
 
 from apps.permissions import IsStaffUser
 from apps.projects.models import Project
@@ -465,16 +464,6 @@ class ClientInvoiceSyncStripeStatusView(APIView):
             return Response({"detail": str(err)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-class SafeJWTAuthentication(JWTAuthentication):
-    """Ignore malformed or expired bearer tokens so guest checkout can still proceed."""
-
-    def authenticate(self, request):
-        try:
-            return super().authenticate(request)
-        except (InvalidToken, AuthenticationFailed):
-            return None
-
-
 @method_decorator(csrf_exempt, name="dispatch")
 class StripeWebhookView(APIView):
     permission_classes = [AllowAny]
@@ -558,63 +547,38 @@ class StripeWebhookView(APIView):
 
 
 class PublicPaymentSessionCreateView(APIView):
-    """POST /payments/create-session/ — marketplace order + Stripe Checkout.
+    """POST /payments/create-session/ — marketplace order + Stripe Checkout (signed-in buyers only).
 
-    Body: service (id or slug), tier (basic|standard|premium), name, email,
-    requirements, deadline (YYYY-MM-DD). The amount comes from the service's
-    tier on the server; any price sent by the client is ignored (R2).
+    Body: service (id or slug), tier (basic|standard|premium). The amount comes from the
+    service's tier on the server; any price sent by the client is ignored (R2). The project is
+    created for the service's seller, waiting for their approval; the buyer writes the brief on it
+    after paying (Stripe returns them to /dashboard/projects/<id>). Returns {url, project_id}.
     """
-    permission_classes = [AllowAny]
-    authentication_classes = [SessionAuthentication, SafeJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
 
     @transaction.atomic
     def post(self, request):
-        from datetime import datetime
         from apps.users.models import ClientProfile
-        from rest_framework_simplejwt.tokens import RefreshToken
         from . import services as billing_services
 
-        data = request.data
-        service = billing_services.get_published_service(data.get("service"))
-        tier = billing_services.resolve_tier_price(service, data.get("tier"))
+        user = request.user
+        if user.is_staff:
+            return Response({"detail": "Staff accounts can't place orders."}, status=status.HTTP_403_FORBIDDEN)
+        service = billing_services.get_published_service(request.data.get("service"))
+        if service.seller_user_id is not None and service.seller_user_id == user.pk:
+            return Response({"detail": "You can't order your own service."}, status=status.HTTP_400_BAD_REQUEST)
+        tier = billing_services.resolve_tier_price(service, request.data.get("tier"))
+        client_profile, _ = ClientProfile.objects.get_or_create(user=user)
 
-        deadline = None
-        if data.get("deadline"):
-            try:
-                deadline = datetime.strptime(str(data["deadline"]), "%Y-%m-%d").date()
-            except ValueError:
-                deadline = None
-
-        user_created = False
-        if request.user.is_authenticated:
-            user = request.user
-            client_profile, _ = ClientProfile.objects.get_or_create(user=user)
-        else:
-            user, client_profile = billing_services.create_guest_client(data.get("name"), data.get("email"))
-            user_created = True
-
-        session = billing_services.create_marketplace_checkout(
+        project, session = billing_services.create_marketplace_checkout(
             user=user,
             client_profile=client_profile,
             service=service,
             tier=tier,
-            requirements=str(data.get("requirements") or ""),
-            deadline=deadline,
             base_url=billing_services.frontend_base_url(request),
         )
-
-        response_data = {"url": session.url}
-        if user_created:
-            # Sign the new guest in so the Stripe return page (/dashboard/billing) works.
-            # The account has no usable password until they set one.
-            refresh = RefreshToken.for_user(user)
-            refresh["username"] = user.username
-            refresh["email"] = user.email
-            refresh["is_staff"] = user.is_staff
-            response_data["access"] = str(refresh.access_token)
-            response_data["refresh"] = str(refresh)
-
-        return Response(response_data, status=status.HTTP_201_CREATED)
+        return Response({"url": session.url, "project_id": project.id}, status=status.HTTP_201_CREATED)
 
 
 # ─── Admin Global Billing Endpoints ───────────────────────────────────────────

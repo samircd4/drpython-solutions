@@ -9,7 +9,6 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from django.db.models import Q
 
 from apps.permissions import IsStaffUser
-from apps.leads.models import Lead
 from apps.users.services import mask_reviewer_name
 from .models import ServiceCategory, Service, ServiceReview, UserServiceFavorite
 from .serializers import (
@@ -117,63 +116,6 @@ class PublicServiceDetailView(APIView):
 
         serializer = ServiceSerializer(service, context={'request': request})
         return Response(serializer.data)
-
-
-class PublicServiceOrderView(APIView):
-    """POST /api/public/services/<slug_or_id>/order/"""
-    permission_classes = [AllowAny]
-    authentication_classes = [SessionAuthentication, JWTAuthentication]
-
-    def post(self, request, identifier):
-        service = Service.objects.live().filter(
-            Q(slug=identifier) | Q(id=identifier)
-        ).first()
-
-        if not service:
-            return Response(
-                {"detail": "Service not found."}, 
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        from apps.billing.services import resolve_tier_price
-
-        client_name = request.data.get("client_name") or request.data.get("name")
-        client_email = request.data.get("client_email") or request.data.get("email")
-        custom_notes = request.data.get("notes", "")
-
-        if not client_name or not client_email:
-            return Response(
-                {"detail": "Both client_name and client_email are required."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Tier title and price come from the service, never from the request (R2).
-        tier = resolve_tier_price(service, request.data.get("tier"))
-        tier_price = f"${tier.amount_cents / 100:,.2f}"
-
-        title = f"Service Order: {service.title} ({tier.title})"
-        description = (
-            f"Service: {service.title} [{service.id}]\n"
-            f"Selected Tier: {tier.title} ({tier_price})\n\n"
-            f"Client Notes:\n{custom_notes}"
-        )
-
-        lead = Lead.objects.create(
-            client_name=client_name,
-            client_email=client_email,
-            title=title,
-            description=description,
-            estimated_budget=str(tier_price),
-            status="New"
-        )
-
-        return Response(
-            {
-                "message": "Order submitted successfully! Our engineering team will contact you shortly.",
-                "lead_id": lead.id
-            },
-            status=status.HTTP_201_CREATED
-        )
 
 
 class PublicServiceFavoriteToggleView(APIView):
