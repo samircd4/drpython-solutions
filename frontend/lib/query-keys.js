@@ -31,6 +31,8 @@ export const queryKeys = {
             threads: (mode) => ['member', 'chat', 'threads', mode],
             messages: (threadId) => ['member', 'chat', 'messages', String(threadId)],
             seller: (ref) => ['member', 'chat', 'seller', String(ref)],
+            // The other side of a direct conversation + the orders between the two (per mode).
+            peer: (mode, threadId) => ['member', 'chat', 'peer', mode, String(threadId)],
         },
     },
     client: {

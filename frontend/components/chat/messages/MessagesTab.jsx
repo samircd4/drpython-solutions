@@ -18,7 +18,7 @@ import SupportRequestNotice from '@/components/chat/messages/SupportRequestNotic
 import useDashboard from '@/hooks/useDashboard';
 import { useInfoPanel } from '@/hooks/useChatPane';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useChatSeller, useChatSupport, useChatThreads, useTeamStats } from '@/hooks/useMemberChat';
+import { useChatPeer, useChatSeller, useChatSupport, useChatThreads, useTeamStats } from '@/hooks/useMemberChat';
 import { displayName } from '@/lib/admin-inbox';
 import { peopleLabel } from '@/lib/member-chat';
 import { cn } from '@/lib/utils';
@@ -247,11 +247,16 @@ function People({ mode, me, threads, threadId, sellerRef, currentUser, onSelect,
 function DirectConversation({ mode, row, me, online, onBack }) {
     const other = row.other ?? {};
     const profileHref = mode === 'client' && other.seller_slug ? `/sellers/${other.seller_slug}` : null;
+    const peer = useChatPeer(mode, row.id);
+    const isWide = useMediaQuery(XL);
+    const panel = useInfoPanel(isWide, 'dashboard-chat-info-open');
+    const name = other.name || 'Unknown';
+    const subtitle = mode === 'client' ? peer.data?.seller?.headline || 'Seller' : 'Client';
     return (
         <ConversationPane
             mode={mode}
             threadId={row.id}
-            person={{ name: other.name || 'Unknown', avatar: other.avatar ?? null, online }}
+            person={{ name, avatar: other.avatar ?? null, online }}
             me={me}
             direct
             notice={
@@ -265,14 +270,32 @@ function DirectConversation({ mode, row, me, online, onBack }) {
             }
             onBack={onBack}
             headerActions={
-                profileHref ? (
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={profileHref}>View profile</Link>
-                    </Button>
-                ) : null
+                <>
+                    {profileHref && (
+                        <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
+                            <Link href={profileHref}>View profile</Link>
+                        </Button>
+                    )}
+                    <InfoToggleButton open={panel.open} isWide={isWide} onToggle={() => panel.setOpen(!panel.open)} />
+                </>
             }
             emptyDescription="Say hello."
-        />
+        >
+            <ChatInfoSlot isWide={isWide} open={panel.open} onOpenChange={panel.setOpen} title={`About ${name}`}>
+                <ChatInfoPanel
+                    variant="peer-member"
+                    role={mode}
+                    person={{ name, avatar: other.avatar ?? null, online, subtitle }}
+                    query={peer}
+                >
+                    {profileHref && (
+                        <Button asChild variant="outline" size="sm" className="w-full">
+                            <Link href={profileHref}>View public profile</Link>
+                        </Button>
+                    )}
+                </ChatInfoPanel>
+            </ChatInfoSlot>
+        </ConversationPane>
     );
 }
 

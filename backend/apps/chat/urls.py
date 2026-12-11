@@ -32,6 +32,8 @@ def member_chat_routes(viewset, prefix, can_start=False):
             name=f'{prefix}-chat-thread-messages',
         ),
         path('threads/<int:pk>/read/', viewset.as_view({'post': 'thread_read'}), name=f'{prefix}-chat-thread-read'),
+        # The other side's profile and the orders between the two members (direct threads only).
+        path('threads/<int:pk>/peer/', viewset.as_view({'get': 'thread_peer'}), name=f'{prefix}-chat-thread-peer'),
         # Ask Dr Python Support to join a client↔seller conversation (or withdraw the request).
         path(
             'threads/<int:pk>/support-request/',

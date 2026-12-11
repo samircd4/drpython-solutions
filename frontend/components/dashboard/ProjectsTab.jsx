@@ -1,123 +1,154 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
-import { Box, CalendarClock, ChevronRight, CircleDollarSign, FolderKanban, Plus, Zap } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Box, ChevronRight, CircleDollarSign, FolderKanban, Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Skeleton } from '@/components/ui/skeleton';
+import DataTable, { SortHeader } from '@/components/admin/DataTable';
 import { EmptyState, ErrorState, PageHeader } from '@/components/admin/PageState';
 import StatusBadge from '@/components/admin/StatusBadge';
-import ProjectStageSteps from '@/components/dashboard/ProjectStageSteps';
 import StatCard from '@/components/dashboard/StatCard';
 import { useDashboardData } from '@/hooks/useDashboard';
 import { projectStats } from '@/hooks/useDashboardProjects';
-import { stageLabel } from '@/lib/project-stages';
-import { valueToMoney } from '@/lib/utils/formatters';
+import {
+    PAYMENT_STATUSES,
+    STATUSES,
+    deadlineDate,
+    isOpen,
+    paidOfTotal,
+    paymentStatus,
+    usd,
+} from '@/lib/project-meta';
 
-/** "2026-12-31" (a DateField) → local date text, without the UTC shift `new Date(str)` gives. */
-function formatDay(value) {
-    if (!value) return null;
-    const [y, m, d] = String(value).split('-').map(Number);
-    if (!y || !m || !d) return null;
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const PAYMENT_LABEL = Object.fromEntries(PAYMENT_STATUSES.map((s) => [s.value, s.label]));
+
+const formatDue = (deadline) =>
+    deadlineDate(deadline)?.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) ?? null;
+
+const projectHref = (p) => `/dashboard/projects/${p.id}`;
+
+const dash = <span className="text-muted-foreground">—</span>;
+
+function PaymentBadge({ value }) {
+    return value ? <StatusBadge status={value}>{PAYMENT_LABEL[value]}</StatusBadge> : dash;
 }
 
-function ProjectCard({ project }) {
-    const milestones = project.milestones || [];
-    const doneCount = milestones.filter((m) => m.done).length;
-    const progress = Math.max(0, Math.min(100, Number(project.progress) || 0));
-    const deadline = formatDay(project.deadline);
-    const tags = project.tags || [];
-
-    return (
-        <Link
-            href={`/dashboard/projects/${project.id}`}
-            className="group block rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-            <Card className="gap-4 py-4 transition-colors duration-150 group-hover:border-primary/40">
-                <CardContent className="space-y-4 px-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="font-mono text-xs text-muted-foreground">{project.id}</p>
-                            <h2 className="mt-0.5 text-base font-semibold text-foreground group-hover:text-primary">{project.title}</h2>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            {project.status && <StatusBadge status={project.status} />}
-                            {project.priority && (
-                                <StatusBadge status={project.priority}>{project.priority} priority</StatusBadge>
-                            )}
-                        </div>
-                    </div>
-
-                    <ProjectStageSteps stage={project.stage} />
-
-                    <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">
-                                Stage: <span className="text-foreground">{stageLabel(project.stage)}</span>
-                            </span>
-                            <span className="font-medium tabular-nums text-foreground">{progress}%</span>
-                        </div>
-                        <Progress value={progress} aria-label={`${project.title} progress`} />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-sm">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-                            <span className="inline-flex items-center gap-1.5">
-                                <CircleDollarSign className="size-4" aria-hidden="true" />
-                                <span className="tabular-nums text-foreground">${valueToMoney(project.value)}</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <CalendarClock className="size-4" aria-hidden="true" />
-                                {deadline ? `Due ${deadline}` : 'No deadline'}
-                            </span>
-                            <span>
-                                {milestones.length > 0
-                                    ? `${doneCount} of ${milestones.length} milestones done`
-                                    : 'No milestones yet'}
-                            </span>
-                        </div>
-                        <span className="inline-flex items-center gap-1 font-medium text-primary">
-                            View project <ChevronRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
-                        </span>
-                    </div>
-
-                    {tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                            {tags.slice(0, 4).map((tag) => (
-                                <Badge key={tag} variant="outline" className="font-normal text-muted-foreground">
-                                    {tag}
-                                </Badge>
-                            ))}
-                            {tags.length > 4 && (
-                                <Badge variant="outline" className="font-normal text-muted-foreground">+{tags.length - 4}</Badge>
-                            )}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-        </Link>
-    );
-}
-
-function ProjectsSkeleton() {
-    return (
-        <div className="space-y-6" aria-busy="true">
-            <span className="sr-only">Loading projects…</span>
-            <div className="grid gap-4 sm:grid-cols-3">
-                {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
-            </div>
-            {[0, 1].map((i) => <Skeleton key={i} className="h-52 rounded-xl" />)}
-        </div>
-    );
-}
-
-/** Client dashboard → Projects: totals and one card per project, linking to its detail page. */
+/** Client dashboard → Projects: totals, then every project in a searchable, filterable table. */
 export default function ProjectsTab() {
     const { projects, projectsLoading, projectsError, refetchProjects } = useDashboardData();
-    const { totalInvestment, activeProjectsCount, deliverablesCount } = projectStats(projects);
+    const { totalInvestment, deliverablesCount } = projectStats(projects);
+    const totalPaid = projects.reduce((sum, p) => sum + Number(p.paid_amount || 0), 0);
+    const activeCount = projects.filter(isOpen).length;
+
+    const rows = useMemo(
+        () =>
+            projects.map((p) => ({
+                ...p,
+                // The dashboard loads projects through the detail serializer (assigned_to_name).
+                sellerName: p.seller_name || p.assigned_to_name || '',
+                sellerLabel: p.seller_name || p.assigned_to_name || 'Not assigned yet',
+                payment: paymentStatus(p) ?? '',
+                paidTime: Number(p.paid_amount) || 0,
+                progressValue: Math.max(0, Math.min(100, Number(p.progress) || 0)),
+                dueTime: deadlineDate(p.deadline)?.getTime(), // undefined sorts last (sortUndefined)
+            })),
+        [projects],
+    );
+
+    const columns = useMemo(
+        () => [
+            {
+                accessorKey: 'title',
+                header: ({ column }) => <SortHeader column={column}>Project</SortHeader>,
+                meta: { className: 'whitespace-normal' },
+                cell: ({ row }) => {
+                    const p = row.original;
+                    return (
+                        <div className="min-w-0">
+                            <Link
+                                href={projectHref(p)}
+                                className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                            >
+                                {p.title}
+                            </Link>
+                            <div className="font-mono text-xs text-muted-foreground">{p.id}</div>
+                            {/* Below sm the other columns are hidden: the essentials go under the title. */}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:hidden">
+                                <StatusBadge status={p.status || 'active'} />
+                                {p.payment && <PaymentBadge value={p.payment} />}
+                                <span className="tabular-nums text-foreground">{paidOfTotal(p)}</span>
+                                <span>{p.sellerLabel}</span>
+                            </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: 'sellerLabel',
+                header: ({ column }) => <SortHeader column={column}>Seller</SortHeader>,
+                meta: { className: 'hidden md:table-cell' },
+                cell: ({ row }) =>
+                    row.original.sellerName || <span className="text-muted-foreground">Not assigned yet</span>,
+            },
+            {
+                accessorKey: 'status',
+                header: 'Status',
+                filterFn: 'equalsString',
+                meta: { className: 'hidden sm:table-cell' },
+                cell: ({ getValue }) => <StatusBadge status={getValue() || 'active'} />,
+            },
+            {
+                accessorKey: 'payment',
+                header: 'Payment',
+                filterFn: 'equalsString',
+                meta: { className: 'hidden sm:table-cell' },
+                cell: ({ getValue }) => <PaymentBadge value={getValue()} />,
+            },
+            {
+                accessorKey: 'paidTime',
+                header: ({ column }) => <SortHeader column={column}>Paid / total</SortHeader>,
+                meta: { className: 'hidden sm:table-cell whitespace-nowrap tabular-nums' },
+                cell: ({ row }) => paidOfTotal(row.original),
+            },
+            {
+                accessorKey: 'progressValue',
+                header: ({ column }) => <SortHeader column={column}>Progress</SortHeader>,
+                meta: { className: 'hidden lg:table-cell w-36' },
+                cell: ({ row }) => {
+                    const p = row.original;
+                    return (
+                        <div className="flex items-center gap-2">
+                            <Progress value={p.progressValue} aria-label={`${p.title} progress`} />
+                            <span className="w-9 text-right text-xs tabular-nums text-foreground">{p.progressValue}%</span>
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: 'dueTime',
+                header: ({ column }) => <SortHeader column={column}>Due</SortHeader>,
+                sortUndefined: 'last',
+                meta: { className: 'hidden md:table-cell whitespace-nowrap' },
+                cell: ({ row }) => formatDue(row.original.deadline) ?? dash,
+            },
+            {
+                id: 'open',
+                header: () => <span className="sr-only">Open</span>,
+                meta: { className: 'w-12 text-right' },
+                cell: ({ row }) => (
+                    <Link
+                        href={projectHref(row.original)}
+                        aria-label={`Open ${row.original.title}`}
+                        className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    >
+                        <ChevronRight className="size-4" aria-hidden="true" />
+                    </Link>
+                ),
+            },
+        ],
+        [],
+    );
 
     const startButton = (
         <Button asChild>
@@ -129,22 +160,39 @@ export default function ProjectsTab() {
 
     return (
         <div className="space-y-6">
-            <PageHeader title="Projects" description="Where each of your projects stands, and what comes next." actions={startButton} />
+            <PageHeader title="Projects" description="Where each of your projects stands, and what you have paid." actions={startButton} />
 
-            {projectsLoading ? (
-                <ProjectsSkeleton />
-            ) : projectsError ? (
+            {projectsError ? (
                 <ErrorState title="Could not load your projects" error={projectsError} onRetry={refetchProjects} />
             ) : (
                 <>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        <StatCard icon={CircleDollarSign} label="Total invested" value={`$${valueToMoney(totalInvestment)}`} hint="Across all your projects" />
-                        <StatCard icon={Zap} label="Active projects" value={activeProjectsCount} hint="Not yet complete" />
-                        <StatCard icon={Box} label="Files delivered" value={deliverablesCount} hint="In your vault" />
-                    </div>
+                    {!projectsLoading && (
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            <StatCard
+                                icon={CircleDollarSign}
+                                label="Paid so far"
+                                value={usd(totalPaid)}
+                                hint={`Of ${usd(totalInvestment)} across all your projects`}
+                            />
+                            <StatCard icon={Zap} label="Open projects" value={activeCount} hint="Waiting, in progress or delivered" />
+                            <StatCard icon={Box} label="Files delivered" value={deliverablesCount} hint="In your vault" />
+                        </div>
+                    )}
 
-                    {projects.length === 0 ? (
-                        <Card>
+                    <DataTable
+                        columns={columns}
+                        data={rows}
+                        isLoading={projectsLoading}
+                        searchKeys={['title', 'id', 'sellerLabel']}
+                        searchPlaceholder="Search projects…"
+                        filters={[
+                            { columnId: 'status', label: 'Statuses', options: STATUSES },
+                            { columnId: 'payment', label: 'Payments', options: PAYMENT_STATUSES },
+                        ]}
+                        rowHref={projectHref}
+                        initialSorting={[{ id: 'dueTime', desc: false }]}
+                        noResults="No projects match this search or these filters."
+                        empty={
                             <EmptyState
                                 icon={FolderKanban}
                                 title="No projects yet"
@@ -152,16 +200,9 @@ export default function ProjectsTab() {
                             >
                                 <div className="mt-2">{startButton}</div>
                             </EmptyState>
-                        </Card>
-                    ) : (
-                        <ul className="space-y-4" aria-label="Your projects">
-                            {projects.map((project) => (
-                                <li key={project.id}>
-                                    <ProjectCard project={project} />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                        }
+                        getRowId={(row) => String(row.id)}
+                    />
                 </>
             )}
         </div>

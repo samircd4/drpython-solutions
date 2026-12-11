@@ -1350,6 +1350,14 @@ export const api = {
     },
 
     /** [Client] A seller to message, by SLR- id or slug → { seller: {…}, thread_id }. 404 if out of reach. */
+    /**
+     * GET …/chat/threads/{id}/peer/ → { role, name, avatar, country, timezone, joined_at, seller?,
+     * orders: { active: [], past: [] } }: the other side of a client↔seller conversation.
+     */
+    async getChatPeer(mode, threadId) {
+        return request(`/${chatPrefix(mode)}/chat/threads/${encodeURIComponent(threadId)}/peer/`);
+    },
+
     async getChatSeller(ref) {
         return request(`/client/chat/sellers/${encodeURIComponent(ref)}/`);
     },
