@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Fixed
+- **Demo login card hidden with `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=True`.** The flag only matched the exact string `true`, so `True` (the spelling the backend flags use) kept the card off. It now accepts `true` in any case, `1` and `yes`, like the backend (`demoLoginEnabled` in `components/auth/DemoLogin.jsx`).
+
 ### Added
 - **Demo mode: demo data, hourly reset and 1-click demo sign-in (pre-launch, production too).** `manage.py seed_demo_data` builds a realistic marketplace:
   - 41 `is_demo` accounts: a read-only `demo-admin`, 20 clients and 20 sellers across 10 specialties, all fictional, emails `@demo.drpythonsolutions.com`.
