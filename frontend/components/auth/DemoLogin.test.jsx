@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderAdmin } from '@/test/admin-utils';
-import DemoLogin from './DemoLogin';
+import DemoLogin, { demoLoginEnabled } from './DemoLogin';
 import { api } from '@/lib/api';
 
 const push = vi.fn();
@@ -15,6 +15,11 @@ describe('DemoLogin', () => {
         localStorage.clear();
     });
     afterEach(() => vi.unstubAllEnvs());
+
+    it('accepts true in any case, 1 and yes; anything else is off', () => {
+        for (const v of ['true', 'True', 'TRUE', ' true ', '1', 'yes']) expect(demoLoginEnabled(v)).toBe(true);
+        for (const v of ['false', 'False', '0', '', undefined, 'no']) expect(demoLoginEnabled(v)).toBe(false);
+    });
 
     it('renders nothing unless NEXT_PUBLIC_ENABLE_DEMO_LOGIN is "true"', () => {
         vi.stubEnv('NEXT_PUBLIC_ENABLE_DEMO_LOGIN', 'false');

@@ -23,9 +23,14 @@ const ROLES = [
     { role: 'seller', label: 'Login as Seller', hint: 'Services & orders', icon: Store, to: '/dashboard', activeRole: 'seller' },
 ];
 
-/** Renders nothing unless NEXT_PUBLIC_ENABLE_DEMO_LOGIN is "true" (inlined at build time). */
+/** True when NEXT_PUBLIC_ENABLE_DEMO_LOGIN is true/True/1/yes (inlined at build time). */
+export function demoLoginEnabled(value = process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN) {
+    return ['true', '1', 'yes'].includes(String(value ?? '').trim().toLowerCase());
+}
+
+/** Renders nothing unless demo login is enabled at build time. */
 export default function DemoLogin() {
-    if (process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== 'true') return null;
+    if (!demoLoginEnabled()) return null;
     return <DemoLoginCard />;
 }
 

@@ -45,7 +45,7 @@ Both services read the root `.env` file (`env_file: .env` in `docker-compose.yml
 | `NEXT_PUBLIC_API_BASE_URL` | **Yes** | **Build** (baked into the JS) | `http://localhost:8000` | `https://api.drpythonsolutions.com` | REST and WebSocket base. Falls back to production if missing |
 | `NEXT_PUBLIC_SITE_URL` | Off production | Build | `http://localhost:3000` | unset (= `https://drpythonsolutions.com`) | Public origin for canonicals, JSON-LD, `/sitemap.xml` and `/robots.txt` (`lib/site.js`). Any value other than the production origin makes `robots.txt` block all crawlers, so **staging must set it** |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | For Google login | Build | same as backend `GOOGLE_CLIENT_ID` | same | Google Identity Services button |
-| `NEXT_PUBLIC_ENABLE_DEMO_LOGIN` | No | Build | `true` to try the buttons | `true` while demo; **`false` at launch** | Shows the "Quick Demo Access" card on `/login` (`components/auth/DemoLogin.jsx`). Needs the backend's `ENABLE_DEMO_LOGIN` too |
+| `NEXT_PUBLIC_ENABLE_DEMO_LOGIN` | No | Build | `true` to try the buttons | `true` while demo; **`false` at launch** | Shows the "Quick Demo Access" card on `/login` (`components/auth/DemoLogin.jsx`). `true` (any case), `1` and `yes` turn it on; anything else is off. Needs the backend's `ENABLE_DEMO_LOGIN` too |
 | `NODE_ENV` | No | Run | `development` | `production` | Set by Compose (default `production`) |
 | `API_INTERNAL_URL` | In Docker | Run (server only, never sent to the browser) | unset (`next dev` on the host uses `NEXT_PUBLIC_API_BASE_URL`) | `http://drpython-api:8000` (set in `docker-compose.yml`) | API base for server-side calls from the Next.js server. Used by the `/admin/*` guard in `proxy.js` |
 
