@@ -457,3 +457,43 @@ class PublicReviewPrivacyTests(TestCase):
         for leaked in ("Sarah Khan", "Sarah khan", "khan", "sarah_k", "jdoe1984"):
             self.assertNotIn(leaked, body)
         self.assertTrue(all(r["name"] == r["client_name"] for r in res.json()))
+
+
+class AdminServiceSalesTests(ServiceEditorBase):
+    """GET /admin/services/ rows carry orders_count: paid orders that weren't cancelled (phase 9c)."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.projects.models import Project
+        client = self.buyer.client_profile
+        make = lambda **kw: Project.objects.create(client=client, title="Order", service=self.own, assigned_to=self.seller, **kw)
+        make(status="active", paid_amount=50)
+        make(status="completed", paid_amount=100)
+        make(status="needs_approval", paid_amount=25)
+        make(status="needs_approval", paid_amount=0)  # abandoned checkout: not a sale
+        make(status="cancelled", paid_amount=50)  # declined and refunded: not a sale
+
+    def test_staff_sees_sales_per_service(self):
+        self.api.force_authenticate(self.staff)
+        res = self.api.get("/admin/services/")
+        self.assertEqual(res.status_code, 200)
+        rows = {r["id"]: r for r in res.data}
+        self.assertEqual(rows[self.own.id]["orders_count"], 3)
+        self.assertEqual(rows[self.theirs.id]["orders_count"], 0)
+        # The seller column reads the listing's seller profile.
+        self.assertEqual(rows[self.own.id]["seller_username"], "seller")
+        self.assertEqual(self.api.get(f"/admin/services/{self.own.id}/").data["orders_count"], 3)
+
+    def test_only_staff_can_list(self):
+        self.assertIn(self.api.get("/admin/services/").status_code, (401, 403))
+        for user in (self.buyer, self.seller):
+            self.api.force_authenticate(user)
+            self.assertEqual(self.api.get("/admin/services/").status_code, 403)
+
+    def test_seller_listing_has_no_sales_field(self):
+        self.api.force_authenticate(self.seller)
+        res = self.api.get("/seller/services/")
+        self.assertEqual(res.status_code, 200)
+        rows = res.data.get("results", res.data) if isinstance(res.data, dict) else res.data
+        self.assertTrue(rows)
+        self.assertNotIn("orders_count", rows[0])

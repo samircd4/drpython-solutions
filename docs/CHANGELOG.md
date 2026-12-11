@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- **Admin tables: seller and client columns, searchable filters, clickable rows, paid/value (phase 9, slice 9c).**
+  - A shared searchable filter (`ComboboxFilter`, with `SellerFilter` and `ClientFilter`) replaces the long Select menus wherever a table filters by seller or client.
+  - **Projects:** Client and Seller columns; searchable client and seller filters and a new status filter (`?status=`); a click anywhere on a row opens the project. The list, the board cards and the project's details show `$paid/$total`. On laptop screens the list hides Priority and Progress (shown from `2xl`) so it fits.
+  - **Services:** Seller and Sales columns (`orders_count` on `GET /admin/services/`: paid orders that weren't cancelled); filters for seller (searchable), category and status.
+  - **Content:** a Seller column and a searchable seller filter on Portfolio and Journal (`author_full_name` on admin blog rows).
+  - `DataTable` takes several `filters` and a `rowHref`.
+
 ### Changed
 - **Orders go to their seller and wait for approval; checkout is Payment → Done (phase 9, slice 9b).**
   - New project statuses `needs_approval` and `delivered` (`projects.0007`). The flow is needs approval → active → delivered → completed, or cancelled.

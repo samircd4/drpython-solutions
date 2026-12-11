@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     flexRender,
     getCoreRowModel,
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import ComboboxFilter from '@/components/admin/filters/ComboboxFilter';
 import { cn } from '@/lib/utils';
 
 const ALL = '__all__';
@@ -37,13 +39,44 @@ export function SortHeader({ column, children, className }) {
     );
 }
 
+const INTERACTIVE = 'a,button,input,select,textarea,label,[role=menuitem],[role=checkbox],[role=switch],[role=combobox]';
+
 /**
- * Admin data table: client-side search, one optional faceted Select filter, sorting and
- * pagination (the admin API isn't paginated). Built on @tanstack/react-table v8 + shadcn Table.
+ * A row click that should open the row: not a click on a control inside it, not one that bubbled
+ * up from a portal (menus and dialogs opened from the row), and not the end of a text selection.
+ */
+export function isRowOpenClick(e) {
+    if (!e.currentTarget.contains(e.target)) return false;
+    if (e.target.closest(INTERACTIVE)) return false;
+    return !window.getSelection?.()?.toString();
+}
+
+/** A table row that opens `href` when clicked (Ctrl/⌘-click: new tab). Only rendered when the table has `rowHref`. */
+function LinkRow({ href, children }) {
+    const router = useRouter();
+    const onClick = (e) => {
+        if (!isRowOpenClick(e)) return;
+        if (e.metaKey || e.ctrlKey) window.open(href, '_blank', 'noopener');
+        else router.push(href);
+    };
+    return (
+        <TableRow onClick={onClick} className="cursor-pointer">
+            {children}
+        </TableRow>
+    );
+}
+
+/**
+ * Admin data table: client-side search, faceted filters, sorting and pagination (the admin API
+ * isn't paginated). Built on @tanstack/react-table v8 + shadcn Table.
  *
  * - `searchKeys`: row fields the search box matches (case-insensitive substring).
- * - `filter`: { columnId, label, options: [{ value, label }] } for an exact-match Select. Give that
- *   column `filterFn: 'equalsString'`.
+ * - `filters` (or a single `filter`): [{ columnId, label, options: [{ value, label, hint? }], searchable? }]
+ *   for exact-match filters. Give each column `filterFn: 'equalsString'`. `searchable` renders the
+ *   searchable ComboboxFilter instead of a Select; `render({ value, onChange })` renders your own
+ *   control (e.g. SellerFilter, which loads its own options).
+ * - `rowHref(row)`: the whole row opens this page (Ctrl/⌘-click opens a new tab). Keep a real link in
+ *   the row for keyboard users; clicks on controls inside the row are left alone.
  * - `empty`: rendered when there are no rows at all; `noResults` when filters hide every row.
  */
 export default function DataTable({
@@ -53,6 +86,8 @@ export default function DataTable({
     searchKeys = [],
     searchPlaceholder = 'Search…',
     filter,
+    filters: filtersProp,
+    rowHref,
     initialSorting = [],
     pageSize = 20,
     empty,
@@ -63,6 +98,7 @@ export default function DataTable({
     const [sorting, setSorting] = useState(initialSorting);
     const [globalFilter, setGlobalFilter] = useState('');
     const [columnFilters, setColumnFilters] = useState([]);
+    const filters = filtersProp ?? (filter ? [filter] : []);
 
     // useReactTable() returns a mutable instance the React Compiler can't memoize, so the
     // compiler skips this component. That's expected: the table re-renders from its own state.
@@ -88,7 +124,8 @@ export default function DataTable({
         autoResetPageIndex: true,
     });
 
-    const filterValue = filter ? (table.getColumn(filter.columnId)?.getFilterValue() ?? ALL) : ALL;
+    const valueOf = (f) => table.getColumn(f.columnId)?.getFilterValue() ?? '';
+    const setValueOf = (f) => (v) => table.getColumn(f.columnId)?.setFilterValue(v ? v : undefined);
     const rows = table.getRowModel().rows;
     const total = (data ?? []).length;
     const shown = table.getFilteredRowModel().rows.length;
@@ -97,8 +134,8 @@ export default function DataTable({
 
     return (
         <div className="space-y-3">
-            {(searchKeys.length > 0 || filter || toolbar) && (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            {(searchKeys.length > 0 || filters.length > 0 || toolbar) && (
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                     {searchKeys.length > 0 && (
                         <div className="relative w-full sm:max-w-xs">
                             <Search
@@ -115,23 +152,36 @@ export default function DataTable({
                             />
                         </div>
                     )}
-                    {filter && (
-                        <Select
-                            value={filterValue}
-                            onValueChange={(v) => table.getColumn(filter.columnId)?.setFilterValue(v === ALL ? undefined : v)}
-                        >
-                            <SelectTrigger className="h-9 w-full sm:w-44" aria-label={filter.label}>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={ALL}>All {filter.label.toLowerCase()}</SelectItem>
-                                {filter.options.map((o) => (
-                                    <SelectItem key={o.value} value={o.value}>
-                                        {o.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                    {filters.map((f) =>
+                        f.render ? (
+                            <div key={f.columnId}>{f.render({ value: valueOf(f), onChange: setValueOf(f) })}</div>
+                        ) : f.searchable ? (
+                            <ComboboxFilter
+                                key={f.columnId}
+                                label={f.label}
+                                value={valueOf(f)}
+                                onChange={setValueOf(f)}
+                                options={f.options}
+                            />
+                        ) : (
+                            <Select
+                                key={f.columnId}
+                                value={valueOf(f) || ALL}
+                                onValueChange={(v) => setValueOf(f)(v === ALL ? '' : v)}
+                            >
+                                <SelectTrigger className="h-9 w-full cursor-pointer sm:w-44" aria-label={f.label}>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={ALL}>All {f.label.toLowerCase()}</SelectItem>
+                                    {f.options.map((o) => (
+                                        <SelectItem key={o.value} value={o.value}>
+                                            {o.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        ),
                     )}
                     {toolbar && <div className="flex items-center gap-2 sm:ml-auto">{toolbar}</div>}
                 </div>
@@ -170,15 +220,20 @@ export default function DataTable({
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            rows.map((row) => (
-                                <TableRow key={row.id}>
-                                    {row.getVisibleCells().map((cell) => (
-                                        <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
-                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-                            ))
+                            rows.map((row) => {
+                                const cells = row.getVisibleCells().map((cell) => (
+                                    <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
+                                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                    </TableCell>
+                                ));
+                                return rowHref ? (
+                                    <LinkRow key={row.id} href={rowHref(row.original)}>
+                                        {cells}
+                                    </LinkRow>
+                                ) : (
+                                    <TableRow key={row.id}>{cells}</TableRow>
+                                );
+                            })
                         )}
                     </TableBody>
                 </Table>

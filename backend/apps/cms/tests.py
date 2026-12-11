@@ -479,3 +479,27 @@ class CommentAvatarSpoofTests(CmsAdminBase):
     def test_placeholder_avatar_encodes_the_name(self):
         BlogComment.objects.create(post=self.post, author_name="A&B=C D", content="x")
         self.assertIn("name=A%26B%3DC%20D&", self._avatar_of("A&B=C D"))
+
+
+class CmsAdminAuthorTests(CmsAdminBase):
+    """The admin Content tables show who wrote each entry (phase 9c)."""
+
+    def test_blog_and_portfolio_rows_name_the_author(self):
+        self.seller.first_name, self.seller.last_name = "Sam", "Seller"
+        self.seller.save()
+        BlogPost.objects.create(title="By seller", slug="by-seller", content_markdown="x", author=self.seller)
+        PortfolioItem.objects.create(title="Case", slug="case", author=self.seller)
+        self.as_staff()
+        blog = {r["slug"]: r for r in self.api.get("/admin/cms/blog/").data}
+        self.assertEqual(blog["by-seller"]["author_full_name"], "Sam Seller")
+        self.assertEqual(blog["by-seller"]["author_username"], "seller")
+        self.assertEqual(blog["post"]["author_full_name"], "staff")
+        case = next(r for r in self.api.get("/admin/cms/portfolio/").data if r["slug"] == "case")
+        self.assertEqual(case["author_full_name"], "Sam Seller")
+        self.assertEqual(case["author_username"], "seller")
+
+    def test_non_staff_cannot_list(self):
+        for user in (self.buyer, self.seller):
+            self.api.force_authenticate(user)
+            self.assertEqual(self.api.get("/admin/cms/blog/").status_code, 403)
+            self.assertEqual(self.api.get("/admin/cms/portfolio/").status_code, 403)

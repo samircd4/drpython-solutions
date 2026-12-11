@@ -255,9 +255,14 @@ class AdminBlogPostSerializer(BlogPostSerializer):
     """Admin list/detail: adds moderation counts (annotated on the admin queryset when listing)."""
     comments_total = serializers.SerializerMethodField()
     comments_hidden = serializers.SerializerMethodField()
+    author_full_name = serializers.SerializerMethodField()
 
     class Meta(BlogPostSerializer.Meta):
-        fields = BlogPostSerializer.Meta.fields + ["comments_total", "comments_hidden"]
+        fields = BlogPostSerializer.Meta.fields + ["comments_total", "comments_hidden", "author_full_name"]
+
+    def get_author_full_name(self, obj):
+        # The admin Content table's Seller column (portfolio items already carry this field).
+        return (obj.author.get_full_name() or obj.author.username) if obj.author else "DrPython Team"
 
     def get_comments_total(self, obj):
         value = getattr(obj, "comments_total", None)

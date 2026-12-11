@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { STAGES, applyLifecycle, deadlineLabel, deadlineMoment } from './project-meta';
+import { STAGES, applyLifecycle, deadlineLabel, deadlineMoment, paidOfTotal } from './project-meta';
+
+describe('paidOfTotal', () => {
+    it('shows paid over value', () => {
+        expect(paidOfTotal({ paid_amount: '90.00', value: '180.00' })).toBe('$90/$180');
+        expect(paidOfTotal({ paid_amount: '1250.5', value: 2500 })).toBe('$1,250.5/$2,500');
+        expect(paidOfTotal({})).toBe('$0/$0');
+    });
+});
 
 const p = (stage, status) => ({ id: 'PRJ-001', stage, status });
 

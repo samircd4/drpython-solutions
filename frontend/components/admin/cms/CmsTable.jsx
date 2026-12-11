@@ -9,6 +9,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { Switch } from '@/components/ui/switch';
 import DataTable, { SortHeader } from '@/components/admin/DataTable';
 import RowActions from '@/components/admin/RowActions';
+import { SellerFilter } from '@/components/admin/filters/PeopleFilters';
 import { EmptyState, ErrorState } from '@/components/admin/PageState';
 import { cmsConfig, useCmsList, useToggleCmsPublished } from '@/hooks/useAdminCms';
 import { PORTFOLIO_CATEGORIES } from '@/lib/schemas/cms';
@@ -62,6 +63,8 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
                 tagsText: (e[cfg.tagsField] ?? []).map(tagName).join(' '),
                 statusLabel: e[cfg.publishedField] ? 'Published' : 'Draft',
                 date: kind === 'blog' ? e.published_at || e.created_at : e.created_at,
+                authorKey: e.author_username || '',
+                authorName: e.author_full_name || e.author_username || 'DrPython Team',
             })),
         [data, kind, cfg.publishedField, cfg.tagsField],
     );
@@ -95,6 +98,19 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
                     );
                 },
             },
+            // Admin only: who wrote it (a seller, or the team). Sellers only ever see their own entries.
+            ...(scope === 'admin'
+                ? [
+                      {
+                          accessorKey: 'authorKey',
+                          header: ({ column }) => <SortHeader column={column}>Seller</SortHeader>,
+                          filterFn: 'equalsString',
+                          sortingFn: (a, b) => a.original.authorName.localeCompare(b.original.authorName),
+                          meta: { className: 'hidden md:table-cell' },
+                          cell: ({ row }) => <span className="whitespace-nowrap text-foreground">{row.original.authorName}</span>,
+                      },
+                  ]
+                : []),
             ...(kind === 'portfolio'
                 ? [
                       {
@@ -238,16 +254,29 @@ export default function CmsTable({ kind, scope = 'admin', onDelete, onComments }
             columns={columns}
             data={rows}
             isLoading={isPending}
-            searchKeys={['title', 'slug', 'id', 'tagsText', 'client_name']}
+            searchKeys={['title', 'slug', 'id', 'tagsText', 'client_name', 'authorName']}
             searchPlaceholder={kind === 'portfolio' ? 'Search case studies…' : `Search ${cfg.noun.toLowerCase()}s…`}
-            filter={{
-                columnId: 'statusLabel',
-                label: 'Statuses',
-                options: [
-                    { value: 'Published', label: 'Published' },
-                    { value: 'Draft', label: 'Draft' },
-                ],
-            }}
+            filters={[
+                ...(scope === 'admin'
+                    ? [
+                          {
+                              columnId: 'authorKey',
+                              label: 'Sellers',
+                              render: ({ value, onChange }) => (
+                                  <SellerFilter valueKey="username" value={value} onChange={onChange} />
+                              ),
+                          },
+                      ]
+                    : []),
+                {
+                    columnId: 'statusLabel',
+                    label: 'Statuses',
+                    options: [
+                        { value: 'Published', label: 'Published' },
+                        { value: 'Draft', label: 'Draft' },
+                    ],
+                },
+            ]}
             initialSorting={[{ id: 'date', desc: true }]}
             empty={
                 <EmptyState

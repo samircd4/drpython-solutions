@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { OPEN_STATUSES, PRIORITIES, STAGE_LABEL, STAGES, deadlineLabel, usd } from '@/lib/project-meta';
+import { OPEN_STATUSES, PRIORITIES, STAGE_LABEL, STAGES, deadlineLabel, paidOfTotal, usd } from '@/lib/project-meta';
 import { PriorityLabel, ProgressMeter, ProjectStatusBadge } from './ProjectBits';
 import ProjectQuickActions from './ProjectQuickActions';
 
@@ -59,11 +59,11 @@ function BoardCard({ project, onPatch, dragging, onDragStart, onDragEnd, canDrag
             >
                 {project.title}
             </Link>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">{project.client_name || 'No client'}</p>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{project.client_name || 'No client'} · {project.seller_name || 'Unassigned'}</p>
             {project.status && project.status !== 'active' && <ProjectStatusBadge status={project.status} className="mt-2" />}
             <ProgressMeter project={project} className="mt-3" />
             <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-xs">
-                <span className="font-medium tabular-nums text-foreground">{usd(project.value)}</span>
+                <span className="font-medium tabular-nums text-foreground">{paidOfTotal(project)}</span>
                 {due && (
                     <span
                         className={cn(
