@@ -220,13 +220,13 @@ export default function SellerProfileView({ slug, initialSeller }) {
                                 ))}
                             </ul>
                         ) : null}
-                        <div className="mt-8">
+                        <div className="mt-8 flex flex-wrap gap-3">
                             <MessageSellerButton
                                 sellerRef={seller.slug}
                                 label={`Message ${name}`}
                                 size="lg"
                                 className="h-12 gap-2 px-6 text-base hover:shadow-glow-teal"
-                                fallback={<SellerContactDialog slug={seller.slug} sellerName={name} />}
+                                visitorExtra={<SellerContactDialog slug={seller.slug} sellerName={name} variant="outline" triggerClassName="h-12 gap-2 bg-card px-6 text-base" />}
                             />
                         </div>
                     </div>
@@ -339,7 +339,7 @@ export default function SellerProfileView({ slug, initialSeller }) {
                                 label={`Message ${name}`}
                                 size="lg"
                                 className="h-12 gap-2 px-6 text-base hover:shadow-glow-teal"
-                                fallback={<SellerContactDialog slug={seller.slug} sellerName={name} />}
+                                visitorExtra={<SellerContactDialog slug={seller.slug} sellerName={name} variant="outline" triggerClassName="h-12 gap-2 bg-card px-6 text-base" />}
                             />
                         <Button asChild size="lg" variant="outline" className="h-12 gap-2 bg-card px-6 text-base">
                             <Link href="/sellers">

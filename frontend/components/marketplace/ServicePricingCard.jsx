@@ -2,12 +2,17 @@
 
 import Link from 'next/link';
 import { ArrowRight, Check, Clock, RotateCcw } from 'lucide-react';
+import MessageSellerButton from '@/components/chat/MessageSellerButton';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatPrice } from '@/lib/service-utils';
 
-/** Package picker: tier tabs, what's included, and the order button. */
-export default function ServicePricingCard({ tiers, activeKey, onTierChange, onOrder, ref }) {
+/**
+ * Package picker: tier tabs, what's included, and the order button. "Ask a question first"
+ * opens the conversation with the seller (`sellerRef`), through sign-in for visitors, like
+ * "Message seller"; with no seller it falls back to the Contact page.
+ */
+export default function ServicePricingCard({ tiers, activeKey, onTierChange, onOrder, sellerRef, ref }) {
     const tier = tiers.find((t) => t.key === activeKey) ?? tiers[0];
 
     if (!tier) {
@@ -68,9 +73,13 @@ export default function ServicePricingCard({ tiers, activeKey, onTierChange, onO
                 Continue · {formatPrice(tier.price)}
                 <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
-            <Button asChild variant="ghost" className="mt-2 h-11 w-full">
-                <Link href="/contact">Ask a question first</Link>
-            </Button>
+            {sellerRef ? (
+                <MessageSellerButton sellerRef={sellerRef} variant="ghost" className="mt-2 h-11 w-full gap-2" label="Ask a question first" />
+            ) : (
+                <Button asChild variant="ghost" className="mt-2 h-11 w-full">
+                    <Link href="/contact">Ask a question first</Link>
+                </Button>
+            )}
         </div>
     );
 

@@ -101,7 +101,7 @@ export default function ChatComposer({
     };
 
     return (
-        <form onSubmit={submit} className="shrink-0 border-t border-border bg-card p-3">
+        <form onSubmit={submit} className="shrink-0 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {replyTo && (
                 <div
                     className="mb-2 flex items-center gap-2 rounded-lg border border-border border-l-2 border-l-brand-ink bg-muted px-3 py-2"
@@ -215,7 +215,7 @@ export default function ChatComposer({
                     disabled={disabled}
                     maxLength={5000}
                     placeholder={disabled ? 'Connecting…' : placeholder}
-                    className="max-h-32 min-h-11 resize-none bg-background py-2.5 text-sm md:text-sm"
+                    className="max-h-32 min-h-11 resize-none bg-background py-2.5 text-base md:text-sm"
                 />
 
                 <Button

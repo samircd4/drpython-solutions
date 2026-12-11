@@ -327,7 +327,7 @@ Stays custom, though built on shadcn primitives where possible: `Hero`, `Cursor`
 
 - Breakpoints: Tailwind defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536).
 - Container: `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8`.
-- Dashboards: a full-width sticky header (`--header-height`, 3.5rem, set on `:root`) with the logo and sidebar toggle on the left; the sidebar sits below it. A collapsible icon rail on `lg` and up, a `Sheet` drawer below `lg` that starts under the header. Full-height panels size themselves with `calc(100svh - var(--header-height) - …)`.
+- Dashboards: a full-width sticky header (`--header-height`, 3.5rem, set on `:root`) with the logo and sidebar toggle on the left; the sidebar sits below it. A collapsible icon rail on `lg` and up, a `Sheet` drawer below `lg` that starts under the header. Full-height panels size themselves with `calc(100dvh - var(--header-height) - …)` (`dvh` follows the mobile browser toolbars and keyboard). `/dashboard/comms` makes the whole page that height, notices included, so the page never scrolls and the chat header and composer stay on screen. Text inputs in chat use 16px on phones (`text-base md:text-sm`) so iOS doesn't zoom in on focus, and the root `viewport` sets `interactiveWidget: 'resizes-content'`.
 - Tables become stacked cards below `md`.
 - Touch targets ≥ 44×44 px. No horizontal page scroll at 360 px width.
 

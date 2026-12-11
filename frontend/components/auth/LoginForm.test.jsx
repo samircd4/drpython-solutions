@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LoginForm from './LoginForm';
 import { api } from '@/lib/api';
-import { postLoginPath } from '@/lib/schemas/auth';
+import { loginHref, postLoginPath, safeReturnPath } from '@/lib/schemas/auth';
 
 const push = vi.fn();
 let search = new URLSearchParams();
@@ -25,6 +25,25 @@ describe('postLoginPath', () => {
         expect(postLoginPath({ is_staff: true }, '/services/x')).toBe('/admin');
         expect(postLoginPath({ is_staff: false }, '/admin/projects')).toBe('/dashboard');
     });
+
+    it('sends clients and sellers back to a safe ?from, else the dashboard', () => {
+        expect(postLoginPath({ is_staff: false }, '/dashboard/comms?seller=SLR-001')).toBe('/dashboard/comms?seller=SLR-001');
+        expect(postLoginPath(null, '/services/42')).toBe('/services/42');
+        expect(postLoginPath({ is_staff: false }, '/login?from=/x')).toBe('/dashboard');
+        expect(postLoginPath({ is_staff: false }, null)).toBe('/dashboard');
+    });
+
+    it('refuses open redirects', () => {
+        for (const bad of ['https://evil.com', '//evil.com', '/\\evil.com', '/\tevil', 'javascript:alert(1)', '', null, 42]) {
+            expect(safeReturnPath(bad)).toBeNull();
+            expect(postLoginPath({ is_staff: false }, bad)).toBe('/dashboard');
+        }
+    });
+
+    it('builds the sign-in link that comes back to a page', () => {
+        expect(loginHref('/dashboard/comms?seller=ana')).toBe('/login?from=%2Fdashboard%2Fcomms%3Fseller%3Dana');
+        expect(loginHref('//evil.com')).toBe('/login');
+    });
 });
 
 describe('LoginForm', () => {
@@ -42,6 +61,20 @@ describe('LoginForm', () => {
         await signIn(user);
         await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
         expect(api.login).toHaveBeenCalledWith('ada', 'secret-pass');
+    });
+
+    it('returns a client to ?from after signing in', async () => {
+        search = new URLSearchParams('from=/dashboard/comms?seller=SLR-001');
+        api.login.mockResolvedValue({});
+        api.getMe.mockResolvedValue({ is_staff: false });
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await signIn(user);
+        await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard/comms?seller=SLR-001'));
+        expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute(
+            'href',
+            '/admin/register?from=%2Fdashboard%2Fcomms%3Fseller%3DSLR-001',
+        );
     });
 
     it('asks for the 2FA code, then sends it', async () => {

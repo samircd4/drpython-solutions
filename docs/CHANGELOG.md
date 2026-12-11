@@ -4,7 +4,11 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Changed
+- **Message a seller from anywhere, signed in or not (phase 9, slice 9a).** Visitors now see **Message seller** on service pages and seller profiles. It goes to `/login?from=/dashboard/comms?seller=…` and, once signed in (or after creating an account), straight into that conversation. **Ask a question first** on the pricing card is the same button (no longer `/contact`). Sign-in and sign-up honour a safe `?from=` for clients and sellers too (`safeReturnPath`, `loginHref`, `postLoginPath` in `lib/schemas/auth.js`), and an expired dashboard session returns to the page it was on. Seller profiles keep the Contact form beside the button for visitors.
+
 ### Fixed
+- **Mobile chat layout (phase 9, slice 9a).** On phones the open conversation in `/dashboard/comms` could scroll the page, which hid the chat header under the top bar and left an empty band below the composer. The cause: each message's screen-reader-only label (`sr-only`, absolutely positioned) escaped the message list, which wasn't a positioned element, and stretched the page (1,865 px on an 844 px phone). The chat scroll areas (dashboard, admin inbox, Direct tab, site widget) are now `relative`. The page is also exactly the visible height (`100dvh`, notices included). Tapping the message box no longer zooms iOS (16px text), the composer clears the home indicator, the Sellers/Support tabs hide while a conversation is open on a phone (the back arrow returns to the list), and the "may review conversations" line is shortened on small screens. The admin inbox uses `100dvh` too.
 - **Demo login card hidden with `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=True`.** The flag only matched the exact string `true`, so `True` (the spelling the backend flags use) kept the card off. It now accepts `true` in any case, `1` and `yes`, like the backend (`demoLoginEnabled` in `components/auth/DemoLogin.jsx`).
 
 ### Added
