@@ -163,6 +163,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.users.middleware.DemoGuardMiddleware",  # demo accounts: apps/users/demo.py
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -266,6 +267,15 @@ MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 CHAT_MEDIA_ACCEL = os.getenv("CHAT_MEDIA_ACCEL", "False").lower() in ("true", "1", "yes")
 CHAT_MEDIA_ACCEL_PREFIX = os.getenv("CHAT_MEDIA_ACCEL_PREFIX", "/protected-media/")
 
+# Demo mode (pre-launch showcase). Each flag is off unless set to true; see docs/14-configuration.md.
+#   ENABLE_DEMO_DATA          lets `seed_demo_data` run with DEBUG off (production).
+#   ENABLE_DEMO_LOGIN         turns on POST /auth/demo-login/ (the 1-click demo buttons).
+#   ENABLE_HOURLY_DEMO_RESET  lets the hourly cron (`seed_demo_data --reset --scheduled`) act.
+# TODO: Remove before production launch (set all three to false).
+ENABLE_DEMO_DATA = os.getenv("ENABLE_DEMO_DATA", "False").lower() in ("true", "1", "yes")
+ENABLE_DEMO_LOGIN = os.getenv("ENABLE_DEMO_LOGIN", "False").lower() in ("true", "1", "yes")
+ENABLE_HOURLY_DEMO_RESET = os.getenv("ENABLE_HOURLY_DEMO_RESET", "False").lower() in ("true", "1", "yes")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ==============================================================================
@@ -290,6 +300,7 @@ REST_FRAMEWORK = {
         "chat_message": "30/minute",     # chat messages sent over REST, per user
         "chat_upload": "30/hour",        # chat messages with a file, per user
         "auth_login": "10/minute",       # /auth/token/, /auth/google/
+        "auth_demo_login": "30/minute",  # /auth/demo-login/ (demo mode only)
         "auth_register": "10/hour",      # /auth/register/
         "username_check": "60/minute",   # /auth/check-username/
         "public_lead": "10/hour",        # POST /public/leads/

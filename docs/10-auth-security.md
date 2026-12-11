@@ -19,9 +19,9 @@
 | Rotation / blacklist | Off. Revocation goes through our own `users.RefreshToken` table instead |
 
 **Login flow**
-1. `POST /auth/token/`: Django `authenticate()` checks the password.
+1. `POST /auth/token/`: an email in `username` is resolved to its account (`resolve_login_username`), then Django `authenticate()` checks the password.
 2. If `otp_enabled and otp_verified`, an `otp` must be present and pass `pyotp.TOTP(secret).verify()`.
-3. SimpleJWT issues `access` and `refresh`. The refresh token is saved with its user agent and IP, and the response includes the serialized `user`.
+3. `issue_tokens` (`apps/users/services.py`) issues `access` and `refresh`. The refresh token is saved with its user agent and IP, and the response includes the serialized `user`.
 4. The frontend saves the tokens (see [07-frontend.md §4](07-frontend.md#4-auth-on-the-client)).
 
 **Refresh**: `POST /auth/token/refresh/` (`CustomTokenRefreshView`) rejects refresh tokens that are revoked in `RefreshToken`.
@@ -72,7 +72,8 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 |---|---|
 | HTTPS | Terminated at Nginx, which also redirects HTTP to HTTPS. Keep `SECURE_SSL_REDIRECT=False`: the Next.js server calls the API over plain HTTP inside Docker (`API_INTERNAL_URL`), and a redirect there breaks the `/admin` guard |
 | Published ports | `docker-compose.yml` binds Redis, the API and the frontend to `127.0.0.1` only (Docker's port rules bypass `ufw`). The database publishes no port |
-| Demo data | `manage.py seed` creates accounts with known passwords and refuses to run when `DEBUG=False` |
+| Demo data | `manage.py seed` creates accounts with known passwords and refuses to run when `DEBUG=False`. `seed_demo_data` (demo mode, [15-deployment.md §11](15-deployment.md#11-demo-mode-pre-launch)) runs only with `ENABLE_DEMO_DATA`; its accounts have no password |
+| Demo accounts | `is_demo` users, signed in only through `POST /auth/demo-login/` (`ENABLE_DEMO_LOGIN`). `DemoGuardMiddleware` refuses every write from the demo admin and, for every demo account, payments, password/email/profile changes, 2FA and session revocation; the chat sockets drop the demo admin's writes |
 | HSTS | `SECURE_HSTS_SECONDS=31536000` once HTTPS is stable |
 | Cookies | `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True` |
 | CORS | `CORS_ALLOWED_ORIGINS=[FRONTEND_BASE_URL, …]`, credentials allowed. DEBUG allows all origins, so **never run production with DEBUG on** |
@@ -118,6 +119,7 @@ The frontend (Google Identity Services, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`) gets an 
 | R21 | ✅ Fixed (2026-12-08) | `GET /public/reviews/` returned clients' full names (or their username when no name was set), and with no `service_id` every review on the site | `PublicServiceReviewListView` (`apps/services/views.py`) | Project reviewers go through `apps.users.services.mask_reviewer_name`, like seller profiles: "Sarah K.", or "Client" with no first name; the username is never used. Curated `ServiceReview` testimonials keep the `client_name` staff typed |
 | R22 | ✅ Fixed (2026-12-08) | A public comment's avatar was looked up by the email the commenter typed, so anyone could post under a registered member's email and show that member's uploaded avatar next to their own words | `BlogCommentSerializer.get_author_avatar_url` (`apps/cms/serializers.py`), `PublicBlogCommentListView.post` | `BlogComment.author` (`cms.0007`) is set from `request.user` only when the POST is signed in, never from the payload, and is the only source of the avatar. `api.createBlogComment` now sends the token when signed in. Older comments have no `author` and show initials (no backfill: an email match is exactly what can be spoofed). The placeholder URL now encodes the name |
 | R19 | ✅ Fixed (2026-12-07) | `ProjectDetailSerializer` (the client and seller project detail) returned every activity entry, including staff-only internal notes (`📝 Note: …`), to the client and the assigned seller. It also returned `seller_review`, the seller's private review of the client, to that client | `apps/projects/serializers.py`, `apps/projects/models.py` (`ActivityLog.NOTE_PREFIX`) | `get_activities` drops notes unless the viewer is staff; `get_seller_review` is `null` unless the viewer is staff or the assigned seller. Note deletion now matches the prefix exactly (`startswith`). Tests: `apps.projects.tests.ProjectDetailPrivacyTests` |
+| R23 | Medium (accepted, pre-launch only) | With demo mode on in production (`ENABLE_DEMO_LOGIN`), anyone can open the admin as `demo-admin` and **read** everything staff can: real leads, clients, projects, invoices and chats. Writes are refused (`DemoGuardMiddleware`, chat sockets) | `POST /auth/demo-login/`, `apps/users/demo.py` | Owner decision 2026-12-11. Set `ENABLE_DEMO_LOGIN=false` before real customer data arrives, and at launch ([15-deployment.md §11](15-deployment.md#11-demo-mode-pre-launch)) |
 
 ## 11. Security checklist for PRs
 

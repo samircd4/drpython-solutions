@@ -127,7 +127,7 @@ export default function Navbar() {
                             <Skeleton aria-hidden="true" className="ml-1 hidden size-9 rounded-full signed-in:block" />
                             <div className="flex items-center gap-2 signed-in:hidden">
                                 <Button asChild variant="ghost" className="h-10">
-                                    <Link href="/admin/login" prefetch={false}>Sign in</Link>
+                                    <Link href="/login" prefetch={false}>Sign in</Link>
                                 </Button>
                                 <Button asChild className="h-10 px-4">
                                     <Link href="/start-project" prefetch={false}>
@@ -219,7 +219,7 @@ export default function Navbar() {
                                         </Link>
                                     </Button>
                                     <Button asChild variant="outline" className="h-12 text-base signed-in:hidden">
-                                        <Link href="/admin/login" prefetch={false} onClick={() => setMenuOpen(false)}>
+                                        <Link href="/login" prefetch={false} onClick={() => setMenuOpen(false)}>
                                             Sign in
                                         </Link>
                                     </Button>

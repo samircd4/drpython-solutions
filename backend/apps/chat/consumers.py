@@ -8,6 +8,7 @@ from django.contrib.auth.models import AnonymousUser
 from asgiref.sync import sync_to_async
 from rest_framework.exceptions import APIException, ValidationError
 
+from apps.users.demo import is_readonly_demo
 from . import presence
 from .media import sign_event, sign_message_payload
 from .models import ChatThread, GuestChatSession, GuestChatMessage
@@ -219,6 +220,9 @@ class ChatConsumer(SocketConsumer):
 
         event_type = data.get('type')
 
+        if is_readonly_demo(self.user):
+            return  # the demo admin can watch chats but never write to them (apps/users/demo.py)
+
         if event_type == 'read_receipt':
             # Marks the other side's messages read and tells the thread (and the staff
             # inbox, for a support thread) when anything changed.
@@ -379,6 +383,8 @@ class UserSocketConsumer(SocketConsumer):
             return
         if event_type not in ('message', 'typing', 'draft', 'read'):
             return  # unknown event: ignore
+        if is_readonly_demo(self.user):
+            return  # the demo admin is read-only (apps/users/demo.py)
 
         thread_id = parse_thread_id(data.get('thread_id'))
         thread = await self.thread_for(thread_id) if thread_id else None
@@ -700,8 +706,8 @@ class GuestWatchConsumer(SocketConsumer):
             return
         event_type = data.get("type")
         session_id = parse_session_id(data.get("session_id"))
-        if not session_id:
-            return
+        if not session_id or is_readonly_demo(self.user):
+            return  # the demo admin can't reply to real visitors (apps/users/demo.py)
 
         if event_type == "typing":
             await self.channel_layer.group_send(

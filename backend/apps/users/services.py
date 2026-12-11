@@ -196,3 +196,51 @@ def mask_reviewer_name(user):
     if first:
         return f"{first} {last[0].upper()}." if last else first
     return "Client"
+
+
+# ── Sign-in ──────────────────────────────────────────────────────────────────────────
+
+
+def client_ip(request):
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR")
+
+
+def resolve_login_username(identifier):
+    """The sign-in box takes a username or an email; return the username to authenticate."""
+    from .models import CustomUser
+
+    identifier = (identifier or "").strip()
+    if "@" in identifier:
+        match = CustomUser.objects.filter(email__iexact=identifier).values_list("username", flat=True)
+        # Emails are unique, but never guess between two case-variants.
+        if len(match[:2]) == 1:
+            return match[0]
+    return identifier
+
+
+def issue_tokens(request, user):
+    """Access + refresh JWTs for ``user`` (same claims as /auth/token/), with the refresh
+    token recorded for the active-sessions list. Returns the /auth/token/ response body."""
+    from django.contrib.auth.models import update_last_login
+    from django.utils import timezone as dj_timezone
+
+    from .models import RefreshToken
+    from .serializers import CustomTokenObtainPairSerializer, UserMeSerializer
+
+    refresh = CustomTokenObtainPairSerializer.get_token(user)
+    RefreshToken.objects.create(
+        user=user,
+        token=str(refresh),
+        user_agent=request.META.get("HTTP_USER_AGENT", ""),
+        ip_address=client_ip(request),
+        expires_at=dj_timezone.datetime.fromtimestamp(refresh["exp"], tz=dj_timezone.UTC),
+    )
+    update_last_login(None, user)
+    return {
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+        "user": UserMeSerializer(user).data,
+    }

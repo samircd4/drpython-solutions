@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Sign in. The OTP is only checked once the server has asked for it (requires_otp). */
 export const loginSchema = z.object({
-    username: z.string().trim().min(1, 'Enter your username.'),
+    username: z.string().trim().min(1, 'Enter your email or username.'),
     password: z.string().min(1, 'Enter your password.'),
     otp: z.string().trim().optional(),
 });

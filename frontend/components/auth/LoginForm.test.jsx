@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', () => ({ api: { login: vi.fn(), getMe: vi.fn(), googleLogin: vi.fn(), logout: vi.fn() } }));
 
 async function signIn(user) {
-    await user.type(await screen.findByLabelText('Username'), 'ada');
+    await user.type(await screen.findByLabelText('Email or username'), 'ada');
     await user.type(screen.getByLabelText('Password'), 'secret-pass');
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 }
@@ -56,7 +56,7 @@ describe('LoginForm', () => {
 
         const code = await screen.findByLabelText('Authentication code');
         // The code screen asks for the code only.
-        expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Email or username')).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
         expect(screen.getByText('ada')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
@@ -82,7 +82,7 @@ describe('LoginForm', () => {
         expect(push).not.toHaveBeenCalled();
 
         await user.click(screen.getByRole('button', { name: /use a different account/i }));
-        expect(await screen.findByLabelText('Username')).toHaveValue('ada');
+        expect(await screen.findByLabelText('Email or username')).toHaveValue('ada');
         expect(screen.getByLabelText('Password')).toHaveValue('');
     });
 
@@ -101,6 +101,26 @@ describe('LoginForm', () => {
         render(<LoginForm />);
         expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /open your dashboard/i })).toBeInTheDocument();
+    });
+
+    it('shows and hides the password', async () => {
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        const password = await screen.findByLabelText('Password');
+        expect(password).toHaveAttribute('type', 'password');
+        await user.click(screen.getByRole('button', { name: /show password/i }));
+        expect(password).toHaveAttribute('type', 'text');
+        await user.click(screen.getByRole('button', { name: /hide password/i }));
+        expect(password).toHaveAttribute('type', 'password');
+    });
+
+    it('asks for both fields before calling the server', async () => {
+        const user = userEvent.setup();
+        render(<LoginForm />);
+        await user.click(await screen.findByRole('button', { name: /^sign in$/i }));
+        expect(await screen.findByText('Enter your email or username.')).toBeInTheDocument();
+        expect(screen.getByText('Enter your password.')).toBeInTheDocument();
+        expect(api.login).not.toHaveBeenCalled();
     });
 
     it('does not pretend to send a reset link', async () => {

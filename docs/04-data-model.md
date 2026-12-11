@@ -60,7 +60,7 @@ erDiagram
 ### users
 | Model | Key fields |
 |---|---|
-| `CustomUser` (extends `AbstractUser`) | `email` (unique), `avatar`, `user_role` (`normal`, `buyer`, `seller`, `both`), `active_role` (`buyer`, `seller`), `otp_secret` (≤ 64 chars; was 16, too short for pyotp's 32-char secrets, migration `users.0004_widen_otp_secret`), `otp_enabled`, `otp_verified` |
+| `CustomUser` (extends `AbstractUser`) | `email` (unique), `avatar`, `user_role` (`normal`, `buyer`, `seller`, `both`), `active_role` (`buyer`, `seller`), `otp_secret` (≤ 64 chars; was 16, too short for pyotp's 32-char secrets, migration `users.0004_widen_otp_secret`), `otp_enabled`, `otp_verified`, `is_demo` (made by `seed_demo_data`; migration `users.0008`) |
 | `ClientProfile` | `id` `CLT-NNN`, `user` 1:1, phone, website, industry, `company_name`, `company_size`, `status`, `account_manager` → user, `tags` ↔ `ClientTag`, `lifetime_value` (from a signal) |
 | `ClientTag` | `name`, `color` (hex) |
 | `SellerProfile` | `id` `SLR-NNN`, `user` 1:1, display_name, `slug` (unique, `/sellers/<slug>`), headline, bio, `skills` (JSON list), `languages` (JSON `[{name, level}]`), level, `rating` + `reviews_count` (denormalized, see below), hourly_rate, `status` (`active`, `inactive`, `pending`, `suspended`), `is_public` (seller opt-in, default off), `hidden_by_staff`. `SellerProfile.objects.public()` = `is_public` and active status and active user and not `hidden_by_staff` |

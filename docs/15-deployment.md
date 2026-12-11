@@ -191,6 +191,8 @@ Register the webhook endpoint `https://api.drpythonsolutions.com/billing/stripe/
 0 3 * * * cd /path/to/drpython-solutons && docker compose exec -T drpython_backend uv run manage.py prune_guest_chats --days 30
 # daily 02:30 — DB + media backup (see 17-operations.md)
 30 2 * * * /path/to/backup.sh
+# hourly, demo mode only — restore the demo baseline (a no-op unless ENABLE_HOURLY_DEMO_RESET=true; §11)
+0 * * * * cd /root/agency && docker compose exec -T drpython_backend uv run manage.py seed_demo_data --reset --scheduled >> /var/log/drpython-demo-reset.log 2>&1
 ```
 
 ## 10. First-time install on a new server
@@ -236,4 +238,24 @@ Then:
 - Cron jobs from §9, and `backup.sh` from [17-operations.md §4](17-operations.md#4-backups--restore). Do a test restore once.
 - The Stripe webhook from §8.
 - Run the post-deploy checks in §4.
+
+## 11. Demo mode (pre-launch)
+
+Until launch the live site runs as a showcase: 41 demo accounts (`demo-admin`, `demo-client`, `demo-seller` and 38 more), about 85 services, 60+ case studies and posts, about 110 projects with milestones, files, invoices, chats and reviews, and 1-click demo sign-in on `/login`. Everything comes from `manage.py seed_demo_data` (`apps/users/management/commands/`). Demo accounts carry `is_demo=True`; the reset and purge touch only them and what they own, and stop if a real account uses a demo username or email.
+
+What visitors can't do (`apps/users/demo.py`, `DemoGuardMiddleware`): the demo admin is read-only (every write is refused with 403, and it can't write in chats); no demo account can pay an invoice, change its password, email or profile, turn on 2FA or revoke sessions. Demo accounts have no password: the only way in is `POST /auth/demo-login/`.
+
+**Turn it on** (server, from `/root/agency`):
+
+1. In `.env`: `ENABLE_DEMO_DATA=True`, `ENABLE_DEMO_LOGIN=True`, `ENABLE_HOURLY_DEMO_RESET=True`, `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=true`.
+2. `docker compose up -d --build -V` (the frontend flag is build-time), then `docker compose exec -T drpython_backend uv run manage.py migrate`.
+3. `docker compose exec -T drpython_backend uv run manage.py seed_demo_data --reset` (about a minute the first time: it draws the covers and downloads avatars into `backend/media/demo/`; later resets take about 20 s).
+4. Add the hourly line from §9 with `crontab -e`.
+
+**Launch: turn demo mode off**
+
+1. In `.env` set all four flags to false, then `docker compose up -d --build -V`. The buttons disappear, `/auth/demo-login/` answers 404 and the cron run does nothing.
+2. Remove the demo data: `docker compose exec -T drpython_backend uv run manage.py seed_demo_data --purge` needs `ENABLE_DEMO_DATA=True`, so run it before step 1 (or with that flag still on), then `rm -rf backend/media/demo`.
+3. Delete the hourly cron line.
+4. Code (optional, later): search for `TODO: Remove before production launch`.
 

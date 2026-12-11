@@ -5,6 +5,7 @@ from .views import (
     CustomTokenObtainPairSerializer,
     CustomTokenRefreshView,
     CustomTokenObtainPairView,
+    DemoLoginView,
     UserRegisterView,
     UserMeView,
     UserTimezoneView,
@@ -66,6 +67,7 @@ urlpatterns = [
     # Auth
     path("auth/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("auth/token/refresh/", CustomTokenRefreshView.as_view(), name="token_refresh"),
+    path("auth/demo-login/", DemoLoginView.as_view(), name="demo_login"),  # TODO: Remove before production launch
     path("auth/register/", UserRegisterView.as_view(), name="user_register"),
     path("auth/me/", UserMeView.as_view(), name="user_me"),
     path("auth/timezone/", UserTimezoneView.as_view(), name="user_timezone"),

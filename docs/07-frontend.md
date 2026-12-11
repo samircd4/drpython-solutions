@@ -22,7 +22,7 @@ frontend/
 │   ├── ui/                 # shadcn/ui primitives ONLY
 │   ├── public/             # PageIntro (intro block) and NextStep (closing CTA) for inner public pages
 │   ├── blog/               # /blog and /blog/[id]: BlogCatalog, PostCard, BlogPostView, CommentThread, CommentForm
-│   ├── auth/               # /admin/login and /admin/register: AuthShell, LoginForm, RegisterForm, GoogleSignInButton
+│   ├── auth/               # /login, /admin/login and /admin/register: AuthShell, LoginForm, RegisterForm, GoogleSignInButton, DemoLogin
 │   ├── about/ contact/ start-project/  # TrackRecord, ContactForm, StartProjectForm
 │   ├── portfolio/          # /portfolio and /portfolio/[id]: ProjectCard (also on home), PortfolioCatalog, ProjectDetailView
 │   ├── content/            # Markdown (+ CodeBlock with copy) for admin-authored markdown on public pages
@@ -66,7 +66,7 @@ Path alias: `@/*` → `./*` (`jsconfig.json`).
 |---|---|
 | Public | `/`, `/services`, `/services/[id]`, `/portfolio`, `/portfolio/[id]`, `/pricing`, `/blog`, `/blog/[id]`, `/sellers`, `/sellers/[slug]`, `/about`, `/contact`, `/start-project`, `/our-process`, `/tech-stack`, `/sitemap` (HTML sitemap) |
 | Metadata files | `/sitemap.xml` (`app/sitemap.js`), `/robots.txt` (`app/robots.js`): see [SEO files](#seo-files) |
-| Auth | `/admin/login`, `/admin/register` |
+| Auth | `/login` (public sign-in, no site navbar), `/admin/login` (same page), `/admin/register`. `DemoLogin` shows the 1-click demo card when `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=true` |
 | Client / seller | `/dashboard`, `/dashboard/[tab]` (`projects`, `billing`, `comms`, `vault`, `settings`; seller mode adds `services`, `portfolio`, `blog`, `profile`, and `projects` shows the seller's orders), `/dashboard/projects/[id]`, `/dashboard/services/new`, `/dashboard/services/[id]/edit`, `/dashboard/portfolio/new`, `/dashboard/portfolio/[id]/edit`, `/dashboard/blog/new`, `/dashboard/blog/[id]/edit` |
 | Admin | `/admin`, `/admin/projects`, `/admin/projects/[id]`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]/edit`, `/admin/billing`, `/admin/clients`, `/admin/sellers`, `/admin/leads`, `/admin/communications`, `/admin/reviews`, `/admin/cms`, `/admin/cms/[kind]/new`, `/admin/cms/[kind]/[id]/edit` (`kind` = `portfolio` or `blog`), `/admin/settings` |
 

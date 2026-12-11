@@ -9,8 +9,9 @@ export default function LayoutWrapper({ children }) {
     const pathname = usePathname();
     const isDashboard = pathname?.startsWith('/dashboard');
     const isAdmin = pathname?.startsWith('/admin');
+    const isAuth = pathname === '/login'; // full-screen sign-in, like /admin/login
 
-    if (isDashboard || isAdmin) {
+    if (isDashboard || isAdmin || isAuth) {
         return (
             <main>{children}</main>
         );
