@@ -3,7 +3,7 @@ import logging
 from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from django.template.response import TemplateResponse
+from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
@@ -162,22 +162,29 @@ class AdminInvoiceSendView(APIView):
         return Response(InvoiceSerializer(invoice).data, status=status.HTTP_200_OK)
 
 
-class AdminInvoicePrintView(APIView):
+PDF_RELATED = ("project__client__user", "project__assigned_to__seller_profile", "project__service")
+
+
+def invoice_pdf_response(request, invoice):
+    """The invoice as application/pdf: inline (preview) or, with ?download=1, as an attachment."""
+    from .pdf import invoice_filename, render_invoice_pdf
+
+    response = HttpResponse(render_invoice_pdf(invoice), content_type="application/pdf")
+    disposition = "attachment" if request.query_params.get("download") in ("1", "true") else "inline"
+    response["Content-Disposition"] = f'{disposition}; filename="{invoice_filename(invoice)}"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+class AdminInvoicePdfView(APIView):
+    """GET /admin/invoices/{id}/pdf/[?download=1] — any invoice, staff only."""
+
     permission_classes = [IsStaffUser]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
-    def get(self, request, project_id, pk):
-        invoice = get_object_or_404(
-            Invoice.objects.prefetch_related("items").select_related("project__client", "project__client__user"),
-            project__id=project_id,
-            pk=pk,
-        )
-        return TemplateResponse(
-            request,
-            "billing/invoice_print.html",
-            {"invoice": invoice, "project": invoice.project},
-            content_type="text/html",
-        )
+    def get(self, request, pk):
+        invoice = get_object_or_404(Invoice.objects.select_related(*PDF_RELATED), pk=pk)
+        return invoice_pdf_response(request, invoice)
 
 
 class ClientInvoiceListView(generics.ListAPIView):
@@ -204,25 +211,18 @@ class ClientInvoiceDetailView(generics.RetrieveAPIView):
         return qs.filter(project__client__user=self.request.user)
 
 
-class ClientInvoicePrintView(APIView):
+class ClientInvoicePdfView(APIView):
+    """GET /client/invoices/{id}/pdf/[?download=1] — only the buyer's own invoices (404 otherwise)."""
+
     permission_classes = [IsAuthenticated]
     authentication_classes = [SessionAuthentication, JWTAuthentication]
 
-    def get(self, request, project_id, pk):
-        invoice = get_object_or_404(
-            Invoice.objects.prefetch_related("items").select_related("project__client", "project__client__user"),
-            project__id=project_id,
-            pk=pk,
-        )
+    def get(self, request, pk):
+        qs = Invoice.objects.select_related(*PDF_RELATED)
         if not request.user.is_staff:
-            if not invoice.project.client_id or invoice.project.client.user_id != request.user.id:
-                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return TemplateResponse(
-            request,
-            "billing/invoice_print.html",
-            {"invoice": invoice, "project": invoice.project},
-            content_type="text/html",
-        )
+            qs = qs.filter(project__client__user=request.user)
+        invoice = get_object_or_404(qs, pk=pk)
+        return invoice_pdf_response(request, invoice)
 
 
 class ClientProposalListView(generics.ListAPIView):

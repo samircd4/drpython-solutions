@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, API_BASE_URL } from '@/lib/api';
+import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { toList } from '@/lib/to-list';
 
@@ -96,17 +96,6 @@ export function usePayInvoice() {
         },
         onError: (err) => toast.error(errorText(err, 'Failed to start checkout')),
     });
-}
-
-/** Open the printable invoice in a new tab. The print view authenticates with a token query param. */
-export function openInvoicePrint(invoice) {
-    const token = localStorage.getItem('access_token') || '';
-    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
-    window.open(
-        `${API_BASE_URL}/client/projects/${invoice._projectId}/invoices/${invoice.id}/print/${tokenParam}`,
-        '_blank',
-        'noopener,noreferrer',
-    );
 }
 
 /** Read Stripe's ?checkout=success|cancel&invoice=&session_id= once, then clear it from the URL. */

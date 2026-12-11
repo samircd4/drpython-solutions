@@ -11,10 +11,10 @@ from .views import (
     AdminInvoiceMarkPaidView,
     AdminInvoiceMarkUnpaidView,
     AdminInvoiceSendView,
-    AdminInvoicePrintView,
+    AdminInvoicePdfView,
     ClientInvoiceListView,
     ClientInvoiceDetailView,
-    ClientInvoicePrintView,
+    ClientInvoicePdfView,
     ClientInvoiceCheckoutView,
     ClientInvoiceSyncStripeStatusView,
     ClientProposalListView,
@@ -50,6 +50,7 @@ urlpatterns = [
     path("admin/invoices/<int:pk>/mark-paid/", AdminGlobalInvoiceMarkPaidView.as_view(), name="admin_global_invoice_mark_paid"),
     path("admin/invoices/<int:pk>/mark-unpaid/", AdminGlobalInvoiceMarkUnpaidView.as_view(), name="admin_global_invoice_mark_unpaid"),
     path("admin/invoices/<int:pk>/send/", AdminGlobalInvoiceSendView.as_view(), name="admin_global_invoice_send"),
+    path("admin/invoices/<int:pk>/pdf/", AdminInvoicePdfView.as_view(), name="admin_invoice_pdf"),
     path("admin/invoices/<int:invoice_id>/items/", AdminGlobalInvoiceItemListCreateView.as_view(), name="admin_global_invoice_items"),
     path("admin/invoices/<int:invoice_id>/items/<int:pk>/", AdminGlobalInvoiceItemDetailView.as_view(), name="admin_global_invoice_item_detail"),
     path("admin/proposals/", AdminGlobalProposalListView.as_view(), name="admin_global_proposals"),
@@ -67,16 +68,15 @@ urlpatterns = [
     path("admin/projects/<str:project_id>/invoices/<int:pk>/send/", AdminInvoiceSendView.as_view(), name="admin_invoice_send"),
     path("admin/projects/<str:project_id>/invoices/<int:pk>/mark-paid/", AdminInvoiceMarkPaidView.as_view(), name="admin_invoice_mark_paid"),
     path("admin/projects/<str:project_id>/invoices/<int:pk>/mark-unpaid/", AdminInvoiceMarkUnpaidView.as_view(), name="admin_invoice_mark_unpaid"),
-    path("admin/projects/<str:project_id>/invoices/<int:pk>/print/", AdminInvoicePrintView.as_view(), name="admin_invoice_print"),
 
     # Project-context Admin - Invoice Items
     path("admin/projects/<str:project_id>/invoices/<int:invoice_id>/items/", AdminInvoiceItemListCreateView.as_view(), name="admin_invoice_item_list"),
     path("admin/projects/<str:project_id>/invoices/<int:invoice_id>/items/<int:pk>/", AdminInvoiceItemDetailView.as_view(), name="admin_invoice_item_detail"),
 
     # Client - Invoices (read only)
+    path("client/invoices/<int:pk>/pdf/", ClientInvoicePdfView.as_view(), name="client_invoice_pdf"),
     path("client/projects/<str:project_id>/invoices/", ClientInvoiceListView.as_view(), name="client_invoice_list"),
     path("client/projects/<str:project_id>/invoices/<int:pk>/", ClientInvoiceDetailView.as_view(), name="client_invoice_detail"),
-    path("client/projects/<str:project_id>/invoices/<int:pk>/print/", ClientInvoicePrintView.as_view(), name="client_invoice_print"),
     path("client/projects/<str:project_id>/invoices/<int:pk>/checkout/", ClientInvoiceCheckoutView.as_view(), name="client_invoice_checkout"),
     path("client/projects/<str:project_id>/invoices/<int:pk>/sync-stripe/", ClientInvoiceSyncStripeStatusView.as_view(), name="client_invoice_sync_stripe"),
 

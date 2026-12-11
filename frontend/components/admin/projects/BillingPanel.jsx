@@ -3,20 +3,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { FileText, Plus } from 'lucide-react';
-import { API_BASE_URL } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import StatusBadge from '@/components/admin/StatusBadge';
 import { EmptyState } from '@/components/admin/PageState';
+import InvoicePdfDialog from '@/components/billing/InvoicePdfDialog';
 import CreateInvoiceDialog from '@/components/admin/billing/CreateInvoiceDialog';
 import InvoiceSheet from '@/components/admin/billing/InvoiceSheet';
 import { formatCents } from '@/lib/schemas/billing';
-
-// Same print route and ?token= auth as /admin/billing (known follow-up: blob download).
-function printInvoice(inv) {
-    const t = window.localStorage.getItem('access_token') || '';
-    const q = t ? `?token=${encodeURIComponent(t)}` : '';
-    window.open(`${API_BASE_URL}/admin/projects/${inv.project}/invoices/${inv.id}/print/${q}`, '_blank', 'noopener,noreferrer');
-}
 
 export function PanelSection({ title, count, action, children }) {
     return (
@@ -36,6 +29,7 @@ export default function BillingPanel({ project, locked }) {
     const invoices = project.invoices ?? [];
     const [newInvoice, setNewInvoice] = useState(false);
     const [invoiceId, setInvoiceId] = useState(null);
+    const [pdfInvoice, setPdfInvoice] = useState(null);
     const paid = invoices.filter((i) => i.status === 'paid').reduce((s, i) => s + (i.amount_total_cents || 0), 0);
     const open = invoices.filter((i) => ['draft', 'sent'].includes(i.status)).reduce((s, i) => s + (i.amount_total_cents || 0), 0);
 
@@ -102,8 +96,12 @@ export default function BillingPanel({ project, locked }) {
             <InvoiceSheet
                 invoice={invoices.find((i) => i.id === invoiceId) ?? null}
                 onOpenChange={(o) => !o && setInvoiceId(null)}
-                onPrint={printInvoice}
+                onPrint={(inv) => {
+                    setInvoiceId(null);
+                    setPdfInvoice(inv);
+                }}
             />
+            <InvoicePdfDialog invoice={pdfInvoice} scope="admin" onOpenChange={(o) => !o && setPdfInvoice(null)} />
         </div>
     );
 }

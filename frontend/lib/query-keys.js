@@ -35,6 +35,8 @@ export const queryKeys = {
             peer: (mode, threadId) => ['member', 'chat', 'peer', mode, String(threadId)],
         },
     },
+    // An invoice PDF (a Blob) for the preview dialog; scope is 'client' or 'admin'.
+    invoicePdf: (scope, id) => ['invoice-pdf', scope, String(id)],
     client: {
         // Projects with their detail (files, milestones), as the buyer dashboard shows them.
         projects: ['client', 'projects'],

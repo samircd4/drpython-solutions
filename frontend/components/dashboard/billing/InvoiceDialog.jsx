@@ -187,10 +187,10 @@ export default function InvoiceDialog({ invoice, isSellerView, onOpenChange, onP
                         )}
 
                         <DialogFooter className="gap-2">
-                            {/* The print view is client-only (/client/.../print/ 404s for the seller). */}
+                            {/* The PDF is client-only (/client/invoices/{id}/pdf/ 404s for the seller). */}
                             {!isSellerView && (
                                 <Button variant="outline" onClick={() => onPrint(invoice)}>
-                                    <Printer /> Print
+                                    <Printer /> PDF / Print
                                 </Button>
                             )}
                             {isSellerView && invoice.status === 'draft' && (

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, Eye, FileCheck2, FileText, Landmark, Plus, Printer, RotateCw, Send, Trash2, XCircle } from 'lucide-react';
-import { API_BASE_URL } from '@/lib/api';
+import InvoicePdfDialog from '@/components/billing/InvoicePdfDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
@@ -30,16 +30,6 @@ import { formatCents } from '@/lib/schemas/billing';
 import { queryKeys } from '@/lib/query-keys';
 
 const opts = (...values) => values.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
-
-/**
- * The print page authenticates with ?token= because it opens in a new tab without our
- * headers (backend/apps/users/authentication.py). Known follow-up: move to a blob download.
- */
-function printInvoice(inv) {
-    const t = window.localStorage.getItem('access_token') || '';
-    const q = t ? `?token=${encodeURIComponent(t)}` : '';
-    window.open(`${API_BASE_URL}/admin/projects/${inv.project}/invoices/${inv.id}/print/${q}`, '_blank', 'noopener,noreferrer');
-}
 
 const projectClientCell = ({ row }) => (
     <div className="min-w-0">
@@ -75,7 +65,7 @@ function StatCards() {
     );
 }
 
-function InvoicesTab({ onOpen, onDelete }) {
+function InvoicesTab({ onOpen, onPdf, onDelete }) {
     const { data, isPending, isError, error, refetch } = useAdminInvoices();
     const action = useInvoiceAction();
     const columns = useMemo(
@@ -141,7 +131,7 @@ function InvoicesTab({ onOpen, onDelete }) {
                                     Mark unpaid
                                 </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem onSelect={() => printInvoice(inv)}>
+                            <DropdownMenuItem onSelect={() => onPdf(inv)}>
                                 <Printer />
                                 Print / PDF
                             </DropdownMenuItem>
@@ -155,7 +145,7 @@ function InvoicesTab({ onOpen, onDelete }) {
                 },
             },
         ],
-        [action, onOpen, onDelete],
+        [action, onOpen, onPdf, onDelete],
     );
 
     if (isError) return <ErrorState title="Could not load invoices" error={error} onRetry={refetch} />;
@@ -313,6 +303,7 @@ export default function AdminBillingPage() {
     const del = useDeleteInvoice();
     const [creating, setCreating] = useState(false);
     const [invoiceId, setInvoiceId] = useState(null);
+    const [pdfInvoice, setPdfInvoice] = useState(null);
     const [proposalId, setProposalId] = useState(null);
     const [toDelete, setToDelete] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -355,7 +346,7 @@ export default function AdminBillingPage() {
                     <TabsTrigger value="payments">Payments</TabsTrigger>
                 </TabsList>
                 <TabsContent value="invoices" className="pt-2">
-                    <InvoicesTab onOpen={setInvoiceId} onDelete={setToDelete} />
+                    <InvoicesTab onOpen={setInvoiceId} onPdf={setPdfInvoice} onDelete={setToDelete} />
                 </TabsContent>
                 <TabsContent value="proposals" className="pt-2">
                     <ProposalsTab onOpen={setProposalId} />
@@ -366,7 +357,15 @@ export default function AdminBillingPage() {
             </Tabs>
 
             <CreateInvoiceDialog open={creating} onOpenChange={setCreating} />
-            <InvoiceSheet invoice={openInvoice} onOpenChange={(o) => !o && setInvoiceId(null)} onPrint={printInvoice} />
+            <InvoiceSheet
+                invoice={openInvoice}
+                onOpenChange={(o) => !o && setInvoiceId(null)}
+                onPrint={(inv) => {
+                    setInvoiceId(null);
+                    setPdfInvoice(inv);
+                }}
+            />
+            <InvoicePdfDialog invoice={pdfInvoice} scope="admin" onOpenChange={(o) => !o && setPdfInvoice(null)} />
             <ProposalDialog proposal={openProposal} onOpenChange={(o) => !o && setProposalId(null)} />
             <ConfirmDialog
                 open={Boolean(toDelete)}

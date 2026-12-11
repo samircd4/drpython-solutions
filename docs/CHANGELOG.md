@@ -5,6 +5,20 @@ All notable changes to this project are recorded here. The format is based on [K
 ## [Unreleased]
 
 ### Added
+- **Invoice PDFs made on the server (phase 9, slice 9e).**
+  - `apps/billing/pdf.py` draws the invoice with ReportLab (new dependency `reportlab`): the logo and "Dr Python Solutions", the number, a PAID / DUE / DRAFT / VOID stamp, issued, due and paid dates, the client, the seller, the project and service, line items, total, amount paid and amount due. Every amount comes from the integer-cent fields.
+  - `GET /client/invoices/{id}/pdf/` (the buyer's own invoices only) and `GET /admin/invoices/{id}/pdf/` (staff); `?download=1` sends it as `invoice-<number>.pdf`.
+  - Client Billing, admin Billing and the admin project's billing panel open a **PDF dialog** (`InvoicePdfDialog`) that previews it, with **Download** and **Print**. The PDF is fetched with the Bearer header as a Blob.
+
+### Removed
+- The HTML print pages (`/client/projects/{id}/invoices/{pk}/print/`, `/admin/projects/{id}/invoices/{pk}/print/`), their template and the `money` template tag.
+
+### Security
+- **R5 (HTTP part) fixed:** `CookieJWTAuthentication` and the demo-guard middleware no longer accept an access token in the URL (`?token=`). The print pages were its only HTTP users. WebSockets still take `?token=` (R5 stays open for them).
+
+### Fixed
+- The admin dashboard's client map no longer logs a React warning (a stray `priority` attribute on an SVG image).
+
 - **Client Projects table and a details panel in client↔seller conversations (phase 9, slice 9d).**
   - **Client Projects** (`/dashboard/projects`) is now a table like the seller's: seller, status, payment (Paid / Partial / Unpaid), `$paid/$total`, progress and due date, with search, status and payment filters, and a click anywhere on a row opens the project. The stats show what has been paid out of the total.
   - **Messages:** a client↔seller conversation has a details button (a column from `xl`, a sheet below) with the other side's profile (a seller's rating, level and headline; a client's country), their local time, and **Orders together**: the projects between the two of you, active and past. New `GET /client/chat/threads/{id}/peer/` and `GET /seller/chat/threads/{id}/peer/`.

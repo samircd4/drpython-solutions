@@ -129,8 +129,8 @@ describe('BillingTab (seller)', () => {
         await user.click(screen.getAllByRole('button', { name: 'View' })[0]);
         const d = dialog();
         expect(within(d).queryByRole('button', { name: /pay/i })).toBeNull();
-        // The print view is client-only, so sellers get no Print button.
-        expect(screen.queryByRole('button', { name: /print/i })).toBeNull();
+        // The PDF is client-only, so sellers get no PDF button.
+        expect(screen.queryByRole('button', { name: /print|pdf/i })).toBeNull();
         await user.type(within(d).getByLabelText('Description'), 'Extra revision');
         await user.type(within(d).getByLabelText(/price/i), '150.50');
         await user.click(within(d).getByRole('button', { name: 'Add' }));
